@@ -359,6 +359,7 @@ async function handle(req, res) {
   const url = new URL(req.url, 'http://mock');
   const path = url.pathname.replace(/\/+$/, '') || '/';
   const method = req.method;
+  if (await handleSyncRoutes(req, res, url, path, method)) return; // songs & files (sync), see below
 
   // --- public / non-api -----------------------------------------------------
   if (path === '/' && method === 'GET') {
@@ -498,6 +499,339 @@ function handleFileDownload(req, res, url) {
   });
   res.end(body);
 }
+
+// ---------------------------------------------------------------------------
+// --- songs & files (sync) ---
+// Song database for the song synchronization (settings page of the app):
+//   GET    /api/songs?page=&limit=            all songs (paginated, like ChurchTools)
+//   GET    /api/songs/{id}                    one song
+//   GET    /api/files/song_arrangement/{id}   files of an arrangement (with file ids)
+//   POST   /api/files/song_arrangement/{id}   multipart upload (field files[]), needs CSRF-Token
+//   DELETE /api/files/{id}                    delete a file, needs CSRF-Token
+//   GET    /__mock/songs                      info about the generated songs
+//   GET    /__mock/touch?count=N              "edit" N .sng files in ChurchTools (newer modifiedDate)
+//   GET    /__mock/expire-sessions            log everybody out (tests "Sitzung abgelaufen")
+// Song files carry meta.modifiedDate (like ChurchTools); uploads/deletes live in memory only.
+// Env: MOCK_SONG_COUNT (default 1500 generated songs), MOCK_SONGS_PAGE_DELAY_MS (default 200),
+//      MOCK_FILE_DELAY_MS (default 20) - the delays make the sync progress visible.
+//      MOCK_FILE_FAIL_RATE (default 0, e.g. 0.05) answers that share of file downloads with 503.
+// ---------------------------------------------------------------------------
+const SYNC_SONG_COUNT = Math.max(0, Number(process.env.MOCK_SONG_COUNT ?? 1500));
+const SYNC_PAGE_DELAY_MS = Number(process.env.MOCK_SONGS_PAGE_DELAY_MS ?? 200);
+const SYNC_FILE_DELAY_MS = Number(process.env.MOCK_FILE_DELAY_MS ?? 20);
+const SYNC_FILE_FAIL_RATE = Number(process.env.MOCK_FILE_FAIL_RATE ?? 0);
+const SYNC_CSRF_TOKEN = 'mock-csrf';
+const syncIso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+const syncSleep = (ms) => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
+
+const SYNC_TITLE_A = [
+  'Du bist', 'Ich will', 'Wir loben', 'Komm,', 'Halleluja,', 'Groß ist', 'Ewig ist', 'Heilig ist', 'Dein ist', 'Hoch erhoben',
+  'Gnädig ist', 'Treu ist', 'Wunderbar ist', 'Allein', 'Wir preisen', 'Ich danke', 'Lobt', 'Singt für', 'Vertraut auf', 'Folgt',
+  'Sucht', 'Erhebt', 'Seht auf', 'Wir brauchen', 'Mein Herz für', 'Ich sehne mich nach', 'Du allein bist', 'Ehre sei', 'Friede durch', 'Hoffnung in',
+  'Stark ist', 'Nah ist', 'Gut ist', 'Ich bete an', 'Wir feiern', 'Jubelt für', 'Bei dir ist', 'Mit dir ist', 'Für immer', 'Herrlich ist',
+];
+const SYNC_TITLE_B = [
+  'mein Gott', 'der Herr', 'unser König', 'das Lamm', 'der Hirte', 'mein Retter', 'der Vater', 'der Heiland', 'Jesus Christus', 'mein Erlöser',
+  'der Fels', 'das Licht', 'der Höchste', 'mein Freund', 'der Ewige', 'der Schöpfer', 'mein Trost', 'der Friedefürst', 'die Liebe', 'die Gnade',
+  'die Wahrheit', 'das Leben', 'der Weg', 'mein Halt', 'meine Burg', 'mein Schild', 'die Quelle', 'das Brot', 'der Morgenstern', 'der Löwe',
+  'mein Licht', 'mein Lied', 'meine Stärke', 'mein Heil', 'die Hoffnung', 'die Freude', 'der Sieger', 'der Auferstandene', 'Immanuel', 'der Gute',
+];
+const SYNC_CATEGORIES = ['Lobpreis', 'Anbetung', 'Choräle', 'Klassiker', 'Kinderlieder', 'Weihnachten', 'Ostern', 'Jugend'];
+
+/** fileId -> { id, name, songId, arrangementId, kind: 'original'|'generated'|'upload', createdDate, modifiedDate, version, content? } */
+const syncFiles = new Map();
+/** songs in id order: { id, name, category: { id, name }, arrangements: [{ id, name, isDefault, keyOfArrangement, fileIds: [] }] } */
+const syncSongs = [];
+const syncSongById = new Map();
+const syncArrById = new Map();
+const syncDeleted = new Set();
+const syncTouched = [];
+let syncNextUploadId = 900000000;
+
+function syncAddSong(song) {
+  syncSongs.push(song);
+  syncSongById.set(song.id, song);
+  for (const arr of song.arrangements) syncArrById.set(arr.id, { song, arr });
+}
+
+// the songs of the agenda part keep their deterministic files (served by handleFileDownload)
+for (const s of ALL_SONGS) {
+  const raw = makeSong(s);
+  syncAddSong({
+    id: raw.id,
+    name: raw.name,
+    category: raw.category,
+    arrangements: raw.arrangements.map((a) => ({
+      id: a.id,
+      name: a.name,
+      isDefault: a.isDefault,
+      keyOfArrangement: a.key,
+      fileIds: a.files.map((f) => {
+        syncFiles.set(f.meta.id, { id: f.meta.id, name: f.name, songId: raw.id, arrangementId: a.id, kind: 'original', createdDate: '2024-05-01T10:00:00Z', modifiedDate: '2024-05-01T10:00:00Z', version: 1 });
+        return f.meta.id;
+      }),
+    })),
+  });
+}
+
+/** Deterministic title of generated song i (unique for the first 1600, numbered afterwards). */
+function syncTitle(i) {
+  const combos = SYNC_TITLE_A.length * SYNC_TITLE_B.length;
+  const k = i % combos;
+  const base = `${SYNC_TITLE_A[k % SYNC_TITLE_A.length]} ${SYNC_TITLE_B[Math.floor(k / SYNC_TITLE_A.length)]}`;
+  return i < combos ? base : `${base} ${Math.floor(i / combos) + 1}`;
+}
+
+const SYNC_SPECIAL_TITLES = { 1: 'Wer ist wie du?', 2: 'Ehre/Preis sei dir', 4: 'Heilig: Lied der Engel' };
+for (let i = 0; i < SYNC_SONG_COUNT; i++) {
+  const id = 1000 + i;
+  // a few songs share the title (and therefore the file name) of an earlier song => duplicate file names
+  let name = i % 250 === 7 && i > 10 ? syncTitle(i - 5) : syncTitle(i);
+  if (SYNC_SPECIAL_TITLES[i]) name = SYNC_SPECIAL_TITLES[i]; // characters that are invalid in file names
+  const created = Date.UTC(2023, 0, 1) + ((i * 7919) % 500) * DAY;
+  const modified = created + ((i * 104729) % 300) * DAY + (i % 24) * 3600000;
+  const arrangements = [];
+  const arrCount = i % 5 === 0 ? 2 : 1;
+  for (let local = 1; local <= arrCount; local++) {
+    const arrId = id * 10 + local;
+    const suffix = local === 1 ? '' : ' (Akustik)';
+    const files = [];
+    if (i % 37 !== 0 || local > 1) files.push({ idx: 0, name: `${name}${suffix}.sng` }); // some songs have no .sng
+    if (i % 3 === 0) files.push({ idx: 1, name: `${name}${suffix}.pdf` });
+    const fileIds = files.map((f) => {
+      const fileId = id * 100 + local * 10 + f.idx;
+      syncFiles.set(fileId, { id: fileId, name: f.name, songId: id, arrangementId: arrId, kind: 'generated', createdDate: syncIso(created), modifiedDate: syncIso(modified), version: 1 });
+      return fileId;
+    });
+    arrangements.push({ id: arrId, name: local === 1 ? 'Standard' : 'Akustik', isDefault: local === 1, keyOfArrangement: ['C', 'D', 'E', 'G', 'A'][i % 5], fileIds });
+  }
+  const catIdx = i % SYNC_CATEGORIES.length;
+  syncAddSong({ id, name, category: { id: 100 + catIdx, name: SYNC_CATEGORIES[catIdx] }, arrangements });
+}
+
+const syncFileMeta = (f) => ({ createdDate: f.createdDate, createdPerson: { id: 1 }, modifiedDate: f.modifiedDate, modifiedPerson: { id: 1 } });
+const syncFileUrl = (f) => `${PUBLIC_URL}/?q=public/filedownload&id=${f.id}&filename=${hash(`${f.id}-${f.version}`)}`;
+
+/** File as embedded in a song (schema FileOrLink: no id, no size). */
+const syncFileOrLink = (f) => ({ domainType: 'song_arrangement', domainId: f.arrangementId, name: f.name, filename: hash(`${f.id}-${f.version}`), fileUrl: syncFileUrl(f), meta: syncFileMeta(f) });
+
+function syncContent(f) {
+  if (f.content) return { body: f.content, type: 'application/octet-stream' };
+  const song = syncSongById.get(f.songId);
+  if (f.name.toLowerCase().endsWith('.pdf')) {
+    const pdf = buildPdf([[
+      { font: 'F2', size: 28, x: 72, y: 740, text: song.name },
+      { font: 'F1', size: 14, x: 72, y: 700, text: `Kategorie: ${song.category.name} - Version ${f.version}` },
+    ]]);
+    return { body: pdf, type: 'application/pdf' };
+  }
+  const text = `#LangCount=1\r\n#Title=${song.name}\r\n#Editor=Mock ChurchTools\r\n#Version=${f.version}\r\n---\r\n${song.name}\r\nStrophe 1, Zeile 1\r\nStrophe 1, Zeile 2\r\n---\r\nRefrain, Zeile 1\r\nRefrain, Zeile 2 (Version ${f.version})\r\n`;
+  return { body: Buffer.from(text, 'utf8'), type: 'text/plain; charset=utf-8' };
+}
+
+/** CtFile as returned by /files/{domainType}/{id} and the upload. */
+const syncCtFile = (f) => ({
+  id: f.id,
+  domainType: 'song_arrangement',
+  domainIdentifier: String(f.arrangementId),
+  name: f.name,
+  filename: hash(`${f.id}-${f.version}`),
+  securityLevelId: 1,
+  size: syncContent(f).body.length,
+  imageUrl: null,
+  fileUrl: syncFileUrl(f),
+  meta: syncFileMeta(f),
+});
+
+function syncSongJson(song) {
+  return {
+    id: song.id,
+    name: song.name,
+    category: { ...song.category, sortKey: song.category.id, campusId: null },
+    shouldPractice: false,
+    author: 'Mock Autor',
+    ccli: String(100000 + song.id),
+    copyright: null,
+    note: null,
+    arrangements: song.arrangements.map((a) => ({
+      id: a.id,
+      name: a.name,
+      isDefault: a.isDefault,
+      keyOfArrangement: a.keyOfArrangement,
+      bpm: null,
+      beat: null,
+      duration: null,
+      note: null,
+      links: [],
+      files: a.fileIds.map((fid) => syncFileOrLink(syncFiles.get(fid))),
+      meta: { createdDate: '2023-01-01T09:00:00Z', modifiedDate: '2024-01-01T09:00:00Z' },
+    })),
+    meta: { createdDate: '2023-01-01T09:00:00Z', modifiedDate: '2024-01-01T09:00:00Z' },
+  };
+}
+
+function syncReadBody(req, max) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > max) req.destroy();
+      else chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', () => resolve(null));
+  });
+}
+
+const syncCsrfOk = (req) => req.headers['csrf-token'] === SYNC_CSRF_TOKEN;
+const syncCsrfInvalid = (res) => sendJson(res, 401, { message: 'CSRF-Token is invalid', translatedMessage: 'CSRF-Token ist ungültig' });
+
+/** Returns true when the request was handled here. */
+async function handleSyncRoutes(req, res, url, path, method) {
+  // public mock helpers
+  if (path === '/__mock/songs' && method === 'GET') {
+    const names = new Map();
+    for (const f of syncFiles.values()) if (!syncDeleted.has(f.id)) names.set(f.name.toLowerCase(), (names.get(f.name.toLowerCase()) ?? 0) + 1);
+    return sendJson(res, 200, {
+      songs: syncSongs.length,
+      files: syncFiles.size - syncDeleted.size,
+      sngFiles: [...syncFiles.values()].filter((f) => !syncDeleted.has(f.id) && f.name.toLowerCase().endsWith('.sng')).length,
+      duplicateNames: [...names].filter(([, n]) => n > 1).map(([name]) => name),
+      specialNames: Object.values(SYNC_SPECIAL_TITLES),
+      touched: syncTouched,
+    });
+    return true;
+  }
+  if (path === '/__mock/expire-sessions' && method === 'GET') {
+    const count = sessions.size;
+    sessions.clear(); // every ChurchTools login ends => the app gets 401
+    sendJson(res, 200, { expired: count });
+    return true;
+  }
+  if (path === '/__mock/touch' && method === 'GET') {
+    const count = Math.min(200, Math.max(1, Number(url.searchParams.get('count')) || 10));
+    const candidates = [...syncFiles.values()].filter((f) => !syncDeleted.has(f.id) && f.kind === 'generated' && f.name.endsWith('.sng'));
+    const touched = [];
+    const step = Math.max(1, Math.floor(candidates.length / count));
+    const start = syncTouched.length % step;
+    for (let k = 0; k < count && start + k * step < candidates.length; k++) {
+      const f = candidates[start + k * step];
+      f.version++;
+      f.modifiedDate = syncIso(Date.now());
+      touched.push(f.name);
+    }
+    syncTouched.push(...touched);
+    sendJson(res, 200, { touched });
+    return true;
+  }
+
+  // file downloads of generated / uploaded files (the agenda songs' files fall through)
+  if (path === '/' && method === 'GET' && url.searchParams.get('q') === 'public/filedownload') {
+    const id = Number(url.searchParams.get('id'));
+    const f = syncFiles.get(id);
+    if (!f || (f.kind === 'original' && f.version === 1 && !syncDeleted.has(id))) return false;
+    if (!isAuthed(req)) {
+      res.writeHead(302, { Location: '/?q=login' });
+      res.end();
+      return true;
+    }
+    if (syncDeleted.has(id)) { sendJson(res, 404, { message: 'File not found' }); return true; }
+    await syncSleep(SYNC_FILE_DELAY_MS);
+    if (SYNC_FILE_FAIL_RATE > 0 && Math.random() < SYNC_FILE_FAIL_RATE) {
+      sendJson(res, 503, { message: 'Service unavailable (mock)' });
+      return true;
+    }
+    const { body, type } = syncContent(f);
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': body.length });
+    res.end(body);
+    return true;
+  }
+
+  const isSongs = path === '/api/songs' || path.startsWith('/api/songs/');
+  const isFiles = path.startsWith('/api/files/');
+  if (!isSongs && !isFiles) return false;
+  const session = getSession(req);
+  if (!session || !session.authenticated) { unauthorized(res); return true; }
+
+  if (path === '/api/songs' && method === 'GET') {
+    const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 10));
+    const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+    await syncSleep(SYNC_PAGE_DELAY_MS);
+    const total = syncSongs.length;
+    const data = syncSongs.slice((page - 1) * limit, page * limit).map(syncSongJson);
+    const lastPage = Math.max(1, Math.ceil(total / limit));
+    sendJson(res, 200, { data, meta: { count: data.length, all: total, pagination: { total, limit, current: page, lastPage } } });
+    return true;
+  }
+
+  const songMatch = path.match(/^\/api\/songs\/(\d+)$/);
+  if (songMatch && method === 'GET') {
+    const song = syncSongById.get(Number(songMatch[1]));
+    if (!song) { sendJson(res, 404, { message: 'Song not found' }); return true; }
+    sendJson(res, 200, { data: syncSongJson(song) });
+    return true;
+  }
+
+  const arrMatch = path.match(/^\/api\/files\/song_arrangement\/(\d+)$/);
+  if (arrMatch) {
+    const entry = syncArrById.get(Number(arrMatch[1]));
+    if (!entry) { sendJson(res, 404, { message: 'Arrangement not found' }); return true; }
+    if (method === 'GET') { sendJson(res, 200, { data: entry.arr.fileIds.map((fid) => syncCtFile(syncFiles.get(fid))) }); return true; }
+    if (method === 'POST') {
+      if (!syncCsrfOk(req)) { syncCsrfInvalid(res); return true; }
+      const body = await syncReadBody(req, 25 * 1024 * 1024);
+      if (!body) { sendJson(res, 400, { message: 'Upload failed' }); return true; }
+      let form;
+      try {
+        form = await new Response(body, { headers: { 'content-type': String(req.headers['content-type'] || '') } }).formData();
+      } catch {
+        sendJson(res, 400, { message: 'validation.domainfiles' });
+        return true;
+      }
+      const uploads = form.getAll('files[]').filter((v) => typeof v === 'object' && v !== null && 'arrayBuffer' in v);
+      if (uploads.length === 0) { sendJson(res, 400, { message: 'validation.domainfiles' }); return true; }
+      const created = [];
+      for (const upload of uploads) {
+        const now = syncIso(Date.now());
+        const f = {
+          id: syncNextUploadId++,
+          name: upload.name || 'upload',
+          songId: entry.song.id,
+          arrangementId: entry.arr.id,
+          kind: 'upload',
+          createdDate: now,
+          modifiedDate: now,
+          version: 1,
+          content: Buffer.from(await upload.arrayBuffer()),
+        };
+        syncFiles.set(f.id, f);
+        entry.arr.fileIds.push(f.id); // like ChurchTools: an upload with an existing name adds a second file
+        created.push(syncCtFile(f));
+      }
+      sendJson(res, 200, { data: created, meta: { count: created.length } });
+      return true;
+    }
+  }
+
+  const delMatch = path.match(/^\/api\/files\/(\d+)$/);
+  if (delMatch && method === 'DELETE') {
+    if (!syncCsrfOk(req)) { syncCsrfInvalid(res); return true; }
+    const id = Number(delMatch[1]);
+    const f = syncFiles.get(id);
+    if (!f || syncDeleted.has(id)) { sendJson(res, 404, { message: 'File not found' }); return true; }
+    syncDeleted.add(id);
+    const arr = syncArrById.get(f.arrangementId)?.arr;
+    if (arr) arr.fileIds = arr.fileIds.filter((fid) => fid !== id);
+    res.writeHead(204);
+    res.end();
+    return true;
+  }
+
+  sendJson(res, 404, { message: 'Not found' });
+  return true;
+}
+// --- end of songs & files (sync) ---
 
 const server = http.createServer((req, res) => {
   const started = Date.now();
