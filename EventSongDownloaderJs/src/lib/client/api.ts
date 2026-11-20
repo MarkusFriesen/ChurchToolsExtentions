@@ -128,20 +128,32 @@ export function fetchSongs(eventId: number, signal?: AbortSignal): Promise<Song[
   return requestJson<Song[]>(`/api/events/${eventId}/songs`, undefined, { signal });
 }
 
-export async function mergeSongs(
-  req: MergeRequest,
+/**
+ * Sends a JSON POST and returns the binary response. `expectedType` is checked against the
+ * Content-Type; `typeLabel` names the file type in the error message (e.g. "PDF").
+ */
+export async function postForFile(
+  path: string,
+  body: unknown,
+  expectedType: string,
+  typeLabel: string,
   signal?: AbortSignal,
 ): Promise<Blob> {
-  const response = await request("/api/songs/merge", postJson(req), { signal });
+  const response = await request(path, postJson(body), { signal });
   if (!response.ok) throw new Error(await readErrorMessage(response));
   const contentType = response.headers.get("Content-Type") ?? "";
-  if (!contentType.includes("application/pdf")) {
-    throw new Error("Der Server hat kein PDF zurückgegeben.");
+  if (!contentType.includes(expectedType)) {
+    throw new Error(`Der Server hat keine ${typeLabel}-Datei zurückgegeben.`);
   }
   return response.blob();
 }
 
-export function savePdf(blob: Blob, filename: string): void {
+export function mergeSongs(req: MergeRequest, signal?: AbortSignal): Promise<Blob> {
+  return postForFile("/api/songs/merge", req, "application/pdf", "PDF", signal);
+}
+
+/** Lets the browser save a blob under the given file name. */
+export function saveFile(blob: Blob, filename: string): void {
   const objectUrl = window.URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;

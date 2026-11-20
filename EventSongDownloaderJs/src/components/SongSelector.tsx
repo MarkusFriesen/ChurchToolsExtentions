@@ -18,7 +18,7 @@ import Typography from "@mui/material/Typography";
 import Paper from "@mui/material/Paper";
 import DownloadIcon from "@mui/icons-material/Download";
 import { useEventSongs } from "@/hooks/useEventSongs";
-import { mergeSongs, savePdf } from "@/lib/client/api";
+import { mergeSongs, saveFile } from "@/lib/client/api";
 import { colors } from "@/theme";
 
 interface Selection {
@@ -90,7 +90,7 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
         fileNames: selectedRows.map((row) => `${row.songName} – ${row.file!.name}`),
         fileName: `${agenda.name}.pdf`,
       });
-      savePdf(blob, `${agenda.name}.pdf`);
+      saveFile(blob, `${agenda.name}.pdf`);
     } catch (err) {
       setDownloadError(err instanceof Error ? err.message : String(err));
     } finally {
