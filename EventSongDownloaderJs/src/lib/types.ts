@@ -15,3 +15,5 @@ export interface LoginRequest {
 
 export type LoginResponse = { status: 'success'; user: SessionUser } | { status: 'totp' };
 export interface MergeRequest { fileUrls: string[]; fileNames?: string[]; fileName?: string; }
+/** One event id = that event's SongBeamer ZIP; several = one ZIP with a folder per agenda. */
+export interface SongBeamerExportRequest { eventIds: number[]; fileName?: string; }

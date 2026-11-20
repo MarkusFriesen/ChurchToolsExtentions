@@ -7,6 +7,7 @@ import Grid from "@mui/material/Grid";
 import { startOfDay, startOfMonth } from "date-fns";
 import Calendar from "@/components/Calendar";
 import EventSelector from "@/components/EventSelector";
+import SongBeamerExport from "@/components/SongBeamerExport";
 import SongSelector from "@/components/SongSelector";
 import { useMonthEvents } from "@/hooks/useMonthEvents";
 import {
@@ -122,6 +123,14 @@ export default function SongDownloader() {
           selectedEventId={selectedEventId}
           onSelect={selectEvent}
         />
+        {!dayData.loading && !dayData.error && dayEvents.length > 0 && (
+          <SongBeamerExport
+            key={selectedDayKey}
+            day={selectedDay}
+            events={dayEvents}
+            selectedEventId={selectedEventId}
+          />
+        )}
       </Grid>
       <Grid size={12}>
         {/* scroll margin keeps the list top clear of the sticky 64px header */}

@@ -26,11 +26,17 @@
  *     every Sunday agenda whose week offset (relative to the next Sunday on/after today) is a
  *     multiple of 3, i.e. the next upcoming Sunday, +3 weeks (that is the broken Sunday too), ...
  *   - "duplicate": on Sundays with an even week offset the first song is planned a second time.
+ *   - every Sunday also has an evening "Jugendgottesdienst" (17:00Z) with its own agenda, so a day
+ *     with two agendas can be exported as one SongBeamer ZIP.
+ *
+ * SongBeamer export: POST /api/agendas/{id}/export?target=SONG_BEAMER (needs the CSRF-Token header)
+ * returns a download url for a ZIP with "Schedule.col" and one .sng file per planned song.
  *
  * Every song has >= 2 arrangements and the PLANNED arrangement is never the first one.
  */
 import http from 'node:http';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 
 const PORT = Number(process.env.MOCK_PORT || 4000);
 const PUBLIC_URL = (process.env.MOCK_PUBLIC_URL || 'http://localhost:4000').replace(/\/+$/, '');
@@ -120,10 +126,28 @@ function makeEvent(day, kind) {
   };
 }
 
+/** Sunday evening event (kind 3) with its own, shorter agenda. */
+function makeYouthEvent(day) {
+  const base = makeEvent(day, 1);
+  const start = new Date(day.getTime() + 17 * 3600000);
+  const iso = (d) => d.toISOString().replace('.000Z', 'Z');
+  return {
+    ...base,
+    id: base.id + 2,
+    name: 'Jugendgottesdienst',
+    description: 'Jugend-Lobpreis am Abend',
+    startDate: iso(start),
+    endDate: iso(new Date(start.getTime() + 90 * 60000)),
+    eventServices: [{ id: (base.id + 2) * 10 + 1, serviceId: 1, name: 'Leitung', personId: 1 }],
+  };
+}
+const isYouthEvent = (event) => event.id % 10 === 3;
+const hasAgenda = (event) => event.id % 10 !== 2;
+
 const ALL_EVENTS = [];
 for (let t = RANGE_START.getTime(); t <= RANGE_END.getTime(); t += DAY) {
   const day = new Date(t);
-  if (day.getUTCDay() === 0) ALL_EVENTS.push(makeEvent(day, 1));
+  if (day.getUTCDay() === 0) ALL_EVENTS.push(makeEvent(day, 1), makeYouthEvent(day));
   else if (day.getUTCDay() === 3) ALL_EVENTS.push(makeEvent(day, 2));
 }
 const EVENTS_BY_ID = new Map(ALL_EVENTS.map((e) => [e.id, e]));
@@ -221,9 +245,15 @@ function plannedSongs(event) {
   return list;
 }
 
+/** Songs of an event's agenda: the youth service sings three of the morning songs in reverse order. */
+function songsFor(event) {
+  const songs = plannedSongs(event);
+  return isYouthEvent(event) ? songs.filter((s) => !s.broken).reverse().slice(0, 3) : songs;
+}
+
 function makeAgenda(event) {
   const day = sundayDate(event);
-  const songs = plannedSongs(event);
+  const songs = songsFor(event);
   let pos = 1;
   const base = event.id * 100;
   const items = [{ id: base + pos, position: pos++, type: 'header', title: 'Lobpreis', note: null, song: null }];
@@ -240,7 +270,7 @@ function makeAgenda(event) {
   items.push({ id: base + pos, position: pos++, type: 'normal', title: 'Predigt', note: 'Pastor Müller', song: null });
   return {
     id: event.id,
-    name: `Gottesdienst ${dmy(day)}`,
+    name: `${event.name} ${dmy(day)}`,
     series: 'Gottesdienste',
     total: items.length,
     items,
@@ -250,7 +280,7 @@ function makeAgenda(event) {
 function agendaSongs(event) {
   const seen = new Set();
   const out = [];
-  for (const s of plannedSongs(event)) {
+  for (const s of songsFor(event)) {
     if (seen.has(s.id)) continue;
     seen.add(s.id);
     out.push(makeSong(s));
@@ -369,6 +399,7 @@ async function handle(req, res) {
       return res.end(html);
     }
     if (q === 'public/filedownload') return handleFileDownload(req, res, url);
+    if (q === 'public/agendaexport') return handleAgendaExportDownload(req, res, url);
   }
   if (path === '/api/info' && method === 'GET') {
     return sendJson(res, 200, { build: '99999', version: '3.137.0-mock', siteName: 'Mock-Gemeinde Musterstadt', shortName: 'Mock-Gemeinde' });
@@ -457,16 +488,142 @@ async function handle(req, res) {
       return sendJson(res, 200, { data, meta: { count: total, pagination: { total, limit, current: page, lastPage } } });
     }
 
+    // --- agenda export (SongBeamer) ---------------------------------------------
+    const exp = path.match(/^\/api\/agendas\/(\d+)\/export$/);
+    if (exp && method === 'POST') {
+      if (req.headers['csrf-token'] !== 'mock-csrf') return sendJson(res, 403, { message: 'CSRF-Token invalid' });
+      const event = EVENTS_BY_ID.get(Number(exp[1])); // agenda id == event id in this mock
+      if (!event || !hasAgenda(event)) return sendJson(res, 404, { message: 'Agenda not found' });
+      const target = url.searchParams.get('target');
+      if (target !== 'SONG_BEAMER') return sendJson(res, 400, { message: `Unsupported export target ${target}` });
+      await readJson(req); // options (appendArrangement, exportSongs, withCategory) are ignored
+      return sendJson(res, 200, { data: { url: `${PUBLIC_URL}/?q=public/agendaexport&id=${event.id}&target=SONG_BEAMER` } });
+    }
+
     const m = path.match(/^\/api\/events\/(\d+)\/agenda(\/songs)?$/);
     if (m && method === 'GET') {
       const event = EVENTS_BY_ID.get(Number(m[1]));
       if (!event) return sendJson(res, 404, { message: 'Event not found' });
-      if (event.name !== 'Gottesdienst') return sendJson(res, 404, { message: 'Agenda not found' });
+      if (!hasAgenda(event)) return sendJson(res, 404, { message: 'Agenda not found' });
       return sendJson(res, 200, { data: m[2] ? agendaSongs(event) : makeAgenda(event) });
     }
   }
 
   return sendJson(res, 404, { message: 'Not found' });
+}
+
+// ---------------------------------------------------------------------------
+// SongBeamer export (ZIP written with node:zlib only)
+// ---------------------------------------------------------------------------
+function sngFile(song) {
+  const arr = ARR_NAMES[song.planned - 1];
+  return [
+    '#LangCount=1',
+    `#Title=${song.name}`,
+    `#Arrangement=${arr}`,
+    '#Editor=Mock ChurchTools',
+    '---',
+    'Strophe 1',
+    'Lorem ipsum dolor sit amet,',
+    'consetetur sadipscing elitr,',
+    'sed diam nonumy eirmod tempor.',
+    '---',
+    'Refrain',
+    'At vero eos et accusam',
+    'et justo duo dolores et ea rebum.',
+    '',
+  ].join('\r\n');
+}
+
+const colString = (s) => `'${String(s).replace(/'/g, "''")}'`;
+
+function scheduleCol(agenda) {
+  const lines = ['object AblaufPlanItems: TAblaufPlanItems', '  items = <'];
+  for (const item of agenda.items) {
+    lines.push('    item');
+    lines.push(`      Caption = ${colString(item.title)}`);
+    if (item.type === 'song' && item.song) {
+      lines.push('      Color = clBlue');
+      lines.push(`      FileName = ${colString(`${item.song.title}.sng`)}`);
+    } else {
+      lines.push(item.type === 'header' ? '      Color = clMaroon' : '      Color = clBlack');
+    }
+    lines.push('    end');
+  }
+  lines[lines.length - 1] += '>';
+  lines.push('end', '');
+  return lines.join('\r\n');
+}
+
+/** Minimal ZIP writer (deflate, UTF-8 names). entries: [{ name, data: Buffer }] */
+function buildZip(entries) {
+  const parts = [];
+  const central = [];
+  let offset = 0;
+  for (const { name, data } of entries) {
+    const nameBuf = Buffer.from(name, 'utf8');
+    const packed = zlib.deflateRawSync(data);
+    const crc = zlib.crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4); // version needed
+    local.writeUInt16LE(0x0800, 6); // UTF-8 file name
+    local.writeUInt16LE(8, 8); // deflate
+    local.writeUInt16LE(0, 10); // time
+    local.writeUInt16LE(0x21, 12); // date 1980-01-01
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(packed.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(nameBuf.length, 26);
+    parts.push(local, nameBuf, packed);
+    const cd = Buffer.alloc(46);
+    cd.writeUInt32LE(0x02014b50, 0);
+    cd.writeUInt16LE(20, 4);
+    cd.writeUInt16LE(20, 6);
+    cd.writeUInt16LE(0x0800, 8);
+    cd.writeUInt16LE(8, 10);
+    cd.writeUInt16LE(0, 12);
+    cd.writeUInt16LE(0x21, 14);
+    cd.writeUInt32LE(crc, 16);
+    cd.writeUInt32LE(packed.length, 20);
+    cd.writeUInt32LE(data.length, 24);
+    cd.writeUInt16LE(nameBuf.length, 28);
+    cd.writeUInt32LE(offset, 42);
+    central.push(cd, nameBuf);
+    offset += local.length + nameBuf.length + packed.length;
+  }
+  const cdBuf = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(cdBuf.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, cdBuf, end]);
+}
+
+function handleAgendaExportDownload(req, res, url) {
+  if (!isAuthed(req)) {
+    res.writeHead(302, { Location: '/?q=login' });
+    return res.end();
+  }
+  const event = EVENTS_BY_ID.get(Number(url.searchParams.get('id')));
+  if (!event || !hasAgenda(event)) return sendJson(res, 404, { message: 'File not found' });
+  const agenda = makeAgenda(event);
+  const seen = new Set();
+  const entries = [{ name: 'Schedule.col', data: Buffer.from(scheduleCol(agenda), 'utf8') }];
+  for (const song of songsFor(event)) {
+    if (seen.has(song.id)) continue;
+    seen.add(song.id);
+    entries.push({ name: `${song.name}.sng`, data: Buffer.from(sngFile(song), 'utf8') });
+  }
+  const zip = buildZip(entries);
+  res.writeHead(200, {
+    'Content-Type': 'application/zip',
+    'Content-Length': zip.length,
+    'Content-Disposition': 'attachment; filename="songbeamer.zip"',
+  });
+  res.end(zip);
 }
 
 function handleFileDownload(req, res, url) {

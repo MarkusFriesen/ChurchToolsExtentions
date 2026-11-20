@@ -6,6 +6,7 @@ import type {
   LoginResponse,
   MergeRequest,
   Song,
+  SongBeamerExportRequest,
 } from "@/lib/types";
 
 interface RequestOptions {
@@ -150,6 +151,13 @@ export async function postForFile(
 
 export function mergeSongs(req: MergeRequest, signal?: AbortSignal): Promise<Blob> {
   return postForFile("/api/songs/merge", req, "application/pdf", "PDF", signal);
+}
+
+export function exportSongBeamer(
+  req: SongBeamerExportRequest,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  return postForFile("/api/songbeamer/export", req, "application/zip", "ZIP", signal);
 }
 
 /** Lets the browser save a blob under the given file name. */
