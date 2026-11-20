@@ -1,0 +1,261 @@
+# EventSongDownloaderJs
+
+A standalone Next.js app that lets every ChurchTools user pick an event and download the songs of its agenda as **one merged PDF**. It is the successor of the .NET `EventSongDownloader` in this repository, with one important difference: **no ChurchTools credentials are stored anywhere**. Each user logs in with their own ChurchTools account, and the app runs as a single Docker container that can be hosted on the internet.
+
+- Per-user ChurchTools login (username/password, including two-factor authentication with a TOTP code)
+- No credentials in config files or environment; the password is never stored or logged
+- Calendar with the days that have events, the events of the selected day, and the songs of the event's agenda
+- For each song the PDF of the **planned arrangement** is used, in **agenda order**; all songs are preselected
+- One click merges the selected PDFs into a single PDF that you can import into your song app or PDF viewer
+
+## How it works
+
+```text
+ Browser                      Next.js server (Node)                         ChurchTools
++-----------------+          +---------------------------------------+     +----------------+
+| React UI (MUI)  |  HTTPS   | API routes  /api/*                    |     | /api/login     |
+| calendar, songs | <------> | @churchtools/churchtools-client (REST)| <-> | /api/events/.. |
+|                 |          | pdf-lib (merge)                       |     | file downloads |
++-----------------+          | iron-session (encrypted cookie)       |     +----------------+
+                             +---------------------------------------+
+```
+
+The browser only ever talks to the Next.js app (same origin). The server talks to ChurchTools.
+
+### Why a Node backend instead of browser-only JavaScript?
+
+The ChurchTools client could in principle run in the browser, but that does not work well for a hosted tool:
+
+- Every ChurchTools instance would have to allow the app's origin in its **CORS allowlist**.
+- ChurchTools session cookies would be **third-party cookies** for the app, which browsers increasingly block.
+- The song PDFs are served from the ChurchTools host and would have to be fetched **cross-origin** from the browser.
+
+With a backend, the browser sees only same-origin requests, and the server fetches and merges the PDFs.
+
+### Authentication
+
+1. The user submits username and password to `POST /api/auth/login` (once).
+2. The server logs into ChurchTools with a fresh, per-request client. If 2FA is required, the server keeps the (not yet authenticated) ChurchTools cookies plus the person id in the session, and the UI asks for the code (`POST /api/auth/totp`).
+3. After a successful login, the server keeps **only the ChurchTools session cookie** (serialized cookie jar) and the user's name/id. These are stored in an **encrypted, httpOnly cookie** (`esd_session`, [iron-session](https://github.com/vvo/iron-session)) in the browser. There is no server-side session store.
+4. On every later request the server restores the ChurchTools cookies from that cookie and calls ChurchTools on behalf of the user.
+5. The password is not stored and not logged. If the ChurchTools session expires (ChurchTools answers 401), the app clears its session and the user logs in again.
+
+## Configuration
+
+Configuration is done via environment variables. They are validated on first use (not at build time), so `next build` works without them.
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `CHURCHTOOLS_URL` | yes | – | Base URL of your ChurchTools instance, no trailing slash, e.g. `https://mychurch.church.tools`. `http://` is allowed (used by the mock). |
+| `SESSION_SECRET` | yes | – | At least 32 characters; encrypts the session cookie. |
+| `COOKIE_SECURE` | no | `true` | Send the session cookie only over HTTPS. Set to `false` **only** for plain-http local testing. |
+| `SESSION_TTL_DAYS` | no | `14` | How long a login stays valid when "Eingeloggt bleiben" is checked. |
+| `SESSION_TTL_HOURS_SHORT` | no | `12` | Max. lifetime (hours) of a login without "Eingeloggt bleiben" (browser-session cookie). |
+| `CHURCH_NAME` | no | from ChurchTools | Church name shown on the login screen. Default: `siteName` from `<CHURCHTOOLS_URL>/api/info`. |
+| `CHURCH_LOGO_URL` | no | ChurchTools logo | Absolute http(s) URL of a logo image (max. 2 MB) shown on the login screen. Default: the instance logo `<CHURCHTOOLS_URL>/logo`. Served via `/api/branding/logo`. |
+| `PORT` | no | `3000` | Port the server listens on inside the container. |
+
+Generate a `SESSION_SECRET`:
+
+```bash
+openssl rand -base64 32
+# or, without openssl
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+```
+
+## Quick start with Docker and the mock server (no real ChurchTools needed)
+
+The repository contains a small fake ChurchTools server (`scripts/mock-churchtools.mjs`, no dependencies) so you can try everything locally.
+
+```bash
+docker compose -f docker-compose.mock.yml up --build
+```
+
+Open <http://localhost:3000> and log in with:
+
+| User | Password | Notes |
+|---|---|---|
+| `demo` | `demo` | no 2FA |
+| `totp` | `totp` | 2FA, the code is `123456` |
+
+Test data generated by the mock (relative to today):
+
+- Every **Sunday** has a "Gottesdienst" event with an agenda; every song has several arrangements and the *planned* one is never the first.
+- Every **Wednesday** has a "Lobpreisabend" event **without an agenda** (tests the empty state).
+- Some Sundays contain a song **without a PDF** ("Nur Beamer", only an `.sng` file).
+- On some Sundays the same song is planned **twice** (duplicated song).
+- The Sunday about **three weeks out** contains a song whose "PDF" is garbage (tests the error handling).
+- `http://localhost:4000/__mock/info` lists the concrete dates and ids.
+
+Stop it with:
+
+```bash
+docker compose -f docker-compose.mock.yml down
+```
+
+The mock stack uses its own compose project (`event-song-downloader-mock`), so it can run next to the real
+stack. Port 3000 is then taken, so pick another one: `MOCK_APP_PORT=3001 docker compose -f docker-compose.mock.yml up --build`
+(PowerShell: `$env:MOCK_APP_PORT=3001; docker compose -f docker-compose.mock.yml up --build`).
+
+## Run against your real ChurchTools with Docker
+
+```bash
+cp .env.example .env
+# edit .env: set CHURCHTOOLS_URL and SESSION_SECRET
+docker compose up -d --build
+```
+
+The app is then available on <http://localhost:3000>. For local testing over plain http, also set `COOKIE_SECURE=false` in `.env`, otherwise the browser will not send the session cookie back. Do not do this on the internet.
+
+No secrets are baked into the image; everything is provided at runtime via `.env`.
+
+## Local development without Docker
+
+Requires a current Node.js (the Docker image uses Node 24).
+
+Start the mock server and the app in two terminals.
+
+Windows PowerShell:
+
+```powershell
+npm install
+
+# terminal 1: mock ChurchTools on http://localhost:4000
+node scripts/mock-churchtools.mjs
+
+# terminal 2: create .env.local, then start the dev server
+@"
+CHURCHTOOLS_URL=http://localhost:4000
+SESSION_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))")
+COOKIE_SECURE=false
+"@ | Set-Content -Encoding ascii .env.local
+npm run dev
+```
+
+bash:
+
+```bash
+npm install
+
+# terminal 1: mock ChurchTools on http://localhost:4000
+node scripts/mock-churchtools.mjs
+
+# terminal 2
+cat > .env.local <<EOF
+CHURCHTOOLS_URL=http://localhost:4000
+SESSION_SECRET=$(openssl rand -base64 32)
+COOKIE_SECURE=false
+EOF
+npm run dev
+```
+
+Open <http://localhost:3000>. To use your real instance, point `CHURCHTOOLS_URL` at it instead (and keep `COOKIE_SECURE=false` while on http).
+
+| Script | What it does |
+|---|---|
+| `npm run dev` | Dev server with hot reload |
+| `npm run build` | Production build (standalone output) |
+| `npm start` | Start the production build |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | `tsc --noEmit` |
+
+> This project uses a recent Next.js version (App Router) with breaking changes compared to older releases. See `AGENTS.md` and `node_modules/next/dist/docs/` before changing framework-level code.
+
+## Deploying on the internet
+
+> **FECG production server:** the step-by-step guide for `songs.example.org` (Traefik,
+> Compose v1, image transfer via `docker save`/`scp`) is in [README.Production.md](README.Production.md).
+> The notes below are the generic version.
+
+- Run the container behind a **reverse proxy with HTTPS** and keep `COOKIE_SECURE=true`. A minimal Caddyfile (Caddy obtains the certificate automatically):
+
+  ```text
+  songs.example.org {
+      reverse_proxy localhost:3000
+  }
+  ```
+
+- Consider **rate-limiting `/api/auth/login`** (and `/api/auth/totp`) at the proxy to slow down password guessing. The app itself does not rate-limit; ChurchTools may answer with 429, which is passed on to the user.
+- **Healthcheck:** `GET /api/health` returns `{"ok":true}` without authentication. The Dockerfile already defines a `HEALTHCHECK` using it.
+- **Logs:** `docker logs <container>` (or `docker compose logs -f app`). Errors are logged in a sanitized form; credentials are never logged.
+- **Rotating `SESSION_SECRET`** invalidates all sessions; everybody has to log in again.
+- One deployment serves exactly one ChurchTools instance (`CHURCHTOOLS_URL`).
+
+## API reference
+
+All errors are JSON `{ "error": "<message>" }`. A missing/expired session yields `401 {"error":"unauthenticated"}` and the session is cleared. Mutating routes require `Content-Type: application/json` (otherwise `415`). Responses are sent with `Cache-Control: no-store`.
+
+| Method | Path | Body / query | Success response |
+|---|---|---|---|
+| `POST` | `/api/auth/login` | `{ username, password }` | `200` `{ status: "success", user }` or `{ status: "totp" }`; `401` with the ChurchTools message on bad credentials; `400` on missing fields |
+| `POST` | `/api/auth/totp` | `{ code }` (6-8 digits) | `200` `{ status: "success", user }`; `400` if no 2FA login is pending; `401` on a wrong code |
+| `POST` | `/api/auth/logout` | – | `204`, session destroyed |
+| `GET` | `/api/auth/me` | – | `200` `{ user }` or `401` |
+| `GET` | `/api/events` | `?from=YYYY-MM-DD&to=YYYY-MM-DD` (both required, max. 62 days) | `200` list of events `{ id, name, description, startDate, endDate }` (all pages) |
+| `GET` | `/api/events/{id}/agenda` | – | `200` agenda with items (and song references); `404 {"error":"No agenda"}` |
+| `GET` | `/api/events/{id}/songs` | – | `200` songs with arrangements and files; `[]` if the event has no agenda |
+| `POST` | `/api/songs/merge` | `{ fileUrls: string[], fileNames?: string[], fileName?: string }` | `200` `application/pdf` as attachment (`songs.pdf` if no name is given) |
+| `GET` | `/api/health` | – | `200` `{ ok: true }` (no auth) |
+
+`fileNames` (optional) are display names, one per URL, used only in error messages (the merge error messages of the app are in German). `fileName` is the name of the resulting PDF.
+
+Merge errors: `400` invalid or foreign URL / more than 60 files, `401` session expired, `422` a file is too large or cannot be read by pdf-lib, `502` a file could not be downloaded or is not a PDF.
+
+## Security notes
+
+- **Per-request ChurchTools client**: a new client and cookie jar is created for every request from the user's own session. Nothing is shared between users.
+- **SSRF protection**: `/api/songs/merge` only accepts URLs on the same origin as `CHURCHTOOLS_URL` (relative URLs are resolved against it; credentials in URLs are rejected). Redirects are followed manually (max. 3) and must stay on that origin.
+- **Limits**: max. 60 files per merge, max. 50 MB per file, 30 s timeout per file download, events range max. 62 days.
+- **CSRF**: mutating routes require `Content-Type: application/json` (a cross-site HTML form cannot send it), and the session cookie is `sameSite=lax` and `httpOnly`.
+- **No temp files**: PDFs are downloaded into memory, merged, and returned directly.
+- **No credentials in logs or storage**: the password is used once for the ChurchTools login; only the ChurchTools session cookie is kept, inside the encrypted session cookie. Error logging is sanitized because HTTP client errors can contain request data.
+- **Security headers**: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`; the `X-Powered-By` header is disabled.
+- The container runs as a non-root user.
+
+## Project structure
+
+```text
+EventSongDownloaderJs/
+├── Dockerfile, docker-compose.yml     # production-like deployment (uses .env)
+├── docker-compose.mock.yml            # app + mock ChurchTools, no setup needed
+├── .env.example                       # all environment variables
+├── next.config.ts                     # standalone output, security headers
+├── scripts/
+│   └── mock-churchtools.mjs           # fake ChurchTools server (users, events, agendas, PDFs)
+└── src/
+    ├── app/
+    │   ├── layout.tsx, providers.tsx  # root layout, MUI theme/cache providers
+    │   ├── page.tsx                   # main page (calendar, events, songs)
+    │   ├── login/                     # login page
+    │   └── api/                       # route handlers (see API reference)
+    │       ├── auth/{login,totp,logout,me}/route.ts
+    │       ├── events/route.ts
+    │       ├── events/[id]/{agenda,songs}/route.ts
+    │       ├── songs/merge/route.ts
+    │       └── health/route.ts
+    ├── components/                    # React UI: Calendar, EventSelector, SongSelector,
+    │                                  # SongDownloader, LoginForm, AppHeader
+    ├── hooks/                         # useMonthEvents, useEventSongs
+    ├── lib/
+    │   ├── types.ts                   # types shared by client and server
+    │   ├── client/                    # fetch wrapper for the API, date helpers
+    │   └── server/                    # server only
+    │       ├── config.ts              # env validation (lazy)
+    │       ├── session.ts             # iron-session setup
+    │       ├── auth.ts                # getCurrentUser, withChurchTools (per-request client + 401 handling)
+    │       ├── churchtools.ts         # client/cookie-jar creation, event paging, error helpers
+    │       ├── mappers.ts             # ChurchTools payloads -> shared types
+    │       ├── pdf.ts                 # URL validation, downloads, merge, file name handling
+    │       ├── http.ts                # JSON helpers, error-to-response mapping, JSON content-type check
+    │       └── validation.ts          # input validation
+    └── theme.ts                       # MUI theme
+```
+
+## Troubleshooting
+
+- **Login works, but downloading fails with `Die Datei "..." ist kein gültiges PDF (Sitzung abgelaufen?)`** ("is not a valid PDF, session expired?"): ChurchTools returned something other than a PDF, typically a login page. Log out and in again. If it persists, the user probably lacks permission to view the song files in ChurchTools.
+- **`Server is not configured correctly`**: `CHURCHTOOLS_URL` and/or `SESSION_SECRET` is missing or invalid (the secret needs at least 32 characters). The exact reason is in the container log (`docker logs`).
+- **Login seems to succeed but you are sent back to the login page (plain http)**: the session cookie is `secure` by default and the browser drops it on http. Set `COOKIE_SECURE=false` for local testing, or serve the app over HTTPS.
+- **2FA**: after the password step the UI asks for the code. Wrong or expired codes return `401`; the pending login lives in the session cookie, so if it was lost, enter username and password again. Users with 2FA must enter a 6-8 digit code from their authenticator app.
+- **Songs are missing from the list**: only the PDF of the *planned* arrangement is used. Songs whose planned arrangement has no PDF file cannot be included.
+- **`Die Datei-URL muss auf die ChurchTools-Instanz zeigen`** (file URL must point to the ChurchTools instance): the file URL's origin differs from `CHURCHTOOLS_URL` (e.g. different host name or `http` vs `https`). Use the exact URL ChurchTools uses.

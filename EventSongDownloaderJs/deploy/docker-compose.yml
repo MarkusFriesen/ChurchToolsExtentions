@@ -1,0 +1,38 @@
+# Production compose for the FECG server (host-mode Traefik + Docker-label provider).
+# See README.Production.md.
+#
+# References a PRE-LOADED image (no `build:`), joins NO shared network and publishes
+# NO host port: Traefik (network_mode: host) reaches the container via its bridge IP
+# using the labels below. Same pattern as the fecg-website service on this host.
+#
+# Place this at /home/deploy/event-song-downloader/docker-compose.yml next to a
+# `.env` file (CHURCHTOOLS_URL, SESSION_SECRET). Works with Compose v1 (docker-compose).
+services:
+  app:
+    image: event-song-downloader:latest
+    container_name: event-song-downloader
+    restart: unless-stopped
+    env_file: .env
+    labels:
+      - "traefik.enable=true"
+
+      # Main router: the whole app on songs.example.org
+      - "traefik.http.routers.music.entrypoints=websecure"
+      - "traefik.http.routers.music.rule=Host(`songs.example.org`)"
+      - "traefik.http.routers.music.tls=true"
+      - "traefik.http.routers.music.tls.certresolver=production"
+      - "traefik.http.routers.music.service=music"
+
+      # Login + 2FA routes get a rate limit per client IP (brute-force protection)
+      - "traefik.http.routers.music-auth.entrypoints=websecure"
+      - "traefik.http.routers.music-auth.rule=Host(`songs.example.org`) && (Path(`/api/auth/login`) || Path(`/api/auth/totp`))"
+      - "traefik.http.routers.music-auth.priority=100"
+      - "traefik.http.routers.music-auth.tls=true"
+      - "traefik.http.routers.music-auth.tls.certresolver=production"
+      - "traefik.http.routers.music-auth.middlewares=music-auth-ratelimit"
+      - "traefik.http.routers.music-auth.service=music"
+      - "traefik.http.middlewares.music-auth-ratelimit.ratelimit.average=10"
+      - "traefik.http.middlewares.music-auth-ratelimit.ratelimit.period=1m"
+      - "traefik.http.middlewares.music-auth-ratelimit.ratelimit.burst=5"
+
+      - "traefik.http.services.music.loadbalancer.server.port=3000"
