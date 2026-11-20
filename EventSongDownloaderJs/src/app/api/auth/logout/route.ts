@@ -1,0 +1,26 @@
+import { createChurchToolsClient } from '@/lib/server/churchtools';
+import { handleRoute } from '@/lib/server/http';
+import { getSession } from '@/lib/server/session';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+export async function POST(): Promise<Response> {
+  return handleRoute(async () => {
+    const session = await getSession();
+    const serializedJar = session.jar;
+    session.destroy();
+
+    if (serializedJar) {
+      // Best effort: also end the session on the ChurchTools side.
+      try {
+        const { client } = createChurchToolsClient(serializedJar);
+        client.setRequestTimeout(3000);
+        await client.post('/logout', {});
+      } catch {
+        // ignore - the local session is gone either way
+      }
+    }
+    return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
+  });
+}

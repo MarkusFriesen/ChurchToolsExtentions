@@ -1,0 +1,106 @@
+/** Raised when required environment variables are missing or invalid. */
+export class ConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConfigError';
+  }
+}
+
+export interface AppConfig {
+  /** ChurchTools base URL without trailing slash. */
+  churchToolsUrl: string;
+  /** Origin (scheme + host + port) of the ChurchTools instance. */
+  churchToolsOrigin: string;
+  sessionSecret: string;
+  cookieSecure: boolean;
+  sessionTtlSeconds: number;
+  /** Lifetime of a session without "remember me" (browser-session cookie). */
+  sessionTtlShortSeconds: number;
+}
+
+let cached: AppConfig | undefined;
+
+function readChurchToolsUrl(): { url: string; origin: string } {
+  const raw = process.env.CHURCHTOOLS_URL?.trim();
+  if (!raw) throw new ConfigError('Environment variable CHURCHTOOLS_URL is required (e.g. https://mychurch.church.tools).');
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new ConfigError('CHURCHTOOLS_URL is not a valid URL.');
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new ConfigError('CHURCHTOOLS_URL must start with http:// or https://.');
+  }
+  const url = `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
+  return { url, origin: parsed.origin };
+}
+
+function readSessionTtlSeconds(): number {
+  const raw = process.env.SESSION_TTL_DAYS?.trim();
+  if (!raw) return 14 * 24 * 3600;
+  const days = Number(raw);
+  if (!Number.isFinite(days) || days <= 0) throw new ConfigError('SESSION_TTL_DAYS must be a positive number.');
+  return Math.round(days * 24 * 3600);
+}
+
+function readSessionTtlShortSeconds(): number {
+  const raw = process.env.SESSION_TTL_HOURS_SHORT?.trim();
+  if (!raw) return 12 * 3600;
+  const hours = Number(raw);
+  if (!Number.isFinite(hours) || hours <= 0) throw new ConfigError('SESSION_TTL_HOURS_SHORT must be a positive number.');
+  return Math.round(hours * 3600);
+}
+
+export interface BrandingConfig {
+  /** ChurchTools base URL without trailing slash. */
+  churchToolsUrl: string;
+  churchToolsOrigin: string;
+  /** Optional override for the church name (CHURCH_NAME). */
+  churchName?: string;
+  /** Optional absolute http(s) URL overriding the ChurchTools logo (CHURCH_LOGO_URL). */
+  logoUrl?: string;
+}
+
+/**
+ * Reads only the branding related variables (does not require SESSION_SECRET), lazily on each call.
+ * Throws ConfigError if CHURCHTOOLS_URL / CHURCH_LOGO_URL are missing or invalid.
+ */
+export function getBrandingConfig(): BrandingConfig {
+  const { url, origin } = readChurchToolsUrl();
+  const churchName = process.env.CHURCH_NAME?.trim() || undefined;
+  let logoUrl: string | undefined;
+  const rawLogo = process.env.CHURCH_LOGO_URL?.trim();
+  if (rawLogo) {
+    let parsed: URL;
+    try {
+      parsed = new URL(rawLogo);
+    } catch {
+      throw new ConfigError('CHURCH_LOGO_URL is not a valid URL.');
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new ConfigError('CHURCH_LOGO_URL must be an absolute http:// or https:// URL.');
+    }
+    logoUrl = parsed.toString();
+  }
+  return { churchToolsUrl: url, churchToolsOrigin: origin, churchName, logoUrl };
+}
+
+/** Reads and validates the environment on first use (never at import/build time). */
+export function getConfig(): AppConfig {
+  if (cached) return cached;
+
+  const { url, origin } = readChurchToolsUrl();
+  const sessionSecret = process.env.SESSION_SECRET ?? '';
+  if (sessionSecret.length < 32) throw new ConfigError('Environment variable SESSION_SECRET is required and must be at least 32 characters long.');
+
+  cached = {
+    churchToolsUrl: url,
+    churchToolsOrigin: origin,
+    sessionSecret,
+    cookieSecure: process.env.COOKIE_SECURE?.trim().toLowerCase() !== 'false',
+    sessionTtlSeconds: readSessionTtlSeconds(),
+    sessionTtlShortSeconds: readSessionTtlShortSeconds(),
+  };
+  return cached;
+}
