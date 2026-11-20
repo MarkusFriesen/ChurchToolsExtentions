@@ -1,0 +1,154 @@
+import type {
+  Agenda,
+  ApiError,
+  CtEvent,
+  LoginRequest,
+  LoginResponse,
+  MergeRequest,
+  Song,
+} from "@/lib/types";
+
+interface RequestOptions {
+  /** Auth endpoints must not trigger the "redirect to /login on 401" behaviour. */
+  isAuthEndpoint?: boolean;
+  signal?: AbortSignal;
+}
+
+async function readErrorMessage(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as Partial<ApiError>;
+    if (body && typeof body.error === "string" && body.error) return body.error;
+  } catch {
+    // body was not JSON; fall through
+  }
+  return `Anfrage fehlgeschlagen (HTTP ${response.status})`;
+}
+
+async function request(
+  path: string,
+  init: RequestInit = {},
+  { isAuthEndpoint = false, signal }: RequestOptions = {},
+): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (init.body !== undefined && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...init,
+      headers,
+      credentials: "same-origin",
+      signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw new Error("Der Server ist nicht erreichbar.");
+  }
+
+  if (response.status === 401 && !isAuthEndpoint) {
+    // Hard navigation on purpose: resets all client state.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign("/login");
+    // The page is navigating away; never resolve so callers don't flash an error.
+    return new Promise<Response>(() => {});
+  }
+  return response;
+}
+
+async function requestJson<T>(
+  path: string,
+  init?: RequestInit,
+  options?: RequestOptions,
+): Promise<T> {
+  const response = await request(path, init, options);
+  if (!response.ok) throw new Error(await readErrorMessage(response));
+  return (await response.json()) as T;
+}
+
+function postJson(body?: unknown): RequestInit {
+  return {
+    method: "POST",
+    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { "Content-Type": "application/json" },
+  };
+}
+
+export function login(
+  username: string,
+  password: string,
+  rememberMe: boolean,
+): Promise<LoginResponse> {
+  const body: LoginRequest = { username, password, rememberMe };
+  return requestJson<LoginResponse>(
+    "/api/auth/login",
+    postJson(body),
+    { isAuthEndpoint: true },
+  );
+}
+
+export function submitTotp(code: string): Promise<LoginResponse> {
+  return requestJson<LoginResponse>("/api/auth/totp", postJson({ code }), {
+    isAuthEndpoint: true,
+  });
+}
+
+export async function logout(): Promise<void> {
+  const response = await request("/api/auth/logout", postJson(), {
+    isAuthEndpoint: true,
+  });
+  if (!response.ok && response.status !== 401) {
+    throw new Error(await readErrorMessage(response));
+  }
+}
+
+export function fetchEvents(
+  from: string,
+  to: string,
+  signal?: AbortSignal,
+): Promise<CtEvent[]> {
+  const query = new URLSearchParams({ from, to });
+  return requestJson<CtEvent[]>(`/api/events?${query}`, undefined, { signal });
+}
+
+export async function fetchAgenda(
+  eventId: number,
+  signal?: AbortSignal,
+): Promise<Agenda | null> {
+  const response = await request(`/api/events/${eventId}/agenda`, undefined, {
+    signal,
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(await readErrorMessage(response));
+  return (await response.json()) as Agenda;
+}
+
+export function fetchSongs(eventId: number, signal?: AbortSignal): Promise<Song[]> {
+  return requestJson<Song[]>(`/api/events/${eventId}/songs`, undefined, { signal });
+}
+
+export async function mergeSongs(
+  req: MergeRequest,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const response = await request("/api/songs/merge", postJson(req), { signal });
+  if (!response.ok) throw new Error(await readErrorMessage(response));
+  const contentType = response.headers.get("Content-Type") ?? "";
+  if (!contentType.includes("application/pdf")) {
+    throw new Error("Der Server hat kein PDF zurückgegeben.");
+  }
+  return response.blob();
+}
+
+export function savePdf(blob: Blob, filename: string): void {
+  const objectUrl = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  // Firefox needs the object URL to stay alive briefly.
+  setTimeout(() => window.URL.revokeObjectURL(objectUrl), 600);
+}
