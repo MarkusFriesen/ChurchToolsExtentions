@@ -1,0 +1,521 @@
+#!/usr/bin/env node
+/**
+ * Fake ChurchTools server for local development and e2e tests.
+ * Dependency free (only `node:` built-ins).
+ *
+ *   node scripts/mock-churchtools.mjs
+ *
+ * Env:
+ *   MOCK_PORT        listen port (default 4000)
+ *   MOCK_PUBLIC_URL  base url used in generated file urls (default http://localhost:4000)
+ *
+ * Users (password == username):
+ *   demo / demo    -> person 1 "Demo User", no 2FA
+ *   totp / totp    -> person 2 "Totp User", 2FA, code 123456
+ *
+ * Generated data (relative to "now", UTC based):
+ *   - every Sunday    08:00Z "Gottesdienst"   (has an agenda)
+ *   - every Wednesday 17:30Z "Lobpreisabend"  (NO agenda -> 404)
+ *   - range: start of current month -2 months .. end of current month +3 months
+ *
+ * Special agendas (see the startup log / GET /__mock/info for the concrete dates):
+ *   - "broken" Sunday: the first Sunday on/after today + 21 days. Its agenda contains the song
+ *     "Broken Song" (id 99) whose planned arrangement's PDF is served with
+ *     Content-Type application/pdf but contains garbage bytes (not a PDF).
+ *   - "no-pdf" song "Nur Beamer" (id 98): planned arrangement only has an .sng file. It is part of
+ *     every Sunday agenda whose week offset (relative to the next Sunday on/after today) is a
+ *     multiple of 3, i.e. the next upcoming Sunday, +3 weeks (that is the broken Sunday too), ...
+ *   - "duplicate": on Sundays with an even week offset the first song is planned a second time.
+ *
+ * Every song has >= 2 arrangements and the PLANNED arrangement is never the first one.
+ */
+import http from 'node:http';
+import crypto from 'node:crypto';
+
+const PORT = Number(process.env.MOCK_PORT || 4000);
+const PUBLIC_URL = (process.env.MOCK_PUBLIC_URL || 'http://localhost:4000').replace(/\/+$/, '');
+const COOKIE_NAME = 'ChurchTools_ct_mock';
+const DAY = 86400000;
+
+// ---------------------------------------------------------------------------
+// Users & sessions
+// ---------------------------------------------------------------------------
+const USERS = {
+  demo: { password: 'demo', personId: 1, totp: false },
+  totp: { password: 'totp', personId: 2, totp: true },
+};
+const PERSONS = {
+  1: { id: 1, firstName: 'Demo', lastName: 'User', email: 'demo@example.org' },
+  2: { id: 2, firstName: 'Totp', lastName: 'User', email: 'totp@example.org' },
+};
+/** token -> { personId, authenticated } */
+const sessions = new Map();
+
+function parseCookies(header) {
+  const out = {};
+  for (const part of String(header || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
+  }
+  return out;
+}
+function getSession(req) {
+  const token = parseCookies(req.headers.cookie)[COOKIE_NAME];
+  return token ? sessions.get(token) : undefined;
+}
+function isAuthed(req) {
+  return getSession(req)?.authenticated === true;
+}
+function cookieHeader(token, remember = true) {
+  const base = `${COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax`;
+  if (!remember) return base; // session cookie
+  return `${base}; Expires=${new Date(Date.now() + 30 * DAY).toUTCString()}`;
+}
+
+// ---------------------------------------------------------------------------
+// Date helpers (all UTC)
+// ---------------------------------------------------------------------------
+const pad = (n, l = 2) => String(n).padStart(l, '0');
+const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+const dmy = (d) => `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}.${d.getUTCFullYear()}`;
+const startOfUtcDay = (d) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+const mod = (a, n) => ((a % n) + n) % n;
+
+function nextSundayOnOrAfter(date) {
+  const d = startOfUtcDay(date);
+  return new Date(d.getTime() + mod(7 - d.getUTCDay(), 7) * DAY);
+}
+
+const NOW = new Date();
+const RANGE_START = new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth() - 2, 1));
+const RANGE_END = new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth() + 4, 0)); // last day of month +3
+const NEXT_SUNDAY = nextSundayOnOrAfter(NOW);
+const BROKEN_SUNDAY = nextSundayOnOrAfter(new Date(startOfUtcDay(NOW).getTime() + 21 * DAY));
+
+function weekOffset(sunday) {
+  return Math.round((sunday.getTime() - NEXT_SUNDAY.getTime()) / (7 * DAY));
+}
+
+// ---------------------------------------------------------------------------
+// Events
+// ---------------------------------------------------------------------------
+// id = YYYYMMDD * 10 + kind  (1 = Sunday service, 2 = Wednesday worship night)
+function makeEvent(day, kind) {
+  const id = Number(`${day.getUTCFullYear()}${pad(day.getUTCMonth() + 1)}${pad(day.getUTCDate())}`) * 10 + kind;
+  const sunday = kind === 1;
+  const start = new Date(day.getTime() + (sunday ? 8 * 3600000 : 17.5 * 3600000));
+  const end = new Date(start.getTime() + (sunday ? 90 : 120) * 60000);
+  const iso = (d) => d.toISOString().replace('.000Z', 'Z');
+  return {
+    id,
+    name: sunday ? 'Gottesdienst' : 'Lobpreisabend',
+    description: sunday ? `Sonntagsgottesdienst vom ${dmy(day)}` : 'Gemeinsamer Lobpreis',
+    startDate: iso(start),
+    endDate: iso(end),
+    // noise fields the app must ignore
+    calendar: { id: sunday ? 1 : 2, name: sunday ? 'Gottesdienste' : 'Abende', nameTranslated: sunday ? 'Gottesdienste' : 'Abende', color: sunday ? '#2196f3' : '#e91e63' },
+    eventServices: [{ id: id * 10 + 1, serviceId: 1, name: 'Leitung', personId: 1 }],
+    isCanceled: false,
+    chatStatus: 'none',
+  };
+}
+
+const ALL_EVENTS = [];
+for (let t = RANGE_START.getTime(); t <= RANGE_END.getTime(); t += DAY) {
+  const day = new Date(t);
+  if (day.getUTCDay() === 0) ALL_EVENTS.push(makeEvent(day, 1));
+  else if (day.getUTCDay() === 3) ALL_EVENTS.push(makeEvent(day, 2));
+}
+const EVENTS_BY_ID = new Map(ALL_EVENTS.map((e) => [e.id, e]));
+
+// ---------------------------------------------------------------------------
+// Songs
+// ---------------------------------------------------------------------------
+// Each song: arrangements (>= 2), planned arrangement local index is never 1.
+const POOL = [
+  { id: 1, name: 'Amazing Grace', cat: 'Klassiker', planned: 2, upperPdfExt: true, pages: 1 },
+  { id: 2, name: '10000 Reasons', cat: 'Lobpreis', planned: 2, pages: 2 },
+  { id: 3, name: 'Großer Gott, wir loben dich', cat: 'Choräle', planned: 3, pages: 1 },
+  { id: 4, name: 'How Great Is Our God', cat: 'Lobpreis', planned: 2, pages: 1 },
+  { id: 5, name: 'Oceans (Where Feet May Fail)', cat: 'Anbetung', planned: 2, pages: 2 },
+  { id: 6, name: 'Gott ist gut', cat: 'Lobpreis', planned: 3, pages: 1 },
+  { id: 7, name: 'Ich lobe meinen Gott', cat: 'Klassiker', planned: 2, pages: 1 },
+  { id: 8, name: 'Heilig, heilig, heilig', cat: 'Anbetung', planned: 2, pages: 1 },
+  { id: 9, name: 'Reckless Love', cat: 'Anbetung', planned: 2, pages: 2 },
+];
+const NO_PDF_SONG = { id: 98, name: 'Nur Beamer', cat: 'Sonstiges', planned: 2, noPdfPlanned: true, pages: 1 };
+const BROKEN_SONG = { id: 99, name: 'Broken Song', cat: 'Sonstiges', planned: 2, broken: true, pages: 1 };
+const ALL_SONGS = [...POOL, NO_PDF_SONG, BROKEN_SONG];
+const SONG_BY_ID = new Map(ALL_SONGS.map((s) => [s.id, s]));
+
+const ARR_NAMES = ['Original', 'Lead Sheet', 'Akustik'];
+const arrId = (song, local) => song.id * 10 + local; // local = 1..3
+const fileId = (song, local, idx) => song.id * 100 + local * 10 + idx; // idx 0 = .sng, 1 = .pdf, 2 = chords .pdf
+// songs with an even id get a second PDF (chords) in their planned arrangement
+const hasChordsPdf = (song, local) => song.id % 2 === 0 && local === song.planned && !song.broken && !song.noPdfPlanned;
+const hash = (id) => crypto.createHash('md5').update(`mock-file-${id}`).digest('hex');
+const fileUrl = (id) => `${PUBLIC_URL}/?q=public/filedownload&id=${id}&filename=${hash(id)}`;
+
+function makeFile(song, local, idx) {
+  const id = fileId(song, local, idx);
+  const isPdf = idx >= 1;
+  const suffix = (local === 1 ? '' : local === 2 ? ' LEAD' : ' AKUSTIK') + (idx === 2 ? ' Akkorde' : '');
+  let ext = isPdf ? 'pdf' : 'sng';
+  // exactly one file with an upper-case extension: Amazing Grace, planned arrangement (local 2)
+  if (isPdf && song.upperPdfExt && local === song.planned) ext = 'PDF';
+  const base = song.upperPdfExt && ext === 'PDF' ? song.name.toLowerCase() : song.name;
+  return {
+    name: `${base}${suffix}.${ext}`,
+    filename: hash(id),
+    fileUrl: fileUrl(id),
+    meta: {
+      id,
+      bytes: isPdf ? 1500 + id % 100 : 400,
+      mimeType: isPdf ? 'application/pdf' : 'text/plain',
+      createdAt: '2024-05-01T10:00:00Z',
+    },
+  };
+}
+
+function makeSong(song) {
+  const count = song.planned === 3 ? 3 : 2;
+  const arrangements = [];
+  for (let local = 1; local <= count; local++) {
+    const isPlanned = local === song.planned;
+    const files = [makeFile(song, local, 0)];
+    if (!(isPlanned && song.noPdfPlanned)) files.push(makeFile(song, local, 1));
+    if (hasChordsPdf(song, local)) files.push(makeFile(song, local, 2));
+    arrangements.push({
+      id: arrId(song, local),
+      name: ARR_NAMES[local - 1],
+      isDefault: local === 1,
+      key: ['G', 'D', 'A'][local - 1],
+      files,
+    });
+  }
+  return { id: song.id, name: song.name, category: { id: song.cat.length, name: song.cat }, arrangements };
+}
+
+// ---------------------------------------------------------------------------
+// Agenda
+// ---------------------------------------------------------------------------
+function sundayDate(event) {
+  return startOfUtcDay(new Date(event.startDate));
+}
+
+/** Ordered list of planned songs (SONG objects, may contain duplicates) for a Sunday event. */
+function plannedSongs(event) {
+  const day = sundayDate(event);
+  const w = Math.floor(day.getTime() / (7 * DAY));
+  const count = mod(w, 2) === 0 ? 5 : 4;
+  const list = [];
+  for (let k = 0; k < count; k++) list.push(POOL[mod(w * 3 + k * 2, POOL.length)]);
+  const off = weekOffset(day);
+  if (mod(off, 2) === 0 && list.length >= 5) {
+    list[4] = list[0]; // same song planned twice
+  } else if (mod(off, 2) === 0) {
+    list.push(list[0]);
+  }
+  if (mod(off, 3) === 0) list[1] = NO_PDF_SONG; // "no PDF" song at song position 2
+  if (day.getTime() === BROKEN_SUNDAY.getTime()) list[2] = BROKEN_SONG;
+  return list;
+}
+
+function makeAgenda(event) {
+  const day = sundayDate(event);
+  const songs = plannedSongs(event);
+  let pos = 1;
+  const base = event.id * 100;
+  const items = [{ id: base + pos, position: pos++, type: 'header', title: 'Lobpreis', note: null, song: null }];
+  for (const s of songs) {
+    items.push({
+      id: base + pos,
+      position: pos++,
+      type: 'song',
+      title: s.name,
+      note: null,
+      song: { songId: s.id, arrangementId: arrId(s, s.planned), title: s.name, arrangement: ARR_NAMES[s.planned - 1] },
+    });
+  }
+  items.push({ id: base + pos, position: pos++, type: 'normal', title: 'Predigt', note: 'Pastor Müller', song: null });
+  return {
+    id: event.id,
+    name: `Gottesdienst ${dmy(day)}`,
+    series: 'Gottesdienste',
+    total: items.length,
+    items,
+  };
+}
+
+function agendaSongs(event) {
+  const seen = new Set();
+  const out = [];
+  for (const s of plannedSongs(event)) {
+    if (seen.has(s.id)) continue;
+    seen.add(s.id);
+    out.push(makeSong(s));
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// PDF generator (hand written PDF 1.4)
+// ---------------------------------------------------------------------------
+const pdfEscape = (s) =>
+  [...String(s)]
+    .map((c) => (c.charCodeAt(0) > 255 ? '?' : c))
+    .join('')
+    .replace(/\\/g, '\\\\')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)');
+
+/** pages: array of arrays of {font:'F1'|'F2', size, x, y, text} */
+function buildPdf(pages) {
+  const objects = []; // index 0 => object 1; string content (latin1)
+  const pageCount = pages.length;
+  const pageObjNum = (i) => 5 + i * 2;
+  const kids = pages.map((_, i) => `${pageObjNum(i)} 0 R`).join(' ');
+  objects.push('<< /Type /Catalog /Pages 2 0 R >>');
+  objects.push(`<< /Type /Pages /Kids [${kids}] /Count ${pageCount} >>`);
+  objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  pages.forEach((lines, i) => {
+    const content = lines
+      .map((l) => `BT /${l.font} ${l.size} Tf ${l.x} ${l.y} Td (${pdfEscape(l.text)}) Tj ET`)
+      .join('\n');
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${pageObjNum(i) + 1} 0 R >>`,
+    );
+    objects.push(`<< /Length ${Buffer.byteLength(content, 'latin1')} >>\nstream\n${content}\nendstream`);
+  });
+
+  const chunks = [Buffer.from('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n', 'latin1')];
+  let offset = chunks[0].length;
+  const offsets = [];
+  objects.forEach((body, i) => {
+    const buf = Buffer.from(`${i + 1} 0 obj\n${body}\nendobj\n`, 'latin1');
+    offsets.push(offset);
+    offset += buf.length;
+    chunks.push(buf);
+  });
+  const xrefStart = offset;
+  let xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const o of offsets) xref += `${String(o).padStart(10, '0')} 00000 n \n`;
+  xref += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`;
+  chunks.push(Buffer.from(xref, 'latin1'));
+  return Buffer.concat(chunks);
+}
+
+function songPdf(song, local) {
+  const arrName = ARR_NAMES[local - 1];
+  const pages = [];
+  for (let p = 1; p <= song.pages; p++) {
+    pages.push([
+      { font: 'F2', size: 28, x: 72, y: 740, text: song.name },
+      { font: 'F1', size: 16, x: 72, y: 705, text: `Arrangement: ${arrName}` },
+      { font: 'F1', size: 12, x: 72, y: 680, text: `Kategorie: ${song.cat} - Seite ${p} von ${song.pages}` },
+      { font: 'F1', size: 14, x: 72, y: 620, text: '[G]Lorem ipsum dolor sit amet, [D]consetetur sadipscing elitr,' },
+      { font: 'F1', size: 14, x: 72, y: 598, text: '[Em]sed diam nonumy eirmod [C]tempor invidunt ut labore.' },
+      { font: 'F1', size: 14, x: 72, y: 576, text: '[G]At vero eos et accusam [D]et justo duo dolores.' },
+    ]);
+  }
+  return buildPdf(pages);
+}
+
+// ---------------------------------------------------------------------------
+// HTTP helpers
+// ---------------------------------------------------------------------------
+function sendJson(res, status, body, headers = {}) {
+  const buf = Buffer.from(JSON.stringify(body), 'utf8');
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': buf.length, ...headers });
+  res.end(buf);
+}
+const unauthorized = (res) => sendJson(res, 401, { message: 'Session expired!' });
+
+function readJson(req) {
+  return new Promise((resolve) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > 1_000_000) req.destroy();
+      else chunks.push(c);
+    });
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
+      } catch {
+        resolve(null);
+      }
+    });
+    req.on('error', () => resolve(null));
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Routes
+// ---------------------------------------------------------------------------
+async function handle(req, res) {
+  const url = new URL(req.url, 'http://mock');
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+  const method = req.method;
+
+  // --- public / non-api -----------------------------------------------------
+  if (path === '/' && method === 'GET') {
+    const q = url.searchParams.get('q');
+    if (q === 'login') {
+      const html = '<!doctype html><html><body><h1>Mock ChurchTools login</h1></body></html>';
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(html);
+    }
+    if (q === 'public/filedownload') return handleFileDownload(req, res, url);
+  }
+  if (path === '/api/info' && method === 'GET') {
+    return sendJson(res, 200, { build: '99999', version: '3.137.0-mock', siteName: 'Mock-Gemeinde Musterstadt', shortName: 'Mock-Gemeinde' });
+  }
+  if (path === '/logo' && method === 'GET') {
+    res.writeHead(302, { Location: '/images/mock-logo.svg' });
+    return res.end();
+  }
+  if (path === '/images/mock-logo.svg' && method === 'GET') {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150" viewBox="0 0 150 150">' +
+      '<rect width="150" height="150" rx="24" fill="#0f9d9a"/>' +
+      '<text x="75" y="75" font-family="Arial, Helvetica, sans-serif" font-size="64" font-weight="700" fill="#ffffff" text-anchor="middle" dominant-baseline="central">MG</text>' +
+      '</svg>';
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Content-Length': Buffer.byteLength(svg) });
+    return res.end(svg);
+  }
+  if (path === '/__mock/info' && method === 'GET') {
+    return sendJson(res, 200, {
+      publicUrl: PUBLIC_URL,
+      nextSunday: ymd(NEXT_SUNDAY),
+      brokenPdfSunday: ymd(BROKEN_SUNDAY),
+      brokenPdfEventId: EVENTS_BY_ID.get(Number(ymd(BROKEN_SUNDAY).replace(/-/g, '')) * 10 + 1)?.id ?? null,
+      noPdfSongId: NO_PDF_SONG.id,
+      brokenSongId: BROKEN_SONG.id,
+      range: [ymd(RANGE_START), ymd(RANGE_END)],
+      events: ALL_EVENTS.length,
+    });
+  }
+
+  // --- auth -------------------------------------------------------------------
+  if (path === '/api/login' && method === 'POST') {
+    const body = await readJson(req);
+    const user = body && typeof body.username === 'string' ? USERS[body.username] : undefined;
+    if (!user || user.password !== body.password) {
+      return sendJson(res, 400, {
+        message: 'Benutzername oder Passwort ist falsch.',
+        translatedMessage: 'Benutzername oder Passwort ist falsch.',
+      });
+    }
+    const token = crypto.randomBytes(24).toString('hex');
+    const remember = body.rememberMe === true;
+    sessions.set(token, { personId: user.personId, authenticated: !user.totp, remember });
+    const headers = { 'Set-Cookie': cookieHeader(token, remember) };
+    if (user.totp) {
+      return sendJson(res, 200, { data: { status: 'totp', personId: user.personId, message: '2-Factor Authentication activated. TOTP needed.' } }, headers);
+    }
+    return sendJson(res, 200, { data: { status: 'success', personId: user.personId, redirectTo: '' } }, headers);
+  }
+
+  if (path === '/api/login/totp' && method === 'POST') {
+    const session = getSession(req);
+    if (!session) return unauthorized(res);
+    const body = await readJson(req);
+    if (!session.authenticated && body && String(body.code) === '123456' && Number(body.personId) === session.personId) {
+      session.authenticated = true;
+      const token = parseCookies(req.headers.cookie)[COOKIE_NAME];
+      return sendJson(res, 200, { data: { status: 'success' } }, { 'Set-Cookie': cookieHeader(token, session.remember) });
+    }
+    return sendJson(res, 400, { message: 'Code ungültig' });
+  }
+
+  if (path === '/api/csrftoken' && method === 'GET') return sendJson(res, 200, { data: 'mock-csrf' });
+
+  // --- authenticated API ------------------------------------------------------
+  if (path.startsWith('/api/')) {
+    const session = getSession(req);
+    if (!session || !session.authenticated) return unauthorized(res);
+
+    if (path === '/api/whoami' && method === 'GET') return sendJson(res, 200, { data: PERSONS[session.personId] });
+
+    if (path === '/api/events' && method === 'GET') {
+      const from = url.searchParams.get('from');
+      const to = url.searchParams.get('to');
+      const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 10));
+      const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+      const backward = url.searchParams.get('direction') === 'backward';
+      let list = ALL_EVENTS.filter((e) => {
+        const d = e.startDate.slice(0, 10);
+        return (!from || d >= from) && (!to || d <= to);
+      });
+      if (backward) list = [...list].reverse();
+      const total = list.length;
+      const lastPage = Math.max(1, Math.ceil(total / limit));
+      const data = list.slice((page - 1) * limit, page * limit);
+      return sendJson(res, 200, { data, meta: { count: total, pagination: { total, limit, current: page, lastPage } } });
+    }
+
+    const m = path.match(/^\/api\/events\/(\d+)\/agenda(\/songs)?$/);
+    if (m && method === 'GET') {
+      const event = EVENTS_BY_ID.get(Number(m[1]));
+      if (!event) return sendJson(res, 404, { message: 'Event not found' });
+      if (event.name !== 'Gottesdienst') return sendJson(res, 404, { message: 'Agenda not found' });
+      return sendJson(res, 200, { data: m[2] ? agendaSongs(event) : makeAgenda(event) });
+    }
+  }
+
+  return sendJson(res, 404, { message: 'Not found' });
+}
+
+function handleFileDownload(req, res, url) {
+  if (!isAuthed(req)) {
+    res.writeHead(302, { Location: '/?q=login' });
+    return res.end();
+  }
+  const id = Number(url.searchParams.get('id'));
+  const song = SONG_BY_ID.get(Math.floor(id / 100));
+  const local = Math.floor(id / 10) % 10;
+  const idx = id % 10;
+  if (!song || local < 1 || local > 3 || (local === 3 && song.planned !== 3) || idx > 2 || (idx === 2 && !hasChordsPdf(song, local))) {
+    return sendJson(res, 404, { message: 'File not found' });
+  }
+  if (idx === 0) {
+    const sng = Buffer.from(`#LangCount=1\r\n#Title=${song.name}\r\n#Arrangement=${ARR_NAMES[local - 1]}\r\n---\r\nMock song file\r\n`, 'utf8');
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': sng.length });
+    return res.end(sng);
+  }
+  if (song.noPdfPlanned && local === song.planned) return sendJson(res, 404, { message: 'File not found' });
+  const body =
+    song.broken && local === song.planned
+      ? Buffer.from('<html><body>This is definitely not a PDF, just garbage bytes.</body></html>\n'.repeat(5), 'utf8')
+      : songPdf(song, local);
+  res.writeHead(200, {
+    'Content-Type': 'application/pdf',
+    'Content-Length': body.length,
+    'Content-Disposition': 'inline; filename="file.pdf"',
+  });
+  res.end(body);
+}
+
+const server = http.createServer((req, res) => {
+  const started = Date.now();
+  res.on('finish', () => {
+    const u = new URL(req.url, 'http://mock');
+    console.log(`${new Date().toISOString()} ${req.method} ${u.pathname}${u.search} -> ${res.statusCode} (${Date.now() - started}ms)`);
+  });
+  handle(req, res).catch((err) => {
+    console.error('mock error', err);
+    if (!res.headersSent) sendJson(res, 500, { message: 'Mock server error' });
+    else res.end();
+  });
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`Mock ChurchTools listening on http://0.0.0.0:${PORT} (public url ${PUBLIC_URL})`);
+  console.log(`  users: demo/demo, totp/totp (code 123456)`);
+  console.log(`  events: ${ymd(RANGE_START)} .. ${ymd(RANGE_END)} (${ALL_EVENTS.length} events)`);
+  console.log(`  next Sunday (no-PDF song "Nur Beamer" in agenda): ${ymd(NEXT_SUNDAY)}`);
+  console.log(`  BROKEN PDF Sunday (song "Broken Song"): ${ymd(BROKEN_SUNDAY)}`);
+});

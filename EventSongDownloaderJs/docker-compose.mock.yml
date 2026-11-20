@@ -1,0 +1,30 @@
+# Self-contained local e2e stack using the fake ChurchTools server.
+#   docker compose -f docker-compose.mock.yml up --build
+# Open http://localhost:3000 and log in with demo/demo (or totp/totp, code 123456).
+# Uses its own project name, so it can run next to the real stack (docker-compose.yml);
+# in that case pick another port: MOCK_APP_PORT=3001 docker compose -f docker-compose.mock.yml up --build
+name: event-song-downloader-mock
+
+services:
+  mock-churchtools:
+    image: node:24-alpine
+    volumes:
+      - ./scripts:/scripts:ro
+    command: node /scripts/mock-churchtools.mjs
+    environment:
+      MOCK_PORT: "4000"
+      MOCK_PUBLIC_URL: http://mock-churchtools:4000
+    ports:
+      - "4000:4000"
+
+  app:
+    build: .
+    ports:
+      - "${MOCK_APP_PORT:-3000}:3000"
+    environment:
+      CHURCHTOOLS_URL: http://mock-churchtools:4000
+      # DEV ONLY value, never use this in a real deployment (48 chars)
+      SESSION_SECRET: dev-only-insecure-session-secret-0123456789abcde
+      COOKIE_SECURE: "false"
+    depends_on:
+      - mock-churchtools
