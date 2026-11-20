@@ -2,11 +2,16 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import AppBar from "@mui/material/AppBar";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import IconButton from "@mui/material/IconButton";
 import Toolbar from "@mui/material/Toolbar";
+import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
+import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import { logout } from "@/lib/client/api";
 import { branding } from "@/lib/branding";
 import { colors } from "@/theme";
@@ -14,6 +19,7 @@ import type { SessionUser } from "@/lib/types";
 
 export default function AppHeader({ user }: { user: SessionUser }) {
   const [loggingOut, setLoggingOut] = useState(false);
+  const onSettings = usePathname().startsWith("/settings");
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -30,14 +36,16 @@ export default function AppHeader({ user }: { user: SessionUser }) {
   return (
     <AppBar position="sticky">
       <Toolbar sx={{ height: 64, gap: { xs: 1.5, sm: 2 }, px: { xs: 2, sm: 3 } }}>
-        <Image
-          src="/fecg-logo.png"
-          alt={branding.churchShortName}
-          width={80}
-          height={40}
-          priority
-          style={{ height: 40, width: "auto" }}
-        />
+        <Link href="/" aria-label="Zur Liederauswahl" style={{ display: "flex" }}>
+          <Image
+            src="/fecg-logo.png"
+            alt={branding.churchShortName}
+            width={80}
+            height={40}
+            priority
+            style={{ height: 40, width: "auto" }}
+          />
+        </Link>
         <Box sx={{ width: "1px", height: 28, bgcolor: "rgba(0,0,0,0.12)" }} />
         <Typography
           variant="h6"
@@ -61,6 +69,17 @@ export default function AppHeader({ user }: { user: SessionUser }) {
         >
           {user.firstName} {user.lastName}
         </Typography>
+        <Tooltip title="Einstellungen und Liedersynchronisierung">
+          <IconButton
+            component={Link}
+            href="/settings"
+            aria-label="Einstellungen"
+            aria-current={onSettings ? "page" : undefined}
+            sx={{ color: onSettings ? colors.primary : colors.onSurface }}
+          >
+            <SettingsOutlinedIcon />
+          </IconButton>
+        </Tooltip>
         <Button
           onClick={handleLogout}
           disabled={loggingOut}

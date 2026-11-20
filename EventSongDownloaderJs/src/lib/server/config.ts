@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 /** Raised when required environment variables are missing or invalid. */
 export class ConfigError extends Error {
   constructor(message: string) {
@@ -84,6 +86,16 @@ export function getBrandingConfig(): BrandingConfig {
     logoUrl = parsed.toString();
   }
   return { churchToolsUrl: url, churchToolsOrigin: origin, churchName, logoUrl };
+}
+
+/**
+ * Absolute path of the server-side song store (SONGS_DIR, default `./data/songs` relative to the
+ * working directory). Independent of the other variables, read lazily on each call.
+ */
+export function getSongsDir(): string {
+  const raw = process.env.SONGS_DIR?.trim();
+  // runtime data folder, not part of the build: keep it out of the standalone file tracing
+  return path.resolve(/*turbopackIgnore: true*/ raw || path.join(process.cwd(), 'data', 'songs'));
 }
 
 /** Reads and validates the environment on first use (never at import/build time). */

@@ -1,0 +1,354 @@
+import type { ChurchToolsClient } from '@churchtools/churchtools-client';
+import type { CookieJar } from 'tough-cookie';
+import { FILE_STATUSES, type FileStatus, type SongFileRow, type SongFilesPage, type StatusCounts, type SyncOverview, type UploadResult } from '@/lib/syncTypes';
+import { describeError, getCtErrorMessage, getStatus } from '../churchtools';
+import { downloadChurchToolsFile, resolveChurchToolsUrl } from '../download';
+import { HttpError } from '../http';
+import { fetchSongFiles } from './catalog';
+import * as store from './store';
+import type { LocalFile, ManifestEntry, RemoteFile } from './store';
+import { assertNoSyncRunning, getJobState, remoteDiffers } from './sync';
+
+/** The file view (local store vs. last ChurchTools listing) and the per-file actions. */
+
+const ROWS_TTL_MS = 3_000;
+export const MAX_PAGE_SIZE = 200;
+const UPLOAD_TIMEOUT_MS = 60_000;
+
+const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+const collator = new Intl.Collator('de', { sensitivity: 'base', numeric: true });
+
+// --- overview ------------------------------------------------------------------------
+
+export async function getOverview(): Promise<SyncOverview> {
+  const settings = await store.getSettings();
+  const [stats, catalog, job] = await Promise.all([store.storeStats(settings.extensions), store.getCatalog(), getJobState()]);
+  return {
+    store: { dir: store.storeDir(), ...stats },
+    settings,
+    catalog: {
+      fetchedAt: catalog.fetchedAt,
+      fileCount: catalog.files.filter((f) => store.matchesExtension(f.name, settings.extensions)).length,
+    },
+    job,
+  };
+}
+
+// --- rows ----------------------------------------------------------------------------
+
+interface IndexedRow extends SongFileRow {
+  /** Lower-case text for the search. */
+  haystack: string;
+}
+
+interface RemoteGroup {
+  first: RemoteFile;
+  localName: string;
+  count: number;
+}
+
+const ROWS_KEY = Symbol.for('event-song-downloader.songRows');
+interface RowsCache {
+  version: number;
+  at: number;
+  rows: IndexedRow[];
+  fetchedAt: string | null;
+}
+
+function rowsCache(): { current: RowsCache | null } {
+  const g = globalThis as unknown as Record<symbol, { current: RowsCache | null } | undefined>;
+  return (g[ROWS_KEY] ??= { current: null });
+}
+
+/** Remote files with a configured extension, grouped by (case-insensitive) local name. */
+function groupRemote(files: RemoteFile[], extensions: readonly string[]): Map<string, RemoteGroup> {
+  const groups = new Map<string, RemoteGroup>();
+  for (const file of files) {
+    if (!store.matchesExtension(file.name, extensions)) continue;
+    const localName = store.toLocalName(file.name);
+    if (!localName) continue;
+    const key = localName.toLowerCase();
+    const group = groups.get(key);
+    if (group) group.count++;
+    else groups.set(key, { first: file, localName, count: 1 });
+  }
+  return groups;
+}
+
+async function computeStatus(local: LocalFile | undefined, remote: RemoteFile | undefined, entry: ManifestEntry | undefined): Promise<FileStatus> {
+  if (!remote) return 'local-only';
+  if (!local) return 'remote-only';
+  if (!entry) return 'local-changed'; // e.g. uploaded into the store: differs from what we know
+  const localChanged = !(await store.isUnchangedSinceSync(local, entry));
+  const remoteChanged = remoteDiffers(entry, remote);
+  if (localChanged && remoteChanged) return 'conflict';
+  if (localChanged) return 'local-changed';
+  if (remoteChanged) return 'remote-newer';
+  return 'in-sync';
+}
+
+async function buildRows(): Promise<{ rows: IndexedRow[]; fetchedAt: string | null }> {
+  const settings = await store.getSettings();
+  const [catalog, manifest, localFiles] = await Promise.all([
+    store.getCatalog(),
+    store.getManifestEntries(),
+    store.listLocalFiles(settings.extensions),
+  ]);
+  const remoteByKey = groupRemote(catalog.files, settings.extensions);
+  const localByKey = new Map(localFiles.map((f) => [f.name.toLowerCase(), f]));
+  const keys = new Set([...remoteByKey.keys(), ...localByKey.keys()]);
+
+  const rows: IndexedRow[] = [];
+  for (const key of keys) {
+    const group = remoteByKey.get(key);
+    const remote = group?.first;
+    const local = localByKey.get(key);
+    const name = local?.name ?? group!.localName;
+    const entry = manifest[name];
+    const status = await computeStatus(local, remote, entry);
+    const info = remote ?? entry;
+    const row: IndexedRow = {
+      name,
+      status,
+      songId: info?.songId ?? null,
+      songName: info?.songName ?? null,
+      arrangementId: info?.arrangementId ?? null,
+      arrangementName: info?.arrangementName ?? null,
+      category: info?.category ?? null,
+      local: local ? { size: local.size, modifiedAt: new Date(local.mtimeMs).toISOString() } : null,
+      remote: remote ? { fileId: remote.fileId, size: remote.size, modifiedDate: remote.modifiedDate } : null,
+      remoteCount: group?.count ?? 0,
+      canPush: !!local && !!info && (status === 'local-changed' || status === 'conflict' || status === 'local-only'),
+      haystack: '',
+    };
+    row.haystack = [row.name, row.songName, row.arrangementName, row.category].filter(Boolean).join(' ').toLowerCase();
+    rows.push(row);
+  }
+  rows.sort((a, b) => collator.compare(a.name, b.name));
+  return { rows, fetchedAt: catalog.fetchedAt };
+}
+
+async function getRows(): Promise<{ rows: IndexedRow[]; fetchedAt: string | null }> {
+  const cache = rowsCache();
+  const version = store.storeVersion();
+  const cached = cache.current;
+  if (cached && cached.version === version && Date.now() - cached.at < ROWS_TTL_MS) return cached;
+  const built = await buildRows();
+  cache.current = { version, at: Date.now(), ...built };
+  return built;
+}
+
+function strip(indexed: IndexedRow): SongFileRow {
+  const row: SongFileRow & { haystack?: string } = { ...indexed };
+  delete row.haystack;
+  return row;
+}
+
+export interface FileQuery {
+  q: string;
+  status: FileStatus | null;
+  offset: number;
+  limit: number;
+}
+
+export function parseFileQuery(url: URL): FileQuery {
+  const q = (url.searchParams.get('q') ?? '').trim().slice(0, 200);
+  const rawStatus = url.searchParams.get('status');
+  const status = rawStatus && rawStatus !== 'all' ? rawStatus : null;
+  if (status !== null && !FILE_STATUSES.includes(status as FileStatus)) throw new HttpError(400, 'Ungültiger Status-Filter');
+  const offset = Number(url.searchParams.get('offset') ?? 0);
+  const limit = Number(url.searchParams.get('limit') ?? 100);
+  if (!Number.isInteger(offset) || offset < 0 || offset > 10_000_000) throw new HttpError(400, 'Ungültiger Offset');
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE_SIZE) throw new HttpError(400, `Limit muss zwischen 1 und ${MAX_PAGE_SIZE} liegen`);
+  return { q, status: status as FileStatus | null, offset, limit };
+}
+
+export async function querySongFiles(query: FileQuery): Promise<SongFilesPage> {
+  const { rows, fetchedAt } = await getRows();
+  const terms = query.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const searched = terms.length ? rows.filter((r) => terms.every((t) => r.haystack.includes(t))) : rows;
+
+  const counts = Object.fromEntries([['all', searched.length], ...FILE_STATUSES.map((s) => [s, 0])]) as StatusCounts;
+  for (const row of searched) counts[row.status]++;
+
+  const filtered = query.status ? searched.filter((r) => r.status === query.status) : searched;
+  return {
+    total: filtered.length,
+    offset: query.offset,
+    items: filtered.slice(query.offset, query.offset + query.limit).map(strip),
+    counts,
+    catalogFetchedAt: fetchedAt,
+  };
+}
+
+export async function getRow(name: string): Promise<SongFileRow | null> {
+  rowsCache().current = null;
+  const { rows } = await getRows();
+  const row = rows.find((r) => sameName(r.name, name));
+  return row ? strip(row) : null;
+}
+
+// --- per-file actions ----------------------------------------------------------------
+
+/** The first ChurchTools file (last listing) that maps to the local name. */
+async function findRemote(name: string): Promise<RemoteFile | undefined> {
+  const settings = await store.getSettings();
+  return groupRemote((await store.getCatalog()).files, settings.extensions).get(name.toLowerCase())?.first;
+}
+
+function toManifest(name: string, remote: RemoteFile, written: { size: number; mtimeMs: number; sha256: string }): ManifestEntry {
+  return {
+    name,
+    remoteName: remote.name,
+    songId: remote.songId,
+    songName: remote.songName,
+    arrangementId: remote.arrangementId,
+    arrangementName: remote.arrangementName,
+    category: remote.category,
+    fileId: remote.fileId,
+    fileUrl: remote.fileUrl,
+    modifiedDate: remote.modifiedDate,
+    size: written.size,
+    sha256: written.sha256,
+    mtimeMs: written.mtimeMs,
+    syncedAt: new Date().toISOString(),
+  };
+}
+
+/** Reloads the song from ChurchTools and returns the arrangement file matching `name`. */
+async function refreshSong(client: ChurchToolsClient, songId: number, arrangementId: number, name: string): Promise<{ fresh: RemoteFile[]; match?: RemoteFile }> {
+  let fresh: RemoteFile[];
+  try {
+    fresh = await fetchSongFiles(client, songId);
+  } catch (err) {
+    if (getStatus(err) === 404) {
+      await store.updateCatalogSong(songId, []);
+      throw new HttpError(404, 'Das Lied gibt es in ChurchTools nicht mehr');
+    }
+    throw err;
+  }
+  await store.updateCatalogSong(songId, fresh);
+  const sameFile = (f: RemoteFile) => sameName(store.toLocalName(f.name) ?? '', name);
+  const match = fresh.find((f) => f.arrangementId === arrangementId && sameFile(f)) ?? fresh.find(sameFile);
+  return { fresh, match };
+}
+
+/** Downloads one file from ChurchTools into the store (overwrites local changes). */
+export async function pullFile(client: ChurchToolsClient, jar: CookieJar, name: string): Promise<SongFileRow | null> {
+  assertNoSyncRunning();
+  const known = await findRemote(name);
+  if (!known) throw new HttpError(404, `"${name}" ist in der ChurchTools-Liste nicht vorhanden. Bitte die Liste aktualisieren.`);
+  const { match } = await refreshSong(client, known.songId, known.arrangementId, name);
+  if (!match) throw new HttpError(404, `"${name}" ist in ChurchTools nicht mehr vorhanden`);
+
+  const { bytes } = await downloadChurchToolsFile(jar, resolveChurchToolsUrl(match.fileUrl), { name: match.name, timeoutMs: UPLOAD_TIMEOUT_MS });
+  await store.withStoreLock(async () => {
+    const written = await store.writeSongFile(name, bytes);
+    await store.setManifestEntry(toManifest(name, match, written));
+    await store.saveManifest();
+  });
+  return getRow(name);
+}
+
+/** `GET /api/files/song_arrangement/{id}`: the arrangement's files incl. their ids (the song listing has none). */
+async function arrangementFiles(client: ChurchToolsClient, arrangementId: number): Promise<{ id: number; name: string }[]> {
+  let raw: unknown;
+  try {
+    raw = await client.get<unknown>(`/files/song_arrangement/${arrangementId}`);
+  } catch (err) {
+    if (getStatus(err) === 404) throw new HttpError(404, 'Das Arrangement gibt es in ChurchTools nicht mehr');
+    throw err;
+  }
+  const files = Array.isArray(raw) ? (raw as { id?: unknown; name?: unknown }[]) : [];
+  return files
+    .filter((f) => typeof f?.id === 'number' && f.id > 0 && typeof f.name === 'string')
+    .map((f) => ({ id: f.id as number, name: f.name as string }));
+}
+
+/** Ids of the files in an upload response (`{ data: CtFile[] }`, already unwrapped by the client). */
+function uploadedIds(response: unknown): Set<number> {
+  const files = Array.isArray(response) ? (response as { id?: unknown }[]) : [];
+  return new Set(files.map((f) => f?.id).filter((id): id is number => typeof id === 'number'));
+}
+
+/**
+ * Uploads the local file to its ChurchTools arrangement and removes the previous version
+ * there (ChurchTools has no "replace file" endpoint): `POST /api/files/song_arrangement/{id}`
+ * with multipart `files[]`, then `DELETE /api/files/{oldId}`. All writes send the CSRF token.
+ */
+export async function pushFile(client: ChurchToolsClient, name: string): Promise<SongFileRow | null> {
+  assertNoSyncRunning();
+  const local = await store.statLocalFile(name);
+  if (!local) throw new HttpError(404, `Die Datei "${name}" ist nicht im Speicher`);
+  const entry = (await store.getManifestEntries())[name];
+  const remote = await findRemote(name);
+  if (!remote && !entry) throw new HttpError(400, `Für "${name}" ist kein Arrangement in ChurchTools bekannt`);
+  const remoteName = remote ? remote.name : entry.remoteName;
+  const { songId, arrangementId } = remote ?? entry;
+
+  const previous = (await arrangementFiles(client, arrangementId)).filter((f) => sameName(store.toLocalName(f.name) ?? '', name));
+  const bytes = await store.readSongFile(name);
+
+  client.setLoadCSRFForAPI(); // put/patch/deleteApi() only send the CSRF token with this flag
+  const form = new FormData();
+  form.append('files[]', new Blob([new Uint8Array(bytes)], { type: 'application/octet-stream' }), remoteName);
+  let newIds: Set<number>;
+  try {
+    newIds = uploadedIds(await client.post(`/files/song_arrangement/${arrangementId}`, form, { timeout: UPLOAD_TIMEOUT_MS }));
+  } catch (err) {
+    if (getStatus(err) === 401) throw err;
+    if (getStatus(err) === 403) throw new HttpError(403, 'Keine Berechtigung, Dateien dieses Lieds in ChurchTools zu ändern');
+    console.error(`[songs] upload failed: ${describeError(err)}`);
+    const detail = getCtErrorMessage(err);
+    throw new HttpError(502, `Hochladen nach ChurchTools fehlgeschlagen${detail ? `: ${detail}` : ''}`);
+  }
+
+  let deleteFailed = false;
+  for (const old of previous) {
+    if (newIds.has(old.id)) continue;
+    try {
+      await client.deleteApi(`/files/${old.id}`);
+    } catch (err) {
+      if (getStatus(err) === 401) throw err;
+      console.error(`[songs] delete of the previous file failed: ${describeError(err)}`);
+      deleteFailed = true;
+    }
+  }
+
+  const { fresh } = await refreshSong(client, songId, arrangementId, name);
+  const sameFile = (f: RemoteFile) => f.arrangementId === arrangementId && sameName(store.toLocalName(f.name) ?? '', name);
+  const uploaded = fresh.find((f) => sameFile(f) && f.fileId !== null && newIds.has(f.fileId)) ?? fresh.find(sameFile);
+  if (uploaded) {
+    await store.withStoreLock(async () => {
+      await store.setManifestEntry(toManifest(name, uploaded, { size: local.size, mtimeMs: local.mtimeMs, sha256: store.sha256(bytes) }));
+      await store.saveManifest();
+    });
+  }
+  if (deleteFailed) {
+    throw new HttpError(502, 'Die Datei wurde hochgeladen, aber die alte Version konnte in ChurchTools nicht gelöscht werden (jetzt doppelt vorhanden)');
+  }
+  if (!uploaded) throw new HttpError(502, 'Die Datei wurde hochgeladen, ist in ChurchTools aber nicht zu finden');
+  return getRow(name);
+}
+
+export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+
+/** Saves a file uploaded from the browser into the store. */
+export async function uploadToStore(rawName: string, bytes: Uint8Array, overwrite: boolean): Promise<UploadResult> {
+  assertNoSyncRunning();
+  const name = store.toLocalName(rawName.split(/[\\/]/).pop() ?? ''); // some browsers send a path
+  if (!name) throw new HttpError(400, 'Ungültiger Dateiname');
+  const { extensions } = await store.getSettings();
+  if (!store.matchesExtension(name, extensions)) {
+    throw new HttpError(400, `Nur Dateien mit den Endungen ${extensions.join(', ')} können hochgeladen werden`);
+  }
+  if (bytes.byteLength === 0) throw new HttpError(400, 'Die Datei ist leer');
+  return store.withStoreLock(async () => {
+    // keep the spelling of an existing file that differs only in case
+    const existing = (await store.listLocalFiles(extensions)).find((f) => sameName(f.name, name));
+    if (existing && !overwrite) throw new HttpError(409, `Die Datei "${existing.name}" ist bereits im Speicher`);
+    const target = existing?.name ?? name;
+    await store.writeSongFile(target, bytes);
+    return { name: target, replaced: !!existing };
+  });
+}

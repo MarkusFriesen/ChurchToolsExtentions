@@ -20,9 +20,12 @@ The container publishes **no port** and joins **no shared network**. Traefik rea
 its Docker bridge IP and routes on the labels in [deploy/docker-compose.yml](deploy/docker-compose.yml).
 This is the same pattern as the `fecg-website` container on this host.
 
-The app has no state: no database, no volumes, no files. Everything it needs is the
-image plus a `.env` file. Sessions live in the users' encrypted cookies, so restarting or
-redeploying the container does **not** log anyone out.
+The app has no database. Everything it needs is the image plus a `.env` file. Sessions live
+in the users' encrypted cookies, so restarting or redeploying the container does **not** log
+anyone out. The only data is the **song store** of the synchronization (settings page): the
+named volume `songs` (Docker name `event-song-downloader_songs`), mounted at `/data/songs`. It
+survives `docker-compose rm -sf` / `up -d` and image updates; it can always be rebuilt with
+"Jetzt synchronisieren".
 
 The router labels were tested against Traefik v2.11 and v3.7 (routing, TLS router, rate
 limit).
@@ -185,8 +188,13 @@ sees exactly what their ChurchTools permissions allow.
 | Log out every user | Put a new `SESSION_SECRET` in `.env`, then `docker-compose rm -sf && docker-compose up -d` |
 | Change settings | Edit `.env`, then `docker-compose rm -sf && docker-compose up -d` (a plain restart does **not** re-read `.env`) |
 
-**Backups:** there is nothing to back up except `.env`, and that can be recreated from this file
-with a new secret.
+**Backups:** `.env` can be recreated from this file with a new secret. The song store only holds
+copies of ChurchTools files, plus files changed or uploaded locally (status *Lokal geändert* /
+*Nur lokal* in the file view). Back those up or upload them to ChurchTools first. To back up the
+whole store: `docker run --rm -v event-song-downloader_songs:/data -v "$PWD":/backup alpine tar czf /backup/songs.tar.gz -C /data .`
+
+**Song store size:** roughly 1–5 KB per `.sng` file, so a few MB for thousands of songs. `docker-compose down -v`
+deletes it (the next synchronization downloads everything again).
 
 **Logs and privacy:** the app never logs passwords, session cookies or request bodies. ChurchTools
 errors are logged as status code plus message only.

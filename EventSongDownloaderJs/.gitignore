@@ -45,3 +45,6 @@ next-env.d.ts
 # docker image tarballs for deployment (README.Production.md)
 *.tar
 *.tar.gz
+
+# song store of the synchronization (SONGS_DIR default for local development)
+/data/

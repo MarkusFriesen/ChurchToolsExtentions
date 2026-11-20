@@ -13,6 +13,9 @@ services:
     container_name: event-song-downloader
     restart: unless-stopped
     env_file: .env
+    volumes:
+      # song store of the synchronization (SONGS_DIR=/data/songs in the image); survives redeploys
+      - songs:/data/songs
     labels:
       - "traefik.enable=true"
 
@@ -36,3 +39,6 @@ services:
       - "traefik.http.middlewares.music-auth-ratelimit.ratelimit.burst=5"
 
       - "traefik.http.services.music.loadbalancer.server.port=3000"
+
+volumes:
+  songs:
