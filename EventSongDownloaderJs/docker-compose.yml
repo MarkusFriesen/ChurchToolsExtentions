@@ -8,3 +8,9 @@ services:
       - "3000:3000"
     env_file: .env
     restart: unless-stopped
+    volumes:
+      # song store of the synchronization (SONGS_DIR=/data/songs in the image)
+      - songs:/data/songs
+
+volumes:
+  songs:

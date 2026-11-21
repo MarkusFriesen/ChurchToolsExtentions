@@ -8,6 +8,7 @@ A standalone Next.js app that lets every ChurchTools user pick an event and down
 - For each song the PDF of the **planned arrangement** is used, in **agenda order**; all songs are preselected
 - One click merges the selected PDFs into a single PDF that you can import into your song app or PDF viewer
 - **SongBeamer export**: for the selected day, download an event's agenda as a ZIP with the SongBeamer schedule (`Schedule.col`) and the `.sng` files of all planned songs, or all events of that day as one ZIP (one folder per agenda). This replaces the "today's agendas" step of the old `DownloadAllSongBeamerFiles` tool.
+- **Song synchronization** (settings page, successor of the .NET `DownloadAllSongBeamerFiles` tool): mirrors all song files (default `.sng`) from ChurchTools into a folder on the server, using the logged-in user's session; the page says at a glance whether everything is in sync and lists the exceptions grouped by status; uploads are limited to users who may edit songs in ChurchTools
 
 ## How it works
 
@@ -41,6 +42,73 @@ With a backend, the browser sees only same-origin requests, and the server fetch
 4. On every later request the server restores the ChurchTools cookies from that cookie and calls ChurchTools on behalf of the user.
 5. The password is not stored and not logged. If the ChurchTools session expires (ChurchTools answers 401), the app clears its session and the user logs in again.
 
+### Song synchronization
+
+The settings page (`/settings`, gear icon in the header) ports the .NET `FileSynchronizer` /
+`DownloadAllSongBeamerFiles` CLI to the server. Instead of a stored ChurchTools password it uses the
+session of the user who presses **"Jetzt synchronisieren"**:
+
+1. The job takes a snapshot of that user's ChurchTools cookies and runs **in the background** inside the
+   server process (one job at a time; the page polls the progress, the user may leave the page).
+2. It pages through `GET /api/songs?limit=100&page=N` (all songs) and takes the files of all arrangements
+   whose extension is configured (default `.sng`, editable on the settings page).
+3. Duplicate file names are reported as warnings; only the first file per name is used (the C# tool
+   downloaded both and the last one won).
+4. Only new or changed files are downloaded: a file is skipped when it exists locally and its ChurchTools
+   `meta.modifiedDate` equals the one recorded in the manifest (same rule as the C# `lastFetch.json`).
+   A local file that was changed in the store **and** in ChurchTools is not overwritten (warning).
+5. If ChurchTools answers 401 during the job, it stops with *"Sitzung abgelaufen – bitte neu anmelden …"*;
+   the next request of that user then leads to the login page.
+
+The store is a flat folder (`SONGS_DIR`) that contains only the song files, so it can be used directly
+by SongBeamer (e.g. shared via a file sync tool). Metadata lives in its hidden subfolder `.songsync/`:
+
+| File | Content |
+|---|---|
+| `manifest.json` | per local file: song/arrangement/category, ChurchTools file id + URL, `meta.modifiedDate`, size, SHA-256 and mtime at download time |
+| `catalog.json` | the last ChurchTools listing (all files of all arrangements) |
+| `settings.json` | file extensions |
+| `last-job.json` | result, counters and warnings of the last job |
+
+File names from ChurchTools are mapped to safe local names (characters like `/ \ : * ? " < > |` become
+`_`, no leading dot, NFC); the mapping is kept in the manifest.
+
+The page answers one question first: a status sentence ("Alles synchron" or "27 von 1.778 Dateien
+weichen ab", compared with the last ChurchTools listing) next to the one button **"Jetzt
+synchronisieren"**. Details of the last run (counters, warnings) open on request; file types, the store
+location and "Liste neu laden" (compare without downloading) are in the **Optionen** dialog.
+
+Below the status the files are listed **grouped by status**, the groups that need attention open and
+the in-sync majority folded. The list is paged on the server and virtualized in the browser (thousands
+of files); the search opens every group (`/settings/files` redirects here):
+
+| Group | Meaning | Action on the row |
+|---|---|---|
+| Konflikt | changed locally and in ChurchTools | **Auflösen …**: load the ChurchTools version or upload the local one |
+| Lokal geändert | the local file differs from what was downloaded (or was uploaded into the store) | **Hochladen** to ChurchTools |
+| In ChurchTools neuer | ChurchTools has a newer version | **Laden** into the store |
+| Nur in ChurchTools | not downloaded yet | **Laden** |
+| Nur lokal | not (or no longer) in ChurchTools | **Hochladen** when the arrangement is known |
+| Synchron | unchanged locally, same `modifiedDate` in ChurchTools | – |
+
+Each row shows one status-dependent date line ("Neu in ChurchTools heute, 17:12 · Hier: Version
+28.06.2024"); the ⋯ menu holds the other actions, e.g. downloading the stored file to the browser.
+Overwriting local changes and every upload to ChurchTools ask for confirmation. Uploading to
+ChurchTools replaces the arrangement's file (`POST /api/files/song_arrangement/{id}` with `files[]`, then
+`DELETE /api/files/{oldId}`; ChurchTools has no "replace" endpoint).
+
+**Permissions** come from ChurchTools (`GET /api/permissions/global`, `churchservice` → `view songcategory`
+/ `edit songcategory`, lists of song category ids; cached per user for 5 minutes):
+
+- *view songcategory* for a category: see its files, synchronize, load from ChurchTools, download to the
+  browser. Files of other categories are hidden.
+- *edit songcategory* for the song's category: upload the file to ChurchTools. Editing at least one
+  category: upload a file from the browser into the store and change the file types. Users without it
+  see no upload controls, and the server answers `403`.
+
+The job sees only the songs the starting user may view. If someone with fewer categories synchronizes,
+files of the other categories stay in the store but show as *Nur lokal* until a full sync.
+
 ## Configuration
 
 Configuration is done via environment variables. They are validated on first use (not at build time), so `next build` works without them.
@@ -54,6 +122,7 @@ Configuration is done via environment variables. They are validated on first use
 | `SESSION_TTL_HOURS_SHORT` | no | `12` | Max. lifetime (hours) of a login without "Eingeloggt bleiben" (browser-session cookie). |
 | `CHURCH_NAME` | no | from ChurchTools | Church name shown on the login screen. Default: `siteName` from `<CHURCHTOOLS_URL>/api/info`. |
 | `CHURCH_LOGO_URL` | no | ChurchTools logo | Absolute http(s) URL of a logo image (max. 2 MB) shown on the login screen. Default: the instance logo `<CHURCHTOOLS_URL>/logo`. Served via `/api/branding/logo`. |
+| `SONGS_DIR` | no | `./data/songs` (Docker image: `/data/songs`) | Folder of the song store used by the synchronization. Must be writable by the app. The compose files mount the named volume `songs` there. |
 | `PORT` | no | `3000` | Port the server listens on inside the container. |
 
 Generate a `SESSION_SECRET`:
@@ -78,6 +147,7 @@ Open <http://localhost:3000> and log in with:
 |---|---|---|
 | `demo` | `demo` | no 2FA |
 | `totp` | `totp` | 2FA, the code is `123456` |
+| `viewer` | `viewer` | may view but not edit songs (no upload controls on the settings page) |
 
 Test data generated by the mock (relative to today):
 
@@ -88,6 +158,16 @@ Test data generated by the mock (relative to today):
 - On some Sundays the same song is planned **twice** (duplicated song).
 - The Sunday about **three weeks out** contains a song whose "PDF" is garbage (tests the error handling).
 - `http://localhost:4000/__mock/info` lists the concrete dates and ids.
+- For the song synchronization the mock serves **~1,500 songs** (`GET /api/songs`, paginated) with `.sng`
+  (and some `.pdf`) files carrying `meta.modifiedDate`, a few **duplicate file names**, names with
+  characters that are invalid in file names (`?`, `/`, `:`), and in-memory upload/delete endpoints that
+  require the CSRF token like ChurchTools. Helpers (no login needed):
+  - `http://localhost:4000/__mock/songs`: counts, duplicate and special names
+  - `http://localhost:4000/__mock/touch?count=25`: "edits" 25 `.sng` files in ChurchTools (newer `modifiedDate`), then reload the ChurchTools listing in the app to see *In ChurchTools neuer*
+  - `http://localhost:4000/__mock/expire-sessions`: logs everybody out of the mock (tests *Sitzung abgelaufen*)
+  - `GET /api/permissions/global` answers *view* and *edit songcategory* for all categories (`viewer`: view only); uploads and deletes as `viewer` get `403`
+  - Env: `MOCK_SONG_COUNT` (default 1500), `MOCK_SONGS_PAGE_DELAY_MS` (200) and `MOCK_FILE_DELAY_MS` (20) slow the mock down so the progress is visible.
+- The song store lives in the volume `songs` of the mock project; `docker compose -f docker-compose.mock.yml down -v` removes it.
 
 Stop it with:
 
@@ -110,6 +190,11 @@ docker compose up -d --build
 The app is then available on <http://localhost:3000>. For local testing over plain http, also set `COOKIE_SECURE=false` in `.env`, otherwise the browser will not send the session cookie back. Do not do this on the internet.
 
 No secrets are baked into the image; everything is provided at runtime via `.env`.
+
+The synchronized songs are stored in the named volume `songs` (mounted at `/data/songs`), so they survive
+`docker compose down`/`up` and image updates. `docker compose down -v` deletes them. To use a host folder
+instead (e.g. to share it with SongBeamer), replace the volume by a bind mount such as
+`./songs:/data/songs` and make the folder writable for uid 1001 (`chown 1001:1001 songs`).
 
 ## Local development without Docker
 
@@ -152,6 +237,8 @@ npm run dev
 ```
 
 Open <http://localhost:3000>. To use your real instance, point `CHURCHTOOLS_URL` at it instead (and keep `COOKIE_SECURE=false` while on http).
+
+The song store of the synchronization goes to `./data/songs` (git-ignored); set `SONGS_DIR` in `.env.local` to use another folder.
 
 | Script | What it does |
 |---|---|
@@ -199,6 +286,17 @@ All errors are JSON `{ "error": "<message>" }`. A missing/expired session yields
 | `POST` | `/api/songs/merge` | `{ fileUrls: string[], fileNames?: string[], fileName?: string }` | `200` `application/pdf` as attachment (`songs.pdf` if no name is given) |
 | `POST` | `/api/songbeamer/export` | `{ eventIds: number[] (1-10), fileName?: string }` | `200` `application/zip` as attachment: one event = the ChurchTools SongBeamer export as-is (`Schedule.col` + `.sng` files); several events = one ZIP with a folder per agenda |
 | `GET` | `/api/health` | – | `200` `{ ok: true }` (no auth) |
+| `GET` | `/api/sync` | – | `200` overview: `{ store: { dir, fileCount, totalBytes }, settings, catalog: { fetchedAt, fileCount }, job, counts, permissions: { canUpload } }` (`job` = running or last job, `null` if never synchronized; `counts` per status, `null` while a job runs) |
+| `POST` | `/api/sync` | `{ kind?: "sync" \| "catalog" }` | `202` overview; starts the background job (`catalog` = only reload the ChurchTools listing); `409` if a job is running |
+| `POST` | `/api/sync/cancel` | `{}` | `200` overview; the running job stops after the current downloads |
+| `PUT` | `/api/sync/settings` | `{ extensions: [".sng", ...] }` | `200` settings; `400` invalid extension (dot + 1–10 letters/digits, max. 10); `403` without *edit songcategory* |
+| `GET` | `/api/sync/files` | `?q=&status=&offset=0&limit=100` (`status`: `in-sync`, `remote-newer`, `local-changed`, `conflict`, `local-only`, `remote-only`; `limit` max. 200) | `200` `{ total, offset, items, counts, catalogFetchedAt }` |
+| `POST` | `/api/sync/files/pull` | `{ name }` | `200` updated row; downloads the file from ChurchTools into the store |
+| `POST` | `/api/sync/files/push` | `{ name }` | `200` updated row; uploads the stored file to its ChurchTools arrangement and deletes the previous file there |
+| `POST` | `/api/sync/files/content` | `{ name }` | `200` `application/octet-stream` attachment (the stored file) |
+| `POST` | `/api/sync/files/upload` | `multipart/form-data`: `file`, optional `overwrite=true` | `201` (new) / `200` (replaced) `{ name, replaced }`; `409` if the file exists and `overwrite` is missing; same-origin only |
+
+All `/api/sync` routes require *view songcategory* for at least one category (`403` otherwise) and only return files of viewable categories; push, upload and settings need *edit songcategory* (see Permissions above). Routes that change the store answer `423` while a job is running. `name` is the file name in the store as returned by `/api/sync/files`.
 
 `fileNames` (optional) are display names, one per URL, used only in error messages (the merge error messages of the app are in German). `fileName` is the name of the resulting PDF.
 
@@ -211,8 +309,10 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
 - **Per-request ChurchTools client**: a new client and cookie jar is created for every request from the user's own session. Nothing is shared between users.
 - **SSRF protection**: `/api/songs/merge` (and the export URL ChurchTools returns to `/api/songbeamer/export`) only accepts URLs on the same origin as `CHURCHTOOLS_URL` (relative URLs are resolved against it; credentials in URLs are rejected). Redirects are followed manually (max. 3) and must stay on that origin.
 - **Limits**: max. 60 files per merge, max. 50 MB per file, 30 s timeout per file download, events range max. 62 days; SongBeamer export: max. 10 events, 50 MB and 60 s per export, 200 MB unpacked when several exports are bundled.
-- **CSRF**: mutating routes require `Content-Type: application/json` (a cross-site HTML form cannot send it), and the session cookie is `sameSite=lax` and `httpOnly`.
+- **CSRF**: mutating routes require `Content-Type: application/json` (a cross-site HTML form cannot send it), and the session cookie is `sameSite=lax` and `httpOnly`. The only multipart route (`/api/sync/files/upload`) instead requires an `Origin` header matching the app's host (and `Sec-Fetch-Site: same-origin` if the browser sends it).
 - **No temp files**: PDFs are downloaded into memory, merged, and returned directly.
+- **Song store**: it is shared by all users of the app. Every `/api/sync` route reads the user's song permissions from ChurchTools (cached for 5 minutes per user), hides files of categories the user may not view and allows uploads only with *edit songcategory*; uploads to ChurchTools also run with the user's own session, so ChurchTools checks them again. File names are validated against path traversal (no separators, no leading dot, must resolve inside `SONGS_DIR`); uploads into the store are limited to the configured extensions and 20 MB. Files are written atomically (temp file + rename).
+- **Background job**: the sync job keeps an in-memory copy of the starting user's ChurchTools cookies only while it runs; nothing of it is written to disk.
 - **No credentials in logs or storage**: the password is used once for the ChurchTools login; only the ChurchTools session cookie is kept, inside the encrypted session cookie. Error logging is sanitized because HTTP client errors can contain request data.
 - **Security headers**: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`; the `X-Powered-By` header is disabled.
 - The container runs as a non-root user.
@@ -226,26 +326,39 @@ EventSongDownloaderJs/
 ├── .env.example                       # all environment variables
 ├── next.config.ts                     # standalone output, security headers
 ├── scripts/
-│   └── mock-churchtools.mjs           # fake ChurchTools server (users, events, agendas, PDFs)
+│   └── mock-churchtools.mjs           # fake ChurchTools server (users, events, agendas, PDFs, songs & files)
 └── src/
     ├── app/
     │   ├── layout.tsx, providers.tsx  # root layout, MUI theme/cache providers
     │   ├── page.tsx                   # main page (calendar, events, songs)
     │   ├── login/                     # login page
+    │   ├── settings/                  # song synchronization: layout, page.tsx; files/page.tsx redirects to /settings
     │   └── api/                       # route handlers (see API reference)
     │       ├── auth/{login,totp,logout,me}/route.ts
     │       ├── events/route.ts
     │       ├── events/[id]/{agenda,songs}/route.ts
     │       ├── songs/merge/route.ts
     │       ├── songbeamer/export/route.ts
+    │       ├── sync/route.ts, sync/{cancel,settings}/route.ts
+    │       ├── sync/files/route.ts, sync/files/{pull,push,content,upload}/route.ts
     │       └── health/route.ts
     ├── components/                    # React UI: Calendar, EventSelector, SongSelector,
-    │                                  # SongBeamerExport, SongDownloader, LoginForm, AppHeader
-    ├── hooks/                         # useMonthEvents, useEventSongs, useDayAgendas
+    │   │                              # SongBeamerExport, SongDownloader, LoginForm, AppHeader
+    │   └── settings/                  # SyncPage, SyncStatus, FileGroups (virtualized, grouped by status),
+    │                                  # SyncOptionsDialog, format helpers
+    ├── hooks/                         # useMonthEvents, useEventSongs, useDayAgendas, useSyncOverview (polling),
+    │                                  # useGroupedSongFiles (server-side paging per status group)
     ├── lib/
     │   ├── types.ts                   # types shared by client and server
-    │   ├── client/                    # fetch wrapper for the API, date helpers
+    │   ├── syncTypes.ts               # types of the song synchronization
+    │   ├── client/                    # fetch wrapper for the API (api.ts, syncApi.ts), date helpers
     │   └── server/                    # server only
+    │       ├── songs/                 # song synchronization:
+    │       │   ├── store.ts           #   SONGS_DIR, manifest/catalog/settings JSON, safe names, atomic writes
+    │       │   ├── catalog.ts         #   reading /api/songs from ChurchTools
+    │       │   ├── sync.ts            #   the background job
+    │       │   ├── files.ts           #   file view (status, paging) and per-file actions
+    │       │   └── access.ts          #   song permissions (view/edit songcategory), same-origin check for uploads
     │       ├── config.ts              # env validation (lazy)
     │       ├── session.ts             # iron-session setup
     │       ├── auth.ts                # getCurrentUser, withChurchTools (per-request client + 401 handling)
@@ -267,4 +380,7 @@ EventSongDownloaderJs/
 - **2FA**: after the password step the UI asks for the code. Wrong or expired codes return `401`; the pending login lives in the session cookie, so if it was lost, enter username and password again. Users with 2FA must enter a 6-8 digit code from their authenticator app.
 - **SongBeamer export fails with `403`/`ChurchTools request failed`**: the user is probably not allowed to export the agenda in ChurchTools (the same export is in the agenda's menu in ChurchTools). Events without an agenda cannot be exported.
 - **Songs are missing from the list**: only the PDF of the *planned* arrangement is used. Songs whose planned arrangement has no PDF file cannot be included.
+- **Settings page: `Der Speicherort für die Lieder (SONGS_DIR) kann nicht angelegt werden`**: the folder is not writable for the app (in Docker: uid 1001). Fix the ownership of the volume/bind mount.
+- **Sync ends with `Sitzung abgelaufen`**: the ChurchTools session of the user who started it expired during the job. Log in again and start it again; files downloaded so far are kept.
+- **A file stays `Lokal geändert` / `Konflikt`**: the synchronization never overwrites local changes. Use the row's action on the settings page to load the ChurchTools version (overwrites the local file) or to upload the local file to ChurchTools.
 - **`Die Datei-URL muss auf die ChurchTools-Instanz zeigen`** (file URL must point to the ChurchTools instance): the file URL's origin differs from `CHURCHTOOLS_URL` (e.g. different host name or `http` vs `https`). Use the exact URL ChurchTools uses.

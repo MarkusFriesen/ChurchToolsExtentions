@@ -18,6 +18,7 @@
     "@mui/material": "^9.4.0",
     "@mui/material-nextjs": "^9.4.0",
     "@mui/x-date-pickers": "^9.14.0",
+    "@tanstack/react-virtual": "^3.14.26",
     "axios": "^1.20.0",
     "axios-cookiejar-support": "^7.0.0",
     "date-fns": "^4.4.0",

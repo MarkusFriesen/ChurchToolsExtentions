@@ -26,5 +26,11 @@ services:
       # DEV ONLY value, never use this in a real deployment (48 chars)
       SESSION_SECRET: dev-only-insecure-session-secret-0123456789abcde
       COOKIE_SECURE: "false"
+    volumes:
+      # song store of the synchronization (SONGS_DIR=/data/songs in the image)
+      - songs:/data/songs
     depends_on:
       - mock-churchtools
+
+volumes:
+  songs:

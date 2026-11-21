@@ -15,7 +15,7 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
-async function readErrorMessage(response: Response): Promise<string> {
+export async function readErrorMessage(response: Response): Promise<string> {
   try {
     const body = (await response.json()) as Partial<ApiError>;
     if (body && typeof body.error === "string" && body.error) return body.error;
@@ -25,13 +25,14 @@ async function readErrorMessage(response: Response): Promise<string> {
   return `Anfrage fehlgeschlagen (HTTP ${response.status})`;
 }
 
-async function request(
+export async function request(
   path: string,
   init: RequestInit = {},
   { isAuthEndpoint = false, signal }: RequestOptions = {},
 ): Promise<Response> {
   const headers = new Headers(init.headers);
-  if (init.body !== undefined && !headers.has("Content-Type")) {
+  // FormData bodies get their multipart Content-Type (with boundary) from the browser
+  if (init.body !== undefined && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -58,7 +59,7 @@ async function request(
   return response;
 }
 
-async function requestJson<T>(
+export async function requestJson<T>(
   path: string,
   init?: RequestInit,
   options?: RequestOptions,
