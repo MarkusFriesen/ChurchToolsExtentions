@@ -1,6 +1,6 @@
 # EventSongDownloaderJs
 
-A standalone Next.js app that lets every ChurchTools user pick an event and download the songs of its agenda as **one merged PDF**. It is the successor of the .NET `EventSongDownloader` in this repository, with one important difference: **no ChurchTools credentials are stored anywhere**. Each user logs in with their own ChurchTools account, and the app runs as a single Docker container that can be hosted on the internet.
+A standalone Next.js app that lets every ChurchTools user pick an event and download the songs of its agenda as **one merged PDF**. It replaces the former .NET tools of this repository (`EventSongDownloader`, `DownloadAllSongBeamerFiles`; removed, see the git history), with one important difference: **no ChurchTools credentials are stored anywhere**. Each user logs in with their own ChurchTools account, and the app runs as a single Docker container that can be hosted on the internet.
 
 - Per-user ChurchTools login (username/password, including two-factor authentication with a TOTP code)
 - No credentials in config files or environment; the password is never stored or logged
