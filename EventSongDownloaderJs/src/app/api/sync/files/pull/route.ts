@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: Request): Promise<Response> {
   return withChurchTools(async ({ client, jar, user }) => {
     const name = parseLocalName((await readJsonObject(request)).name);
-    await requireSongAccess(client, user);
-    return json<SongFileRow | null>(await pullFile(client, jar, name));
+    const permissions = await requireSongAccess(client, user);
+    return json<SongFileRow | null>(await pullFile(client, jar, name, permissions));
   });
 }

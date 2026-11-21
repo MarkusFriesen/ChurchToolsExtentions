@@ -1,10 +1,6 @@
-import type { Metadata } from "next";
-import SongFileBrowser from "@/components/settings/SongFileBrowser";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Liederdateien – Event Song Downloader",
-};
-
+/** The file list is part of /settings now (grouped by status); keeps old links working. */
 export default function SettingsFilesPage() {
-  return <SongFileBrowser />;
+  redirect("/settings");
 }

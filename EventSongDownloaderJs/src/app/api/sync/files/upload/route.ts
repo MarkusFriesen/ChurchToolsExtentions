@@ -21,7 +21,7 @@ export async function POST(request: Request): Promise<Response> {
     if (Number.isFinite(declared) && declared > MAX_UPLOAD_BYTES + 64 * 1024) {
       throw new HttpError(413, `Die Datei ist zu groß (max. ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB)`);
     }
-    await requireSongAccess(client, user);
+    const permissions = await requireSongAccess(client, user);
 
     let form: FormData;
     try {
@@ -33,7 +33,7 @@ export async function POST(request: Request): Promise<Response> {
     if (!(file instanceof File)) throw new HttpError(400, 'Es wurde keine Datei gesendet');
     if (file.size > MAX_UPLOAD_BYTES) throw new HttpError(413, `Die Datei ist zu groß (max. ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB)`);
     const overwrite = form.get('overwrite') === 'true';
-    const result = await uploadToStore(file.name, new Uint8Array(await file.arrayBuffer()), overwrite);
+    const result = await uploadToStore(file.name, new Uint8Array(await file.arrayBuffer()), overwrite, permissions);
     return json<UploadResult>(result, result.replaced ? 200 : 201);
   });
 }

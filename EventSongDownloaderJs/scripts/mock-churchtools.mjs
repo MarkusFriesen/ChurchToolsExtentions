@@ -511,6 +511,7 @@ function handleFileDownload(req, res, url) {
 //   GET    /__mock/songs                      info about the generated songs
 //   GET    /__mock/touch?count=N              "edit" N .sng files in ChurchTools (newer modifiedDate)
 //   GET    /__mock/expire-sessions            log everybody out (tests "Sitzung abgelaufen")
+//   GET    /api/permissions/global           view + edit songcategory (user "viewer" / "viewer": view only)
 // Song files carry meta.modifiedDate (like ChurchTools); uploads/deletes live in memory only.
 // Env: MOCK_SONG_COUNT (default 1500 generated songs), MOCK_SONGS_PAGE_DELAY_MS (default 200),
 //      MOCK_FILE_DELAY_MS (default 20) - the delays make the sync progress visible.
@@ -521,6 +522,11 @@ const SYNC_PAGE_DELAY_MS = Number(process.env.MOCK_SONGS_PAGE_DELAY_MS ?? 200);
 const SYNC_FILE_DELAY_MS = Number(process.env.MOCK_FILE_DELAY_MS ?? 20);
 const SYNC_FILE_FAIL_RATE = Number(process.env.MOCK_FILE_FAIL_RATE ?? 0);
 const SYNC_CSRF_TOKEN = 'mock-csrf';
+
+// a user who may only view songs (no "edit songcategory"): viewer / viewer
+USERS.viewer = { password: 'viewer', personId: 3, totp: false };
+PERSONS[3] = { id: 3, firstName: 'Viewer', lastName: 'User', email: 'viewer@example.org' };
+const syncCanEdit = (session) => session.personId !== 3;
 const syncIso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 const syncSleep = (ms) => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
 
@@ -750,9 +756,25 @@ async function handleSyncRoutes(req, res, url, path, method) {
 
   const isSongs = path === '/api/songs' || path.startsWith('/api/songs/');
   const isFiles = path.startsWith('/api/files/');
-  if (!isSongs && !isFiles) return false;
+  const isPermissions = path === '/api/permissions/global';
+  if (!isSongs && !isFiles && !isPermissions) return false;
   const session = getSession(req);
   if (!session || !session.authenticated) { unauthorized(res); return true; }
+
+  if (isPermissions && method === 'GET') {
+    // like ChurchTools: lists of song category ids (only the keys the app reads)
+    const categories = [...new Set(syncSongs.map((s) => s.category.id))].sort((a, b) => a - b);
+    sendJson(res, 200, {
+      data: {
+        churchservice: {
+          'view songcategory': categories,
+          'edit songcategory': syncCanEdit(session) ? categories : [],
+          'view song statistics': false,
+        },
+      },
+    });
+    return true;
+  }
 
   if (path === '/api/songs' && method === 'GET') {
     const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 10));
@@ -780,6 +802,7 @@ async function handleSyncRoutes(req, res, url, path, method) {
     if (method === 'GET') { sendJson(res, 200, { data: entry.arr.fileIds.map((fid) => syncCtFile(syncFiles.get(fid))) }); return true; }
     if (method === 'POST') {
       if (!syncCsrfOk(req)) { syncCsrfInvalid(res); return true; }
+      if (!syncCanEdit(session)) { sendJson(res, 403, { message: 'Keine Berechtigung (edit songcategory)' }); return true; }
       const body = await syncReadBody(req, 25 * 1024 * 1024);
       if (!body) { sendJson(res, 400, { message: 'Upload failed' }); return true; }
       let form;
@@ -817,6 +840,7 @@ async function handleSyncRoutes(req, res, url, path, method) {
   const delMatch = path.match(/^\/api\/files\/(\d+)$/);
   if (delMatch && method === 'DELETE') {
     if (!syncCsrfOk(req)) { syncCsrfInvalid(res); return true; }
+    if (!syncCanEdit(session)) { sendJson(res, 403, { message: 'Keine Berechtigung (edit songcategory)' }); return true; }
     const id = Number(delMatch[1]);
     const f = syncFiles.get(id);
     if (!f || syncDeleted.has(id)) { sendJson(res, 404, { message: 'File not found' }); return true; }

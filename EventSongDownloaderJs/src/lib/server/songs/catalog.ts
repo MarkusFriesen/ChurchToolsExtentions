@@ -35,6 +35,7 @@ export function toRemoteFiles(rawSong: unknown): RemoteFile[] {
   if (!songId) return [];
   const songName = str(rawSong.name);
   const category = isObject(rawSong.category) ? str(rawSong.category.name) || null : null;
+  const categoryId = isObject(rawSong.category) ? posInt(rawSong.category.id) : null;
   const files: RemoteFile[] = [];
   for (const arrangement of asArray(rawSong.arrangements)) {
     const arrangementId = posInt(arrangement.id);
@@ -55,6 +56,7 @@ export function toRemoteFiles(rawSong: unknown): RemoteFile[] {
         arrangementId,
         arrangementName: str(arrangement.name),
         category,
+        categoryId,
       });
     }
   }

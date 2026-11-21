@@ -19,7 +19,19 @@ export const colors = {
   outline: "#6d797e",
   outlineVariant: "#bcc8cf",
   footer: "#1a1a1a",
+  // song synchronization: status dots and the rule between list rows
+  statusConflict: "#ba1a1a",
+  statusLocalChanged: "#d9730d",
+  statusRemoteNewer: "#1eb1c6",
+  statusRemoteOnly: "#6d797e",
+  statusLocalOnly: "#655d56",
+  statusInSync: "#2e7d32",
+  rowDivider: "#eef0f1",
 };
+
+/** Keyboard focus ring for buttons and links (the ripple alone is not visible enough). */
+// primary teal: about 6:1 on white and on the grey ground (the cyan accent is below the 3:1 a focus indicator needs)
+const focusRing = { outline: `2px solid ${colors.primary}`, outlineOffset: 2 };
 
 const fontFamily = 'system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
@@ -45,6 +57,9 @@ const theme = createTheme({
     button: { textTransform: "none", fontWeight: 600 },
   },
   components: {
+    MuiButtonBase: {
+      styleOverrides: { root: { "&.Mui-focusVisible": focusRing } },
+    },
     MuiButton: {
       defaultProps: { disableElevation: true },
       styleOverrides: {
@@ -106,6 +121,7 @@ const theme = createTheme({
     },
     MuiLink: {
       defaultProps: { underline: "hover" },
+      styleOverrides: { root: { "&.Mui-focusVisible, &:focus-visible": { ...focusRing, borderRadius: 2 } } },
     },
     MuiDivider: {
       styleOverrides: { root: { borderColor: colors.outlineVariant } },

@@ -12,8 +12,8 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: Request): Promise<Response> {
   return withChurchTools(async ({ client, user }) => {
     await readJsonObject(request);
-    await requireSongAccess(client, user);
+    const permissions = await requireSongAccess(client, user);
     cancelSync();
-    return json<SyncOverview>(await getOverview());
+    return json<SyncOverview>(await getOverview(permissions));
   });
 }

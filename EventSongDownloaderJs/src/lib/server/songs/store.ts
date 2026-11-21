@@ -39,6 +39,7 @@ export interface RemoteFile {
   arrangementId: number;
   arrangementName: string;
   category: string | null;
+  categoryId: number | null;
 }
 
 export interface ManifestEntry {
@@ -51,6 +52,7 @@ export interface ManifestEntry {
   arrangementId: number;
   arrangementName: string;
   category: string | null;
+  categoryId: number | null;
   fileId: number | null;
   fileUrl: string;
   /** ChurchTools `meta.modifiedDate` of the downloaded version. */

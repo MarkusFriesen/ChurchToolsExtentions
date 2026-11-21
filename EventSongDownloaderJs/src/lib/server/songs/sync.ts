@@ -136,6 +136,7 @@ function manifestEntry(item: WorkItem, written: { size: number; mtimeMs: number;
     arrangementId: remote.arrangementId,
     arrangementName: remote.arrangementName,
     category: remote.category,
+    categoryId: remote.categoryId,
     fileId: remote.fileId,
     fileUrl: remote.fileUrl,
     modifiedDate: remote.modifiedDate,
@@ -170,7 +171,7 @@ function selectCandidates(job: SyncJobState, files: RemoteFile[], extensions: re
     if (first) {
       warn(
         job,
-        `Doppelter Dateiname "${remote.name}": „${first.songName}“ (Lied ${first.songId}, ${first.arrangementName}) und „${remote.songName}“ (Lied ${remote.songId}, ${remote.arrangementName}) – nur die erste Datei wird verwendet`,
+        `Doppelter Dateiname „${remote.name}“: „${first.songName}“ (Lied ${first.songId}, ${first.arrangementName}) und „${remote.songName}“ (Lied ${remote.songId}, ${remote.arrangementName}) – nur die erste Datei wird verwendet`,
       );
       continue;
     }

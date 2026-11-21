@@ -24,9 +24,11 @@ export interface SongFileRow {
   category: string | null;
   local: { size: number; modifiedAt: string } | null;
   remote: { fileId: number | null; size: number | null; modifiedDate: string | null } | null;
+  /** ChurchTools `modifiedDate` of the version the local copy was downloaded from (null: unknown). */
+  syncedVersion: string | null;
   /** Number of ChurchTools files that map to this name (> 1 = duplicate file name). */
   remoteCount: number;
-  /** The local file can be uploaded to ChurchTools (the arrangement is known). */
+  /** The current user can upload the local file to ChurchTools (arrangement known, edit right for its category). */
   canPush: boolean;
 }
 
@@ -89,6 +91,10 @@ export interface SyncOverview {
   catalog: { fetchedAt: string | null; fileCount: number };
   /** The running job, or the last finished one (null = never synchronized). */
   job: SyncJobState | null;
+  /** Files per status (only the categories the user may view); null while a job runs. */
+  counts: StatusCounts | null;
+  /** What the current user may do (ChurchTools "edit songcategory" for at least one category). */
+  permissions: { canUpload: boolean };
 }
 
 export interface UploadResult {

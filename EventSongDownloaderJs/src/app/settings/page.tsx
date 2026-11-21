@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import SyncSettingsPanel from "@/components/settings/SyncSettingsPanel";
+import SyncPage from "@/components/settings/SyncPage";
 
 export const metadata: Metadata = {
-  title: "Einstellungen – Event Song Downloader",
+  title: "Liedersynchronisierung – Event Song Downloader",
 };
 
 export default function SettingsPage() {
-  return <SyncSettingsPanel />;
+  return <SyncPage />;
 }

@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest): Promise<Response> {
   return withChurchTools(async ({ client, user }) => {
     const query = parseFileQuery(request.nextUrl);
-    await requireSongAccess(client, user);
-    return json<SongFilesPage>(await querySongFiles(query));
+    const permissions = await requireSongAccess(client, user);
+    return json<SongFilesPage>(await querySongFiles(query, permissions));
   });
 }
