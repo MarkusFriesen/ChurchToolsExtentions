@@ -14,4 +14,7 @@ CLAUDE.md
 .claude
 *.tsbuildinfo
 scripts
+# the build writes the service worker with these (npm run build)
+!scripts/build-sw.mjs
+!scripts/sw.src.js
 .impeccable
