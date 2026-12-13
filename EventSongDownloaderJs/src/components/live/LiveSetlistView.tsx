@@ -25,6 +25,7 @@ import TuneIcon from "@mui/icons-material/Tune";
 import { format } from "date-fns";
 import { de } from "date-fns/locale";
 import ChordSheet from "@/components/live/ChordSheet";
+import FootswitchTest from "@/components/live/FootswitchTest";
 import KeyPicker from "@/components/live/KeyPicker";
 import SongSettings, { songTempo } from "@/components/live/SongSettings";
 import { fetchLiveSetlist, NetworkError } from "@/lib/client/api";
@@ -62,12 +63,6 @@ function keyDirection(e: KeyboardEvent): 1 | -1 | 0 {
     if (PREV_KEY_CODES.has(e.keyCode)) return -1;
   }
   return 0;
-}
-
-/** A key as shown in the footswitch test of the settings. */
-function describeKey(e: KeyboardEvent): string {
-  const name = e.key === " " ? "Leertaste" : e.key || "?";
-  return `${name}${e.code && e.code !== e.key ? ` · ${e.code}` : ""}${e.keyCode ? ` · ${e.keyCode}` : ""}`;
 }
 
 type Loaded =
@@ -146,11 +141,17 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
   const [textSize, setTextSize] = useState(DEFAULT_TEXT_SIZE);
   const [keyPicker, setKeyPicker] = useState<{ song: number; anchor: HTMLElement } | null>(null);
   const [settingsAnchor, setSettingsAnchor] = useState<HTMLElement | null>(null);
-  const [lastKey, setLastKey] = useState<{ text: string; turns: 1 | -1 | 0 } | null>(null);
+  const [testOpen, setTestOpen] = useState(false);
   /** Full screen: a tap on the sheet slides the top bar up and the bottom bar down, a second tap brings them back. */
   const [fullScreen, setFullScreen] = useState(false);
   const [songMenu, setSongMenu] = useState<HTMLElement | null>(null);
   const swiperRef = useRef<HTMLDivElement>(null);
+  /**
+   * Hidden text field that holds the focus in the song view. Since iPadOS 18, page turners like the Lekato
+   * (CubeTurner chip) deliver their keys only while a text field has the focus; anywhere else they arrive nowhere.
+   */
+  const keySinkRef = useRef<HTMLInputElement>(null);
+  const focusKeys = useCallback(() => { keySinkRef.current?.focus({ preventScroll: true }); }, []);
   const restored = useRef(false);
 
   // the saved copy first (opens at once, also offline), then the current state from ChurchTools
@@ -304,10 +305,11 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
   // footswitch / page turner: they send arrow keys, page up/down or space, depending on their mode
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (keyPicker || settingsAnchor || songMenu) return;
+      if (keyPicker || settingsAnchor || songMenu || testOpen) return;
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       const target = e.target as HTMLElement | null;
-      if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return;
+      const editable = target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable);
+      if (editable && target !== keySinkRef.current) return;
       const dir = keyDirection(e);
       if (!dir) return;
       e.preventDefault();
@@ -315,27 +317,28 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [step, keyPicker, settingsAnchor, songMenu]);
+  }, [step, keyPicker, settingsAnchor, songMenu, testOpen]);
 
-  // every key that arrives, for the footswitch test in the settings (also while they are open)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      setLastKey({ text: describeKey(e), turns: keyDirection(e) });
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
-
-  // the page needs the focus to receive the keys of a page turner (iPad: right after opening it has none)
+  // the page needs the focus to receive the keys of a page turner. iPadOS only lets a tap move the focus into a
+  // text field, so this may not take there; every tap in the song view (onRootClick) sets it again.
   useEffect(() => {
     if (loaded.state !== "ready") return;
-    const el = swiperRef.current;
-    if (el && (!document.activeElement || document.activeElement === document.body)) el.focus({ preventScroll: true });
-  }, [loaded.state]);
+    if (!document.activeElement || document.activeElement === document.body) focusKeys();
+  }, [loaded.state, focusKeys]);
+
+  // after a tap anywhere in the song view (also on its buttons): the focus back to the hidden text field, still
+  // within the tap, as iPadOS requires; not while a menu or dialog is open or when a real input was tapped
+  const onRootClick = (e: React.MouseEvent) => {
+    if (keyPicker || settingsAnchor || songMenu || testOpen) return;
+    if ((e.target as HTMLElement).closest("input, textarea, select, [contenteditable=true]")) return;
+    focusKeys();
+  };
+  /** Closes a menu or popover and gives the focus back to the hidden text field (within the closing tap). */
+  const closeAnd = (close: () => void) => () => { close(); focusKeys(); };
 
   // a tap on the sheet (not a swipe or scroll: the browser sends no click then) switches full screen
   const onSheetClick = (e: React.MouseEvent) => {
+    focusKeys();
     if ((e.target as HTMLElement).closest("a, button, input, [role=button]")) return;
     if (window.getSelection()?.toString()) return;
     setFullScreen((f) => !f);
@@ -365,7 +368,20 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
   const dialogKeys = dialogPrepared ? resolveKeys(dialogPrepared, dialogPref) : null;
 
   return (
-    <Box sx={{ height: "100dvh", display: "flex", flexDirection: "column", bgcolor: "#fff" }}>
+    <Box onClick={onRootClick} sx={{ height: "100dvh", display: "flex", flexDirection: "column", bgcolor: "#fff" }}>
+      {/* the hidden text field for the page turner's keys (keySinkRef); inputMode none: no on-screen keyboard */}
+      <input
+        ref={keySinkRef}
+        aria-hidden
+        tabIndex={-1}
+        inputMode="none"
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        onInput={(e) => { e.currentTarget.value = ""; }}
+        style={{ position: "fixed", top: 0, left: 0, width: 1, height: 1, opacity: 0, border: 0, padding: 0, fontSize: 16, pointerEvents: "none" }}
+      />
       <Collapse in={!fullScreen} sx={{ flexShrink: 0 }}>
         <AppBar position="static">
           <Toolbar sx={{ minHeight: { xs: 56, sm: 64 }, gap: 0.5, px: { xs: 0.5, sm: 1.5 } }}>
@@ -532,12 +548,18 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
         </Collapse>
       )}
 
-      <Menu anchorEl={songMenu} open={!!songMenu} onClose={() => setSongMenu(null)}>
+      <Menu
+        anchorEl={songMenu}
+        open={!!songMenu}
+        onClose={closeAnd(() => setSongMenu(null))}
+        disableRestoreFocus
+        disableEnforceFocus
+      >
         {songs.map((s, i) => (
           <MenuItem
             key={i}
             selected={i === songIndex}
-            onClick={() => { setSongMenu(null); scrollToSong(i, false, "top"); }}
+            onClick={() => { setSongMenu(null); focusKeys(); scrollToSong(i, false, "top"); }}
           >
             <ListItemText
               primary={`${i + 1}. ${s.title}`}
@@ -555,9 +577,11 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
           customized={dialogPref !== null}
           onChange={(s) => changeKey(dialogSong, s)}
           onReset={() => resetKey(dialogSong)}
-          onClose={() => setKeyPicker(null)}
+          onClose={closeAnd(() => setKeyPicker(null))}
         />
       )}
+
+      <FootswitchTest open={testOpen} onClose={closeAnd(() => setTestOpen(false))} />
 
       <SongSettings
         anchorEl={settingsAnchor}
@@ -568,8 +592,8 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
         canShrink={textSize > TEXT_SIZES[0]}
         canGrow={textSize < TEXT_SIZES[TEXT_SIZES.length - 1]}
         onTextSize={changeTextSize}
-        lastKey={lastKey}
-        onClose={() => setSettingsAnchor(null)}
+        onTestFootswitch={() => { setSettingsAnchor(null); setTestOpen(true); }}
+        onClose={closeAnd(() => setSettingsAnchor(null))}
       />
     </Box>
   );

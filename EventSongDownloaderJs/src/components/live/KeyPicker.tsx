@@ -57,6 +57,8 @@ export default function KeyPicker({ anchorEl, prepared, keys, customized, onChan
       open={!!anchorEl}
       anchorEl={anchorEl}
       onClose={onClose}
+      disableRestoreFocus
+      disableEnforceFocus
       anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
       transformOrigin={{ vertical: "top", horizontal: "left" }}
       slotProps={{ paper: { sx: { p: 1.5, mt: 0.5, width: 320, maxWidth: "calc(100vw - 16px)", border: `1px solid ${colors.outlineVariant}` } } }}

@@ -1,6 +1,7 @@
 "use client";
 
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import Divider from "@mui/material/Divider";
 import IconButton from "@mui/material/IconButton";
 import Popover from "@mui/material/Popover";
@@ -21,8 +22,8 @@ interface SongSettingsProps {
   canShrink: boolean;
   canGrow: boolean;
   onTextSize: (step: -1 | 1) => void;
-  /** The last key that arrived (footswitch test) and which way it turns (0: not at all). */
-  lastKey: { text: string; turns: 1 | -1 | 0 } | null;
+  /** Opens the footswitch test (FootswitchTest). */
+  onTestFootswitch: () => void;
   onClose: () => void;
 }
 
@@ -49,7 +50,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
  * arrangement, key and capo, tempo, copyright).
  */
 export default function SongSettings({
-  anchorEl, song, prepared, keys, textSize, canShrink, canGrow, onTextSize, lastKey, onClose,
+  anchorEl, song, prepared, keys, textSize, canShrink, canGrow, onTextSize, onTestFootswitch, onClose,
 }: SongSettingsProps) {
   const meta = prepared?.song.meta;
   const german = prepared?.german ?? false;
@@ -62,6 +63,8 @@ export default function SongSettings({
       open={!!anchorEl}
       anchorEl={anchorEl}
       onClose={onClose}
+      disableRestoreFocus
+      disableEnforceFocus
       anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
       transformOrigin={{ vertical: "top", horizontal: "right" }}
       slotProps={{ paper: { sx: { mt: 0.5, width: 340, maxWidth: "calc(100vw - 16px)", border: `1px solid ${colors.outlineVariant}` } } }}
@@ -81,13 +84,11 @@ export default function SongSettings({
 
       <Divider />
       <Box sx={{ p: 2 }}>
-        <Typography variant="overline" color="text.secondary" component="h2">Fußschalter testen</Typography>
-        <Typography variant="body2" color="text.secondary">Drück ein Pedal: hier erscheint, was ankommt.</Typography>
-        <Typography variant="body2" sx={{ mt: 0.75, fontWeight: 600 }} aria-live="polite">
-          {!lastKey
-            ? "Noch keine Taste empfangen."
-            : `${lastKey.text}: ${lastKey.turns > 0 ? "blättert weiter" : lastKey.turns < 0 ? "blättert zurück" : "wird nicht erkannt"}`}
+        <Typography variant="overline" color="text.secondary" component="h2">Fußschalter</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          Blättert nicht? Der Test zeigt, was das Pedal an die App sendet.
         </Typography>
+        <Button variant="outlined" size="small" onClick={onTestFootswitch}>Fußschalter testen</Button>
       </Box>
 
       {song && (
