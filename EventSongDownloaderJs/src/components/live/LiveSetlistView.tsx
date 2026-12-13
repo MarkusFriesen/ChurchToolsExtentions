@@ -7,6 +7,7 @@ import AppBar from "@mui/material/AppBar";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import ButtonBase from "@mui/material/ButtonBase";
+import Collapse from "@mui/material/Collapse";
 import IconButton from "@mui/material/IconButton";
 import LinearProgress from "@mui/material/LinearProgress";
 import ListItemText from "@mui/material/ListItemText";
@@ -37,8 +38,37 @@ const TEXT_SIZES = [14, 16, 18, 20, 22, 25, 28, 32];
 const DEFAULT_TEXT_SIZE = 18;
 const posKey = (eventId: number) => `live-pos:${eventId}`;
 /** Keys that move on / back (scroll a screen, or go to the next song). Bluetooth page turners send one of these pairs, depending on their mode. */
-const NEXT_KEYS = new Set(["ArrowRight", "ArrowDown", "PageDown", " ", "MediaTrackNext"]);
-const PREV_KEYS = new Set(["ArrowLeft", "ArrowUp", "PageUp", "MediaTrackPrevious"]);
+// Safari on iPad has reported the arrow and page keys as "UIKeyInput…" names; keyCode covers older browsers.
+const NEXT_KEYS = new Set([
+  "ArrowRight", "ArrowDown", "PageDown", " ", "Spacebar", "MediaTrackNext",
+  "UIKeyInputRightArrow", "UIKeyInputDownArrow", "UIKeyInputPageDown",
+]);
+const PREV_KEYS = new Set([
+  "ArrowLeft", "ArrowUp", "PageUp", "MediaTrackPrevious",
+  "UIKeyInputLeftArrow", "UIKeyInputUpArrow", "UIKeyInputPageUp",
+]);
+const NEXT_KEY_CODES = new Set([32, 34, 39, 40]);
+const PREV_KEY_CODES = new Set([33, 37, 38]);
+
+/** Which way a key turns: 1 on, -1 back, 0 not a turning key. */
+function keyDirection(e: KeyboardEvent): 1 | -1 | 0 {
+  const space = e.key === " " || e.key === "Spacebar" || (!e.key && e.keyCode === 32);
+  if (space) return e.shiftKey ? -1 : 1;
+  if (NEXT_KEYS.has(e.key)) return 1;
+  if (PREV_KEYS.has(e.key)) return -1;
+  // only when the browser gives no usable key name
+  if (!e.key || e.key === "Unidentified") {
+    if (NEXT_KEY_CODES.has(e.keyCode)) return 1;
+    if (PREV_KEY_CODES.has(e.keyCode)) return -1;
+  }
+  return 0;
+}
+
+/** A key as shown in the footswitch test of the settings. */
+function describeKey(e: KeyboardEvent): string {
+  const name = e.key === " " ? "Leertaste" : e.key || "?";
+  return `${name}${e.code && e.code !== e.key ? ` · ${e.code}` : ""}${e.keyCode ? ` · ${e.keyCode}` : ""}`;
+}
 
 type Loaded =
   | { state: "loading" }
@@ -116,6 +146,9 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
   const [textSize, setTextSize] = useState(DEFAULT_TEXT_SIZE);
   const [keyPicker, setKeyPicker] = useState<{ song: number; anchor: HTMLElement } | null>(null);
   const [settingsAnchor, setSettingsAnchor] = useState<HTMLElement | null>(null);
+  const [lastKey, setLastKey] = useState<{ text: string; turns: 1 | -1 | 0 } | null>(null);
+  /** Full screen: a tap on the sheet slides the top bar up and the bottom bar down, a second tap brings them back. */
+  const [fullScreen, setFullScreen] = useState(false);
   const [songMenu, setSongMenu] = useState<HTMLElement | null>(null);
   const swiperRef = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
@@ -275,15 +308,38 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       const target = e.target as HTMLElement | null;
       if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return;
-      const next = NEXT_KEYS.has(e.key) && !(e.key === " " && e.shiftKey);
-      const prev = PREV_KEYS.has(e.key) || (e.key === " " && e.shiftKey);
-      if (!next && !prev) return;
+      const dir = keyDirection(e);
+      if (!dir) return;
       e.preventDefault();
-      step(next ? 1 : -1);
+      step(dir);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [step, keyPicker, settingsAnchor, songMenu]);
+
+  // every key that arrives, for the footswitch test in the settings (also while they are open)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      setLastKey({ text: describeKey(e), turns: keyDirection(e) });
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
+  // the page needs the focus to receive the keys of a page turner (iPad: right after opening it has none)
+  useEffect(() => {
+    if (loaded.state !== "ready") return;
+    const el = swiperRef.current;
+    if (el && (!document.activeElement || document.activeElement === document.body)) el.focus({ preventScroll: true });
+  }, [loaded.state]);
+
+  // a tap on the sheet (not a swipe or scroll: the browser sends no click then) switches full screen
+  const onSheetClick = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest("a, button, input, [role=button]")) return;
+    if (window.getSelection()?.toString()) return;
+    setFullScreen((f) => !f);
+  };
 
   // --- render ---------------------------------------------------------------------------------------------
 
@@ -310,59 +366,61 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
 
   return (
     <Box sx={{ height: "100dvh", display: "flex", flexDirection: "column", bgcolor: "#fff" }}>
-      <AppBar position="static">
-        <Toolbar sx={{ minHeight: { xs: 56, sm: 64 }, gap: 0.5, px: { xs: 0.5, sm: 1.5 } }}>
-          <Tooltip title="Zur Event-Liste">
-            <IconButton component={Link} href="/live" aria-label="Zur Event-Liste">
-              <ArrowBackIcon />
-            </IconButton>
-          </Tooltip>
-          <ButtonBase
-            onClick={(e) => setSongMenu(e.currentTarget)}
-            disabled={!songs.length}
-            aria-haspopup="menu"
-            aria-label={`Lied wählen. ${current ? current.title : ""}, ${subtitle}`}
-            sx={{ flex: 1, minWidth: 0, justifyContent: "flex-start", textAlign: "left", borderRadius: "10px", px: 1, py: 0.5, gap: 0.5 }}
-          >
-            <Box sx={{ minWidth: 0 }}>
-              <Typography component="h1" sx={{ fontWeight: 700, fontSize: { xs: "1rem", sm: "1.1rem" } }} noWrap>
-                {current?.title ?? setlist?.event.name ?? "Live"}
-              </Typography>
-              <Typography variant="body2" color="text.secondary" noWrap sx={{ fontSize: "0.8rem" }}>
-                {subtitle || "\u00a0"}
-              </Typography>
-            </Box>
-            {songs.length > 0 && <ExpandMoreIcon sx={{ color: colors.onSurfaceVariant, flexShrink: 0 }} />}
-          </ButtonBase>
-          {current && currentPrepared && currentKeys && (
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<TuneIcon />}
-              onClick={(e) => setKeyPicker({ song: songIndex, anchor: e.currentTarget })}
-              aria-haspopup="dialog"
-              aria-label={`Tonart ändern (jetzt ${keyName(currentKeys.key, currentPrepared.german)}${capo ? `, Capo ${capo}` : ""})`}
-              sx={{ flexShrink: 0, borderRadius: "8px", whiteSpace: "nowrap", minWidth: 0 }}
+      <Collapse in={!fullScreen} sx={{ flexShrink: 0 }}>
+        <AppBar position="static">
+          <Toolbar sx={{ minHeight: { xs: 56, sm: 64 }, gap: 0.5, px: { xs: 0.5, sm: 1.5 } }}>
+            <Tooltip title="Zur Event-Liste">
+              <IconButton component={Link} href="/live" aria-label="Zur Event-Liste">
+                <ArrowBackIcon />
+              </IconButton>
+            </Tooltip>
+            <ButtonBase
+              onClick={(e) => setSongMenu(e.currentTarget)}
+              disabled={!songs.length}
+              aria-haspopup="menu"
+              aria-label={`Lied wählen. ${current ? current.title : ""}, ${subtitle}`}
+              sx={{ flex: 1, minWidth: 0, justifyContent: "flex-start", textAlign: "left", borderRadius: "10px", px: 1, py: 0.5, gap: 0.5 }}
             >
-              <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>Tonart&nbsp;</Box>
-              {keyName(currentKeys.key, currentPrepared.german)}
-              {capo > 0 && (
-                // the chords as written in the file, played with this capo, sound in the chosen key
-                <Box component="span" sx={{ fontWeight: 400, ml: 0.75, color: colors.onSurfaceVariant }}>Capo {capo}</Box>
-              )}
-            </Button>
-          )}
-          <Tooltip title="Einstellungen">
-            <IconButton
-              onClick={(e) => setSettingsAnchor(e.currentTarget)}
-              aria-label="Einstellungen und Liedinfos"
-              aria-haspopup="dialog"
-            >
-              <SettingsIcon />
-            </IconButton>
-          </Tooltip>
-        </Toolbar>
-      </AppBar>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography component="h1" sx={{ fontWeight: 700, fontSize: { xs: "1rem", sm: "1.1rem" } }} noWrap>
+                  {current?.title ?? setlist?.event.name ?? "Live"}
+                </Typography>
+                <Typography variant="body2" color="text.secondary" noWrap sx={{ fontSize: "0.8rem" }}>
+                  {subtitle || "\u00a0"}
+                </Typography>
+              </Box>
+              {songs.length > 0 && <ExpandMoreIcon sx={{ color: colors.onSurfaceVariant, flexShrink: 0 }} />}
+            </ButtonBase>
+            {current && currentPrepared && currentKeys && (
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<TuneIcon />}
+                onClick={(e) => setKeyPicker({ song: songIndex, anchor: e.currentTarget })}
+                aria-haspopup="dialog"
+                aria-label={`Tonart ändern (jetzt ${keyName(currentKeys.key, currentPrepared.german)}${capo ? `, Capo ${capo}` : ""})`}
+                sx={{ flexShrink: 0, borderRadius: "8px", whiteSpace: "nowrap", minWidth: 0 }}
+              >
+                <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>Tonart&nbsp;</Box>
+                {keyName(currentKeys.key, currentPrepared.german)}
+                {capo > 0 && (
+                  // the chords as written in the file, played with this capo, sound in the chosen key
+                  <Box component="span" sx={{ fontWeight: 400, ml: 0.75, color: colors.onSurfaceVariant }}>Capo {capo}</Box>
+                )}
+              </Button>
+            )}
+            <Tooltip title="Einstellungen">
+              <IconButton
+                onClick={(e) => setSettingsAnchor(e.currentTarget)}
+                aria-label="Einstellungen und Liedinfos"
+                aria-haspopup="dialog"
+              >
+                <SettingsIcon />
+              </IconButton>
+            </Tooltip>
+          </Toolbar>
+        </AppBar>
+      </Collapse>
 
       {loaded.state === "loading" && <LinearProgress />}
       {loaded.state === "error" && (
@@ -384,7 +442,10 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
       <Box
         ref={swiperRef}
         onScroll={onScroll}
+        onClick={onSheetClick}
+        tabIndex={-1}
         sx={{
+          outline: "none",
           flex: 1,
           minHeight: 0,
           display: "flex",
@@ -430,43 +491,45 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
       </Box>
 
       {songs.length > 0 && (
-        <Box
-          component="nav"
-          aria-label="Lieder blättern"
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            borderTop: `1px solid ${colors.outlineVariant}`,
-            bgcolor: colors.surfaceLow,
-            px: 0.5,
-            pb: "env(safe-area-inset-bottom)",
-          }}
-        >
-          <IconButton onClick={() => scrollToSong(songIndex - 1, true, "top")} disabled={songIndex === 0} aria-label="Vorheriges Lied">
-            <ChevronLeftIcon />
-          </IconButton>
-          <Box sx={{ display: "flex", gap: 0.75, alignItems: "center" }} aria-hidden>
-            {songs.map((s, i) => (
-              <Box
-                key={i}
-                onClick={() => scrollToSong(i, true, "top")}
-                title={s.title}
-                sx={{
-                  width: i === songIndex ? 18 : 8,
-                  height: 8,
-                  borderRadius: 4,
-                  bgcolor: i === songIndex ? colors.accent : colors.outlineVariant,
-                  transition: "width 150ms",
-                  cursor: "pointer",
-                }}
-              />
-            ))}
+        <Collapse in={!fullScreen} sx={{ flexShrink: 0 }}>
+          <Box
+            component="nav"
+            aria-label="Lieder blättern"
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              borderTop: `1px solid ${colors.outlineVariant}`,
+              bgcolor: colors.surfaceLow,
+              px: 0.5,
+              pb: "env(safe-area-inset-bottom)",
+            }}
+          >
+            <IconButton onClick={() => scrollToSong(songIndex - 1, true, "top")} disabled={songIndex === 0} aria-label="Vorheriges Lied">
+              <ChevronLeftIcon />
+            </IconButton>
+            <Box sx={{ display: "flex", gap: 0.75, alignItems: "center" }} aria-hidden>
+              {songs.map((s, i) => (
+                <Box
+                  key={i}
+                  onClick={() => scrollToSong(i, true, "top")}
+                  title={s.title}
+                  sx={{
+                    width: i === songIndex ? 18 : 8,
+                    height: 8,
+                    borderRadius: 4,
+                    bgcolor: i === songIndex ? colors.accent : colors.outlineVariant,
+                    transition: "width 150ms",
+                    cursor: "pointer",
+                  }}
+                />
+              ))}
+            </Box>
+            <IconButton onClick={() => scrollToSong(songIndex + 1, true, "top")} disabled={songIndex >= songs.length - 1} aria-label="Nächstes Lied">
+              <ChevronRightIcon />
+            </IconButton>
           </Box>
-          <IconButton onClick={() => scrollToSong(songIndex + 1, true, "top")} disabled={songIndex >= songs.length - 1} aria-label="Nächstes Lied">
-            <ChevronRightIcon />
-          </IconButton>
-        </Box>
+        </Collapse>
       )}
 
       <Menu anchorEl={songMenu} open={!!songMenu} onClose={() => setSongMenu(null)}>
@@ -505,6 +568,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
         canShrink={textSize > TEXT_SIZES[0]}
         canGrow={textSize < TEXT_SIZES[TEXT_SIZES.length - 1]}
         onTextSize={changeTextSize}
+        lastKey={lastKey}
         onClose={() => setSettingsAnchor(null)}
       />
     </Box>

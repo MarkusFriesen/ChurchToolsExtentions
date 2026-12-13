@@ -21,6 +21,8 @@ interface SongSettingsProps {
   canShrink: boolean;
   canGrow: boolean;
   onTextSize: (step: -1 | 1) => void;
+  /** The last key that arrived (footswitch test) and which way it turns (0: not at all). */
+  lastKey: { text: string; turns: 1 | -1 | 0 } | null;
   onClose: () => void;
 }
 
@@ -47,7 +49,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
  * arrangement, key and capo, tempo, copyright).
  */
 export default function SongSettings({
-  anchorEl, song, prepared, keys, textSize, canShrink, canGrow, onTextSize, onClose,
+  anchorEl, song, prepared, keys, textSize, canShrink, canGrow, onTextSize, lastKey, onClose,
 }: SongSettingsProps) {
   const meta = prepared?.song.meta;
   const german = prepared?.german ?? false;
@@ -75,6 +77,17 @@ export default function SongSettings({
             <TextIncreaseIcon />
           </IconButton>
         </Box>
+      </Box>
+
+      <Divider />
+      <Box sx={{ p: 2 }}>
+        <Typography variant="overline" color="text.secondary" component="h2">Fußschalter testen</Typography>
+        <Typography variant="body2" color="text.secondary">Drück ein Pedal: hier erscheint, was ankommt.</Typography>
+        <Typography variant="body2" sx={{ mt: 0.75, fontWeight: 600 }} aria-live="polite">
+          {!lastKey
+            ? "Noch keine Taste empfangen."
+            : `${lastKey.text}: ${lastKey.turns > 0 ? "blättert weiter" : lastKey.turns < 0 ? "blättert zurück" : "wird nicht erkannt"}`}
+        </Typography>
       </Box>
 
       {song && (
