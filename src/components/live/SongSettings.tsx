@@ -15,6 +15,8 @@ import type { LiveSyncStatus } from "@/lib/client/useLiveSync";
 import type { PreparedSong, ResolvedKeys } from "@/lib/chordpro/sheet";
 import type { LiveSong } from "@/lib/liveTypes";
 import { colors } from "@/theme";
+import LanguageSelect from "@/components/LanguageSelect";
+import { useT } from "@/i18n/client";
 
 interface SongSettingsProps {
   anchorEl: HTMLElement | null;
@@ -25,7 +27,7 @@ interface SongSettingsProps {
   canShrink: boolean;
   canGrow: boolean;
   onTextSize: (step: -1 | 1) => void;
-  /** "Seite synchronisieren" (Live sync): the switch, its connection and the others following along. */
+  /** "Sync pages" (Live sync): the switch, its connection and the others following along. */
   sync: { on: boolean; status: LiveSyncStatus; others: string[]; onChange: (on: boolean) => void };
   /** Opens the footswitch test (FootswitchTest). */
   onTestFootswitch: () => void;
@@ -51,12 +53,14 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 /**
- * The settings menu of the song view: the text size and the details of the song on screen (title, authors,
+ * The settings menu of the song view: the language, the text size and the details of the song on screen (title, authors,
  * arrangement, key and capo, tempo, copyright).
  */
 export default function SongSettings({
   anchorEl, song, prepared, keys, textSize, canShrink, canGrow, onTextSize, onTestFootswitch, sync, onClose,
 }: SongSettingsProps) {
+  const t = useT();
+  const st = t.live.settings;
   const meta = prepared?.song.meta;
   const german = prepared?.german ?? false;
   const authors = [...new Set([...(meta?.artists ?? []), ...(meta?.composers ?? []), ...(meta?.lyricists ?? [])])];
@@ -75,13 +79,21 @@ export default function SongSettings({
       slotProps={{ paper: { sx: { mt: 0.5, width: 340, maxWidth: "calc(100vw - 16px)", border: `1px solid ${colors.outlineVariant}` } } }}
     >
       <Box sx={{ p: 2 }}>
-        <Typography variant="overline" color="text.secondary" component="h2">Schriftgröße</Typography>
+        <Typography variant="overline" color="text.secondary" component="h2">{t.common.language}</Typography>
+        <Box sx={{ mt: 1 }}>
+          <LanguageSelect fullWidth />
+        </Box>
+      </Box>
+
+      <Divider />
+      <Box sx={{ p: 2 }}>
+        <Typography variant="overline" color="text.secondary" component="h2">{st.textSize}</Typography>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-          <IconButton onClick={() => onTextSize(-1)} disabled={!canShrink} aria-label="Schrift kleiner">
+          <IconButton onClick={() => onTextSize(-1)} disabled={!canShrink} aria-label={st.smaller}>
             <TextDecreaseIcon />
           </IconButton>
           <Typography sx={{ minWidth: 48, textAlign: "center", fontWeight: 600 }} aria-live="polite">{textSize} px</Typography>
-          <IconButton onClick={() => onTextSize(1)} disabled={!canGrow} aria-label="Schrift größer">
+          <IconButton onClick={() => onTextSize(1)} disabled={!canGrow} aria-label={st.larger}>
             <TextIncreaseIcon />
           </IconButton>
         </Box>
@@ -89,58 +101,57 @@ export default function SongSettings({
 
       <Divider />
       <Box sx={{ p: 2 }}>
-        <Typography variant="overline" color="text.secondary" component="h2">Gemeinsam blättern</Typography>
+        <Typography variant="overline" color="text.secondary" component="h2">{st.turnPages}</Typography>
         <FormControlLabel
           control={<Switch checked={sync.on} onChange={(e) => sync.onChange(e.target.checked)} />}
-          label="Seite synchronisieren"
+          label={st.syncPages}
           sx={{ ml: -0.5 }}
         />
         <Typography variant="body2" color="text.secondary">
-          Alle, die dieses Event offen haben und das eingeschaltet haben, sehen dieselbe Stelle: wer blättert,
-          blättert für alle. Die Tonart bleibt pro Gerät.
+          {st.syncHint}
         </Typography>
         {sync.on && (
           <Typography variant="body2" sx={{ mt: 0.75, fontWeight: 600 }} aria-live="polite">
             {sync.status === "live"
               ? sync.others.length
-                ? `Verbunden mit ${sync.others.join(", ")}`
-                : "Verbunden – noch niemand sonst."
+                ? st.connectedWith(sync.others.join(", "))
+                : st.connectedAlone
               : sync.status === "offline"
-                ? "Keine Verbindung – versucht es weiter."
-                : "Verbinde …"}
+                ? st.disconnected
+                : st.connecting}
           </Typography>
         )}
       </Box>
 
       <Divider />
       <Box sx={{ p: 2 }}>
-        <Typography variant="overline" color="text.secondary" component="h2">Fußschalter</Typography>
+        <Typography variant="overline" color="text.secondary" component="h2">{st.footswitch}</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-          Blättert nicht? Der Test zeigt, was das Pedal an die App sendet.
+          {st.footswitchHint}
         </Typography>
-        <Button variant="outlined" size="small" onClick={onTestFootswitch}>Fußschalter testen</Button>
+        <Button variant="outlined" size="small" onClick={onTestFootswitch}>{st.testFootswitch}</Button>
       </Box>
 
       {song && (
         <>
           <Divider />
           <Box sx={{ p: 2 }}>
-            <Typography variant="overline" color="text.secondary" component="h2">Lied</Typography>
+            <Typography variant="overline" color="text.secondary" component="h2">{st.song}</Typography>
             <Typography sx={{ fontWeight: 700, fontSize: "1.1rem", lineHeight: 1.25 }}>{meta?.title || song.title}</Typography>
             {meta?.subtitles.map((s) => <Typography key={s} variant="body2" color="text.secondary">{s}</Typography>)}
             {authors.length > 0 && <Typography variant="body2" color="text.secondary">{authors.join(", ")}</Typography>}
             <Box component="dl" sx={{ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 2, rowGap: 0.5, mt: 1.5, mb: 0 }}>
-              {song.arrangement && <Row label="Arrangement">{song.arrangement}</Row>}
-              {song.chordPro?.otherArrangement && <Row label="Akkorde aus">„{song.chordPro.arrangement}“</Row>}
-              {keys ? <Row label="Tonart">{keyName(keys.key, german)}</Row> : song.key && <Row label="Tonart">{song.key}</Row>}
+              {song.arrangement && <Row label={st.arrangement}>{song.arrangement}</Row>}
+              {song.chordPro?.otherArrangement && <Row label={st.chordsFrom}>{st.quoted(song.chordPro.arrangement)}</Row>}
+              {keys ? <Row label={st.key}>{keyName(keys.key, german)}</Row> : song.key && <Row label={st.key}>{song.key}</Row>}
               {capo > 0 && prepared?.writtenKey && (
-                <Row label="Capo">{capo} · Griffe {keyName(prepared.writtenKey, german)} (wie in der Datei)</Row>
+                <Row label={st.capo}>{st.capoShapes(capo, keyName(prepared.writtenKey, german))}</Row>
               )}
-              {tempo && <Row label="Tempo">{tempo} BPM</Row>}
-              {time && <Row label="Takt">{time}</Row>}
-              {meta?.album && <Row label="Album">{meta.album}{meta.year ? ` (${meta.year})` : ""}</Row>}
-              {meta?.copyright && <Row label="Copyright">{meta.copyright.replace(/^©\s*/, "")}</Row>}
-              {meta?.ccli && <Row label="CCLI">{meta.ccli}</Row>}
+              {tempo && <Row label={st.tempo}>{tempo} BPM</Row>}
+              {time && <Row label={st.time}>{time}</Row>}
+              {meta?.album && <Row label={st.album}>{meta.album}{meta.year ? ` (${meta.year})` : ""}</Row>}
+              {meta?.copyright && <Row label={st.copyright}>{meta.copyright.replace(/^©\s*/, "")}</Row>}
+              {meta?.ccli && <Row label={st.ccli}>{meta.ccli}</Row>}
             </Box>
           </Box>
         </>

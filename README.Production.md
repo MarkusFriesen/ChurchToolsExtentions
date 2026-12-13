@@ -25,7 +25,7 @@ in the users' encrypted cookies, so restarting or redeploying the container does
 anyone out. The only data is the **song store** of the synchronization (settings page): the
 named volume `songs` (Docker name `event-song-downloader_songs`), mounted at `/data/songs`. It
 survives `docker-compose rm -sf` / `up -d` and image updates; it can always be rebuilt with
-"Jetzt synchronisieren".
+"Sync now" (German: "Jetzt synchronisieren").
 
 The router labels were tested against Traefik v2.11 and v3.7 (routing, TLS router, rate
 limit).
@@ -143,7 +143,7 @@ Then in a browser:
 
 - `https://songs.example.org` redirects to `/login` and has a valid Let's Encrypt certificate.
 - You can log in with your own ChurchTools account. 2FA accounts get asked for the code.
-- Choose a Sunday, then the service. The songs appear and **Herunterladen** downloads one merged PDF.
+- Choose a Sunday, then the service. The songs appear and **Download** downloads one merged PDF.
 
 Nothing needs to be configured in ChurchTools: no CORS entry and no API user. All
 ChurchTools calls are made by the server with the logged-in user's own session, so each user
@@ -190,8 +190,8 @@ sees exactly what their ChurchTools permissions allow.
 | Change settings | Edit `.env`, then `docker-compose rm -sf && docker-compose up -d` (a plain restart does **not** re-read `.env`) |
 
 **Backups:** `.env` can be recreated from this file with a new secret. The song store only holds
-copies of ChurchTools files, plus files changed or uploaded locally (status *Lokal geändert* /
-*Nur lokal* in the file view). Back those up or upload them to ChurchTools first. To back up the
+copies of ChurchTools files, plus files changed or uploaded locally (status *Changed locally* /
+*Local only* in the file view). Back those up or upload them to ChurchTools first. To back up the
 whole store: `docker run --rm -v event-song-downloader_songs:/data -v "$PWD":/backup alpine tar czf /backup/songs.tar.gz -C /data .`
 
 **Song store size:** roughly 1–5 KB per `.sng` file, so a few MB for thousands of songs. `docker-compose down -v`
@@ -233,5 +233,5 @@ config first; it is usually `web`.
 | Login page: "Server is not configured correctly" | `.env` is missing, or `CHURCHTOOLS_URL` is missing or invalid, or `SESSION_SECRET` is shorter than 32 characters. Check `docker-compose logs app`. |
 | Login works, but you're immediately back on the login page | `COOKIE_SECURE=true` requires HTTPS, so open the site via `https://`. Also check that the clocks of server and client are roughly right. |
 | "Benutzername oder Passwort ist falsch." even though the credentials are right | ChurchTools rejected the login. Test the same credentials on `https://your-church.church.tools`. |
-| Download error `… ist kein gültiges PDF (Sitzung abgelaufen?)` | The ChurchTools session expired or the user lacks permission for that file. Log out and back in. If it persists, check the file in ChurchTools. |
+| Download error `… is not a valid PDF (session expired?)` (German: `… ist kein gültiges PDF (Sitzung abgelaufen?)`) | The ChurchTools session expired or the user lacks permission for that file. Log out and back in. If it persists, check the file in ChurchTools. |
 | `429 Too Many Requests` on login | The Traefik rate limit. Wait a minute. |

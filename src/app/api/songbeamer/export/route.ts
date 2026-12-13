@@ -11,11 +11,11 @@ export const dynamic = 'force-dynamic';
 function parseRequest(body: Record<string, unknown>): SongBeamerExportRequest {
   const { eventIds, fileName } = body;
   if (!Array.isArray(eventIds) || eventIds.length < 1 || eventIds.length > MAX_EXPORT_EVENTS) {
-    throw new HttpError(400, `Es müssen 1 bis ${MAX_EXPORT_EVENTS} Events ausgewählt sein`);
+    throw new HttpError(400, (m) => m.exportEventCount(MAX_EXPORT_EVENTS));
   }
   const ids = eventIds.map((id) => parseEventId(String(id)));
-  if (new Set(ids).size !== ids.length) throw new HttpError(400, 'Ein Event wurde doppelt ausgewählt');
-  if (fileName !== undefined && typeof fileName !== 'string') throw new HttpError(400, 'Ungültiger Dateiname');
+  if (new Set(ids).size !== ids.length) throw new HttpError(400, (m) => m.eventSelectedTwice);
+  if (fileName !== undefined && typeof fileName !== 'string') throw new HttpError(400, (m) => m.invalidFileName);
   return { eventIds: ids, fileName };
 }
 

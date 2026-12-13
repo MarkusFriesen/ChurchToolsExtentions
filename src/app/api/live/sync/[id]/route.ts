@@ -1,7 +1,8 @@
 import type { SessionUser } from '@/lib/types';
-import { HttpError, handleRoute, readJsonObject } from '@/lib/server/http';
+import { HttpError, handleRoute, readJsonObject, renderText } from '@/lib/server/http';
 import { joinRoom, parseClientId, parsePosition, publishMove, SyncError, type SyncEventName } from '@/lib/server/liveSync';
 import { getSession } from '@/lib/server/session';
+import { getMessages } from '@/i18n/server';
 import { parseEventId } from '@/lib/server/validation';
 
 export const runtime = 'nodejs';
@@ -19,7 +20,7 @@ async function requireUser(): Promise<SessionUser> {
 }
 
 function asHttp(err: unknown): never {
-  if (err instanceof SyncError) throw new HttpError(err.status, err.message);
+  if (err instanceof SyncError) throw new HttpError(err.status, err.text);
   throw err;
 }
 
@@ -32,6 +33,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   return handleRoute(async () => {
     const user = await requireUser();
     const eventId = parseEventId(id);
+    const texts = (await getMessages()).server; // start() below runs outside of the request scope
     let clientId: string;
     try {
       clientId = parseClientId(new URL(request.url).searchParams.get('client'));
@@ -61,9 +63,10 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
         write(OPENING_PADDING);
         write('retry: 3000\n\n');
         try {
-          leave = joinRoom(eventId, { id: clientId, userId: user.id, name: user.firstName || 'Jemand', send });
+          leave = joinRoom(eventId, { id: clientId, userId: user.id, name: user.firstName || texts.someone, send });
         } catch (err) {
-          send('presence', { clients: [], error: err instanceof Error ? err.message : String(err) });
+          const error = err instanceof SyncError ? renderText(err.text, texts) : err instanceof Error ? err.message : String(err);
+          send('presence', { clients: [], error });
           close();
           return;
         }

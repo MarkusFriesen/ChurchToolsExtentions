@@ -14,6 +14,7 @@ import DialogTitle from "@mui/material/DialogTitle";
 import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
 import LinearProgress from "@mui/material/LinearProgress";
+import Paper from "@mui/material/Paper";
 import Snackbar from "@mui/material/Snackbar";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
@@ -35,6 +36,8 @@ import {
 } from "@/lib/client/syncApi";
 import { useGroupedSongFiles } from "@/hooks/useGroupedSongFiles";
 import { useSyncOverview } from "@/hooks/useSyncOverview";
+import { useT } from "@/i18n/client";
+import LanguageSelect from "@/components/LanguageSelect";
 import FileGroups, { type RowAction } from "./FileGroups";
 import SyncOptionsDialog from "./SyncOptionsDialog";
 import SyncStatus from "./SyncStatus";
@@ -51,6 +54,8 @@ interface Confirmation {
 type Toast = { severity: "success" | "error"; text: string };
 
 function Page({ overview, setOverview, refresh }: { overview: SyncOverview; setOverview: (o: SyncOverview) => void; refresh: () => void }) {
+  const t = useT();
+  const p = t.settings.page;
   const job = overview.job;
   const running = job?.status === "running";
   const [search, setSearch] = useState("");
@@ -126,12 +131,12 @@ function Page({ overview, setOverview, refresh }: { overview: SyncOverview; setO
       return;
     }
     if (action === "pull") {
-      const run = () => runRowAction(row, async () => changed(await pullSongFile(row.name), `„${row.name}“ aus ChurchTools geladen.`));
+      const run = () => runRowAction(row, async () => changed(await pullSongFile(row.name), p.pulled(row.name)));
       if (row.status === "local-changed" || row.status === "conflict") {
         setConfirm({
-          title: "Lokale Änderungen überschreiben?",
-          text: `„${row.name}“ wurde im Speicher geändert. Wenn du die ChurchTools-Version lädst, gehen diese Änderungen verloren.`,
-          confirmLabel: "ChurchTools-Version laden",
+          title: p.overwriteLocal.title,
+          text: p.overwriteLocal.text(row.name),
+          confirmLabel: p.overwriteLocal.confirm,
           run,
         });
       } else {
@@ -139,21 +144,20 @@ function Page({ overview, setOverview, refresh }: { overview: SyncOverview; setO
       }
       return;
     }
-    const target = [row.songName && `„${row.songName}“`, row.arrangementName && `Arrangement „${row.arrangementName}“`].filter(Boolean).join(", ");
+    const target = [row.songName && p.push.targetSong(row.songName), row.arrangementName && p.push.targetArrangement(row.arrangementName)].filter(Boolean).join(", ");
     setConfirm({
-      title: "Nach ChurchTools hochladen?",
+      title: p.push.title,
       text:
         row.status === "local-only"
-          ? `„${row.name}“ wird in ChurchTools neu angelegt (${target}).`
-          : `„${row.name}“ ersetzt in ChurchTools die Datei von ${target}.` +
-            (row.status === "conflict" ? " Die neuere Version in ChurchTools geht dabei verloren." : ""),
-      confirmLabel: "Hochladen",
-      run: () => runRowAction(row, async () => changed(await pushSongFile(row.name), `„${row.name}“ nach ChurchTools hochgeladen.`)),
+          ? p.push.create(row.name, target)
+          : p.push.replace(row.name, target) + (row.status === "conflict" ? p.push.conflictLoss : ""),
+      confirmLabel: p.push.confirm,
+      run: () => runRowAction(row, async () => changed(await pushSongFile(row.name), p.pushed(row.name))),
     });
   }
 
   function uploaded(result: UploadResult) {
-    setToast({ severity: "success", text: `„${result.name}“ ${result.replaced ? "im Speicher ersetzt" : "in den Speicher hochgeladen"}.` });
+    setToast({ severity: "success", text: p.uploaded(result.name, result.replaced) });
     setSearch(result.name);
     setQ(result.name);
     window.scrollTo({ top: 0 });
@@ -170,9 +174,9 @@ function Page({ overview, setOverview, refresh }: { overview: SyncOverview; setO
     } catch (err) {
       if (err instanceof FileExistsError) {
         setConfirm({
-          title: "Datei ersetzen?",
-          text: `${err.message}. Soll sie durch „${file.name}“ ersetzt werden?`,
-          confirmLabel: "Ersetzen",
+          title: p.replaceFile.title,
+          text: p.replaceFile.text(err.message, file.name),
+          confirmLabel: p.replaceFile.confirm,
           run: async () => {
             try {
               uploaded(await uploadToStore(file, true));
@@ -194,17 +198,14 @@ function Page({ overview, setOverview, refresh }: { overview: SyncOverview; setO
 
   return (
     <>
-      <Button component={Link} href="/" startIcon={<ArrowBackIcon />} size="small" sx={{ ml: -1, mb: 1 }}>
-        Zur Liederauswahl
-      </Button>
       <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, mb: 2 }}>
         <Typography variant="h5" component="h2" sx={{ fontSize: { xs: "1.3rem", sm: "1.5rem" }, minWidth: 0 }}>
-          Liedersynchronisierung
+          {p.title}
         </Typography>
         <Button startIcon={<TuneIcon />} onClick={() => setOptionsOpen(true)} sx={{ display: { xs: "none", sm: "inline-flex" } }}>
-          Optionen
+          {p.options}
         </Button>
-        <IconButton aria-label="Optionen" onClick={() => setOptionsOpen(true)} sx={{ display: { sm: "none" }, color: "primary.main", mr: -1 }}>
+        <IconButton aria-label={p.options} onClick={() => setOptionsOpen(true)} sx={{ display: { sm: "none" }, color: "primary.main", mr: -1 }}>
           <TuneIcon />
         </IconButton>
       </Box>
@@ -215,7 +216,7 @@ function Page({ overview, setOverview, refresh }: { overview: SyncOverview; setO
         <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", mt: 3, mb: 1.5, flexWrap: { xs: "wrap", sm: "nowrap" } }}>
           <TextField
             size="small"
-            placeholder="Datei, Lied oder Kategorie suchen"
+            placeholder={p.searchPlaceholder}
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -223,7 +224,7 @@ function Page({ overview, setOverview, refresh }: { overview: SyncOverview; setO
             }}
             sx={{ flex: 1, minWidth: 220 }}
             slotProps={{
-              htmlInput: { "aria-label": "Dateien durchsuchen" },
+              htmlInput: { "aria-label": p.searchLabel },
               input: {
                 startAdornment: (
                   <InputAdornment position="start">
@@ -232,7 +233,7 @@ function Page({ overview, setOverview, refresh }: { overview: SyncOverview; setO
                 ),
                 endAdornment: search ? (
                   <InputAdornment position="end">
-                    <IconButton size="small" aria-label="Suche leeren" onClick={() => setSearch("")}>
+                    <IconButton size="small" aria-label={p.clearSearch} onClick={() => setSearch("")}>
                       <ClearIcon fontSize="small" />
                     </IconButton>
                   </InputAdornment>
@@ -248,7 +249,7 @@ function Page({ overview, setOverview, refresh }: { overview: SyncOverview; setO
                 disabled={uploading || running}
                 sx={{ flex: "none" }}
               >
-                Datei hochladen
+                {p.uploadFile}
               </Button>
               <input ref={inputRef} type="file" hidden accept={overview.settings.extensions.join(",")} onChange={onFileChosen} />
             </>
@@ -263,13 +264,13 @@ function Page({ overview, setOverview, refresh }: { overview: SyncOverview; setO
       )}
       {counts === null && overview.catalog.fetchedAt && <LinearProgress sx={{ mt: 3 }} />}
       {/* a new search keeps the current list until its results arrive */}
-      <Box sx={{ height: 2, mb: 0.5 }}>{files.searching && <LinearProgress sx={{ height: 2 }} aria-label="Suche läuft" />}</Box>
+      <Box sx={{ height: 2, mb: 0.5 }}>{files.searching && <LinearProgress sx={{ height: 2 }} aria-label={p.searching} />}</Box>
       {counts && counts.all > 0 && (
         <FileGroups q={files.shownQ} counts={counts} getRow={files.getRow} setNeeded={files.setNeeded} busyName={busyName} locked={running} onAction={onAction} />
       )}
       {counts && counts.all === 0 && files.shownQ && (
         <Typography color="text.secondary" sx={{ py: 3, textAlign: "center" }}>
-          Keine Dateien zu „{files.shownQ}“.
+          {p.noResults(files.shownQ)}
         </Typography>
       )}
 
@@ -293,7 +294,7 @@ function Page({ overview, setOverview, refresh }: { overview: SyncOverview; setO
           <DialogContentText>{confirm?.text}</DialogContentText>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
-          <Button onClick={() => setConfirm(null)}>Abbrechen</Button>
+          <Button onClick={() => setConfirm(null)}>{t.common.cancel}</Button>
           <Button
             variant="contained"
             onClick={() => {
@@ -323,9 +324,38 @@ function Page({ overview, setOverview, refresh }: { overview: SyncOverview; setO
   );
 }
 
-/** /settings: the song synchronization (status, exceptions grouped by status, options). */
+/** The language of the UI; on top, as every user may change it (the synchronization below may be unavailable). */
+function LanguageSection() {
+  const t = useT();
+  return (
+    <Box component="section" aria-labelledby="language-heading" sx={{ mb: 4 }}>
+      <Typography id="language-heading" variant="h5" component="h2" sx={{ fontSize: { xs: "1.3rem", sm: "1.5rem" }, mb: 2 }}>
+        {t.common.language}
+      </Typography>
+      <Paper sx={{ p: { xs: 2, sm: 3 } }}>
+        <LanguageSelect />
+      </Paper>
+    </Box>
+  );
+}
+
+/** /settings: the UI language and the song synchronization (status, exceptions grouped by status, options). */
 export default function SyncPage() {
+  const t = useT();
   const { overview, setOverview, error, refresh } = useSyncOverview();
-  if (!overview) return error ? <Alert severity="error">{error}</Alert> : <LinearProgress />;
-  return <Page overview={overview} setOverview={setOverview} refresh={refresh} />;
+  return (
+    <>
+      <Button component={Link} href="/" startIcon={<ArrowBackIcon />} size="small" sx={{ ml: -1, mb: 1 }}>
+        {t.settings.page.backToSongs}
+      </Button>
+      <LanguageSection />
+      {overview ? (
+        <Page overview={overview} setOverview={setOverview} refresh={refresh} />
+      ) : error ? (
+        <Alert severity="error">{error}</Alert>
+      ) : (
+        <LinearProgress />
+      )}
+    </>
+  );
 }

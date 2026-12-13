@@ -108,6 +108,6 @@ export async function fetchAllSongFiles(
 /** Fresh files of one song (`GET /api/songs/{id}`). */
 export async function fetchSongFiles(client: ChurchToolsClient, songId: number): Promise<RemoteFile[]> {
   const song = await client.get<unknown>(`/songs/${songId}`);
-  if (!isObject(song)) throw new HttpError(502, 'ChurchTools hat kein gültiges Lied geliefert');
+  if (!isObject(song)) throw new HttpError(502, (m) => m.invalidSong);
   return toRemoteFiles(song);
 }

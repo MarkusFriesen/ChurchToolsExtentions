@@ -17,12 +17,13 @@ import Typography from "@mui/material/Typography";
 import CloudDoneOutlinedIcon from "@mui/icons-material/CloudDoneOutlined";
 import CloudOffOutlinedIcon from "@mui/icons-material/CloudOffOutlined";
 import FilterListIcon from "@mui/icons-material/FilterList";
-import { addDays, format } from "date-fns";
-import { de } from "date-fns/locale";
+import { addDays, format, type Locale as DateFnsLocale } from "date-fns";
 import { fetchLiveEvents, NetworkError } from "@/lib/client/api";
 import { getPref, listSavedSetlists, setPref } from "@/lib/client/liveStore";
 import type { LiveEvent } from "@/lib/liveTypes";
 import { colors } from "@/theme";
+import { useI18n } from "@/i18n/client";
+import type { Messages } from "@/i18n/messages";
 import { InstallHint, UpdateReady } from "./PwaNotices";
 
 /** Which events the list shows: weekdays (0 = Sunday, as Date.getDay) and how many weeks ahead. Saved per device. */
@@ -38,17 +39,19 @@ const HIDE_AFTER_END_HOURS = 6;
 const FILTER_PREF = "eventsFilter";
 
 const ymd = (d: Date) => format(d, "yyyy-MM-dd");
-const dayName = (day: number, form: "EEEEEE" | "EEEE") => format(new Date(2024, 0, 7 + day), form, { locale: de }); // 7 Jan 2024 is a Sunday
+const dayName = (day: number, form: "EEEEEE" | "EEEE", locale: DateFnsLocale) =>
+  format(new Date(2024, 0, 7 + day), form, { locale }); // 7 Jan 2024 is a Sunday
 
-function filterSummary(f: EventFilter): string {
-  const days = f.days.length === 7 ? "Alle Tage" : WEEKDAY_ORDER.filter((d) => f.days.includes(d)).map((d) => dayName(d, "EEEEEE")).join(", ");
-  return `${days} · ${f.weeks} ${f.weeks === 1 ? "Woche" : "Wochen"}`;
+function filterSummary(f: EventFilter, t: Messages["live"]["events"], locale: DateFnsLocale): string {
+  const days = f.days.length === 7 ? t.allDays : WEEKDAY_ORDER.filter((d) => f.days.includes(d)).map((d) => dayName(d, "EEEEEE", locale)).join(", ");
+  return `${days} · ${t.weeks(f.weeks)}`;
 }
 
 const notOver = (e: { startDate: string; endDate: string }) =>
   Date.parse(e.endDate || e.startDate) > Date.now() - HIDE_AFTER_END_HOURS * 3600_000;
 
 function EventRow({ event, songs, saved }: { event: Omit<LiveEvent, "songs">; songs?: number; saved: boolean }) {
+  const { t: { live: t }, dateLocale } = useI18n();
   const start = new Date(event.startDate);
   return (
     <ButtonBase
@@ -69,30 +72,30 @@ function EventRow({ event, songs, saved }: { event: Omit<LiveEvent, "songs">; so
     >
       <Box sx={{ minWidth: 56, textAlign: "center", flexShrink: 0 }}>
         <Typography variant="caption" sx={{ display: "block", textTransform: "uppercase", fontWeight: 600 }} color="text.secondary">
-          {format(start, "EEE", { locale: de })}
+          {format(start, "EEE", { locale: dateLocale })}
         </Typography>
         <Typography sx={{ fontSize: "1.9rem", fontWeight: 700, lineHeight: 1.1, color: colors.accent }}>
           {format(start, "d")}
         </Typography>
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1 }}>
-          {format(start, "MMM", { locale: de })}
+          {format(start, "MMM", { locale: dateLocale })}
         </Typography>
       </Box>
       <Box sx={{ minWidth: 0, flex: 1 }}>
-        <Typography sx={{ fontWeight: 700 }}>{event.name || "Event ohne Namen"}</Typography>
+        <Typography sx={{ fontWeight: 700 }}>{event.name || t.events.unnamed}</Typography>
         <Typography variant="body2" color="text.secondary">
-          {format(start, "EEEE, HH:mm", { locale: de })} Uhr
-          {songs !== undefined && ` · ${songs} ${songs === 1 ? "Lied" : "Lieder"}`}
+          {format(start, t.dateFormats.eventRow, { locale: dateLocale })}
+          {songs !== undefined && ` · ${t.events.songCount(songs)}`}
         </Typography>
       </Box>
       {saved && (
         <Box
           component="span"
-          title="Auf diesem Gerät gespeichert, auch offline verfügbar"
+          title={t.events.savedTitle}
           sx={{ display: "flex", alignItems: "center", gap: 0.5, color: colors.onSurfaceVariant, fontSize: "0.8rem", flexShrink: 0 }}
         >
           <CloudDoneOutlinedIcon fontSize="small" />
-          <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>Offline verfügbar</Box>
+          <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>{t.events.saved}</Box>
         </Box>
       )}
     </ButtonBase>
@@ -100,6 +103,7 @@ function EventRow({ event, songs, saved }: { event: Omit<LiveEvent, "songs">; so
 }
 
 export default function LiveEvents() {
+  const { t: { live: { events: t } }, dateLocale } = useI18n();
   const [filter, setFilterState] = useState<EventFilter | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
   const [events, setEvents] = useState<LiveEvent[] | null>(null);
@@ -159,16 +163,16 @@ export default function LiveEvents() {
             startIcon={<FilterListIcon />}
             onClick={() => setFilterOpen(true)}
             aria-haspopup="dialog"
-            aria-label={`Filter: ${filterSummary(filter)}`}
+            aria-label={t.filterLabel(filterSummary(filter, t, dateLocale))}
           >
-            {filterSummary(filter)}
+            {filterSummary(filter, t, dateLocale)}
           </Button>
         )}
       </Box>
       <Typography color="text.secondary" sx={{ mb: 2 }}>
         {offline
-          ? "Keine Verbindung: hier sind die Events, die auf diesem Gerät gespeichert sind."
-          : "Wähle ein Event: seine Lieder erscheinen mit Akkorden, zum Durchwischen."}
+          ? t.introOffline
+          : t.intro}
       </Typography>
 
       <UpdateReady />
@@ -176,7 +180,7 @@ export default function LiveEvents() {
 
       {offline && (
         <Alert severity="info" icon={<CloudOffOutlinedIcon />} sx={{ mb: 2 }}>
-          Offline. Geöffnete Events bleiben auf dem Gerät gespeichert.
+          {t.offline}
         </Alert>
       )}
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
@@ -184,12 +188,12 @@ export default function LiveEvents() {
       {!loading && list.length === 0 && (
         <Typography color="text.secondary" sx={{ py: 2 }}>
           {offline
-            ? "Auf diesem Gerät ist noch kein Event gespeichert. Öffne ein Event, solange du online bist."
-            : `In den nächsten ${filter?.weeks ?? DEFAULT_FILTER.weeks} Wochen gibt es keine Events mit Liedern.`}
+            ? t.emptyOffline
+            : t.empty(filter?.weeks ?? DEFAULT_FILTER.weeks)}
         </Typography>
       )}
 
-      <Box component="nav" aria-label="Events" sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+      <Box component="nav" aria-label={t.listLabel} sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
         {list.map(({ event, songs }) => (
           <EventRow key={event.id} event={event} songs={songs} saved={savedIds.has(event.id)} />
         ))}
@@ -197,9 +201,9 @@ export default function LiveEvents() {
 
       {filter && (
         <Dialog open={filterOpen} onClose={() => setFilterOpen(false)} maxWidth="xs" fullWidth aria-labelledby="filter-title">
-          <DialogTitle id="filter-title">Events filtern</DialogTitle>
+          <DialogTitle id="filter-title">{t.filter.title}</DialogTitle>
           <DialogContent>
-            <Typography variant="subtitle2" component="h3" id="filter-days" sx={{ mb: 1 }}>Wochentage</Typography>
+            <Typography variant="subtitle2" component="h3" id="filter-days" sx={{ mb: 1 }}>{t.filter.weekdays}</Typography>
             <ToggleButtonGroup
               aria-labelledby="filter-days"
               value={filter.days}
@@ -209,8 +213,8 @@ export default function LiveEvents() {
               color="primary"
             >
               {WEEKDAY_ORDER.map((d) => (
-                <ToggleButton key={d} value={d} aria-label={dayName(d, "EEEE")} sx={{ px: 0 }}>
-                  {dayName(d, "EEEEEE")}
+                <ToggleButton key={d} value={d} aria-label={dayName(d, "EEEE", dateLocale)} sx={{ px: 0 }}>
+                  {dayName(d, "EEEEEE", dateLocale)}
                 </ToggleButton>
               ))}
             </ToggleButtonGroup>
@@ -220,9 +224,9 @@ export default function LiveEvents() {
               disabled={filter.days.length === 7}
               sx={{ mt: 0.5 }}
             >
-              Alle Tage
+              {t.filter.allDays}
             </Button>
-            <Typography variant="subtitle2" component="h3" id="filter-weeks" sx={{ mt: 2, mb: 1 }}>Wochen im Voraus</Typography>
+            <Typography variant="subtitle2" component="h3" id="filter-weeks" sx={{ mt: 2, mb: 1 }}>{t.filter.weeksAhead}</Typography>
             <ToggleButtonGroup
               aria-labelledby="filter-weeks"
               value={filter.weeks}
@@ -236,8 +240,8 @@ export default function LiveEvents() {
             </ToggleButtonGroup>
           </DialogContent>
           <DialogActions sx={{ px: 3, pb: 2 }}>
-            <Button onClick={() => setFilter(DEFAULT_FILTER)}>Standard</Button>
-            <Button variant="contained" onClick={() => setFilterOpen(false)}>Fertig</Button>
+            <Button onClick={() => setFilter(DEFAULT_FILTER)}>{t.filter.reset}</Button>
+            <Button variant="contained" onClick={() => setFilterOpen(false)}>{t.filter.done}</Button>
           </DialogActions>
         </Dialog>
       )}

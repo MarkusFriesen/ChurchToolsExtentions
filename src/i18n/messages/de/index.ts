@@ -1,0 +1,10 @@
+import type { Messages } from "../index";
+import { common } from "./common";
+import { download } from "./download";
+import { header } from "./header";
+import { live } from "./live";
+import { login } from "./login";
+import { server } from "./server";
+import { settings } from "./settings";
+
+export const de: Messages = { common, header, login, download, live, settings, server };

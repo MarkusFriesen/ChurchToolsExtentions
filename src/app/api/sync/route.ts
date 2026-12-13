@@ -22,7 +22,7 @@ export async function POST(request: Request): Promise<Response> {
   return withChurchTools(async ({ client, jar, user }) => {
     const body = await readJsonObject(request);
     const kind = body.kind ?? 'sync';
-    if (kind !== 'sync' && kind !== 'catalog') throw new HttpError(400, 'Ungültige Art der Synchronisierung');
+    if (kind !== 'sync' && kind !== 'catalog') throw new HttpError(400, (m) => m.invalidSyncKind);
     const permissions = await requireSongAccess(client, user, { fresh: true }); // an expired login fails here (-> login page)
     // the job gets a snapshot of the user's ChurchTools cookies (no password is involved)
     startSync(kind, serializeJar(jar), user);

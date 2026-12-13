@@ -59,16 +59,16 @@ export function fileResponse(bytes: Uint8Array, contentType: string, fileName: s
 export function resolveChurchToolsUrl(raw: unknown): URL {
   const { churchToolsUrl, churchToolsOrigin } = getConfig();
   if (typeof raw !== 'string' || !raw.trim() || raw.length > MAX_URL_LENGTH) {
-    throw new HttpError(400, 'Ungültige Datei-URL');
+    throw new HttpError(400, (m) => m.invalidFileUrl);
   }
   let url: URL;
   try {
     url = new URL(raw.trim(), `${churchToolsUrl}/`);
   } catch {
-    throw new HttpError(400, 'Ungültige Datei-URL');
+    throw new HttpError(400, (m) => m.invalidFileUrl);
   }
   if (url.origin !== churchToolsOrigin || url.username || url.password) {
-    throw new HttpError(400, 'Die Datei-URL muss auf die ChurchTools-Instanz zeigen');
+    throw new HttpError(400, (m) => m.fileUrlNotChurchTools);
   }
   return url;
 }
@@ -79,7 +79,7 @@ export const displayName = (url: URL): string => url.searchParams.get('filename'
 // --- download ----------------------------------------------------------------------
 
 export interface DownloadOptions {
-  /** Human readable name, used in the (German) error messages. */
+  /** Human readable name, used in the error messages. */
   name: string;
   /** Accept header sent to ChurchTools. */
   accept?: string;
@@ -98,7 +98,7 @@ export interface DownloadedFile {
 const formatMb = (bytes: number): string => `${Math.round(bytes / (1024 * 1024))} MB`;
 
 async function readLimited(response: Response, name: string, maxBytes: number): Promise<Uint8Array> {
-  const tooLarge = () => new HttpError(422, `Die Datei "${name}" ist zu groß (max. ${formatMb(maxBytes)})`);
+  const tooLarge = () => new HttpError(422, (m) => m.fileTooLarge(name, formatMb(maxBytes)));
   const declared = Number(response.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > maxBytes) throw tooLarge();
   if (!response.body) {
@@ -153,7 +153,7 @@ export async function downloadChurchToolsFile(jar: CookieJar, start: URL, option
       });
     } catch (err) {
       const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
-      throw new HttpError(502, timedOut ? `Zeitüberschreitung beim Laden von "${name}"` : `Die Datei "${name}" konnte nicht geladen werden`);
+      throw new HttpError(502, (m) => (timedOut ? m.fileLoadTimeout(name) : m.fileLoadFailed(name)));
     }
     await storeCookies(jar, response, url);
 
@@ -167,7 +167,7 @@ export async function downloadChurchToolsFile(jar: CookieJar, start: URL, option
         next = undefined;
       }
       if (!next || next.origin !== getConfig().churchToolsOrigin) {
-        throw new HttpError(502, `Die Datei "${name}" wurde an einen unerwarteten Ort umgeleitet`);
+        throw new HttpError(502, (m) => m.fileRedirectedUnexpected(name));
       }
       if (looksLikeLogin(next)) throw new HttpError(401, 'unauthenticated');
       url = next;
@@ -180,7 +180,7 @@ export async function downloadChurchToolsFile(jar: CookieJar, start: URL, option
     }
     if (!response.ok) {
       await response.body?.cancel();
-      throw new HttpError(502, `Die Datei "${name}" konnte nicht geladen werden (ChurchTools-Status ${response.status})`);
+      throw new HttpError(502, (m) => m.fileLoadFailedStatus(name, response.status));
     }
 
     const contentType = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
@@ -188,8 +188,8 @@ export async function downloadChurchToolsFile(jar: CookieJar, start: URL, option
       return { bytes: await readLimited(response, name, maxBytes), contentType };
     } catch (err) {
       if (err instanceof HttpError) throw err;
-      throw new HttpError(502, `Das Laden von "${name}" ist fehlgeschlagen oder hat zu lange gedauert`);
+      throw new HttpError(502, (m) => m.fileLoadFailedOrSlow(name));
     }
   }
-  throw new HttpError(502, `Die Datei "${name}" wurde zu oft umgeleitet`);
+  throw new HttpError(502, (m) => m.fileTooManyRedirects(name));
 }

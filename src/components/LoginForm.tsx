@@ -19,6 +19,7 @@ import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import { login, submitTotp } from "@/lib/client/api";
 import { branding } from "@/lib/branding";
+import { useT } from "@/i18n/client";
 
 export default function LoginForm({
   returnPath,
@@ -33,6 +34,7 @@ export default function LoginForm({
   /** Decided on the server, so a missing logo never renders a broken image (even before hydration). */
   hasLogo: boolean;
 }) {
+  const t = useT();
   const router = useRouter();
   const [logoFailed, setLogoFailed] = useState(!hasLogo);
   const [step, setStep] = useState<"credentials" | "totp">("credentials");
@@ -51,8 +53,8 @@ export default function LoginForm({
     if (step === "credentials" ? !username.trim() || !password : !code.trim()) {
       setError(
         step === "credentials"
-          ? "Bitte E-Mail-Adresse/Benutzername und Passwort eingeben."
-          : "Bitte den 2FA-Code eingeben.",
+          ? t.login.errors.missingCredentials
+          : t.login.errors.missingCode,
       );
       return;
     }
@@ -170,7 +172,7 @@ export default function LoginForm({
             {step === "credentials" ? (
               <>
                 <TextField
-                  placeholder="E-Mail-Adresse oder Benutzername"
+                  placeholder={t.login.form.username}
                   name="username"
                   autoComplete="username"
                   value={username}
@@ -180,11 +182,11 @@ export default function LoginForm({
                   fullWidth
                   margin="dense"
                   slotProps={{
-                    htmlInput: { "aria-label": "E-Mail-Adresse oder Benutzername" },
+                    htmlInput: { "aria-label": t.login.form.username },
                   }}
                 />
                 <TextField
-                  placeholder="Passwort"
+                  placeholder={t.login.form.password}
                   name="password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
@@ -194,14 +196,14 @@ export default function LoginForm({
                   fullWidth
                   margin="dense"
                   slotProps={{
-                    htmlInput: { "aria-label": "Passwort" },
+                    htmlInput: { "aria-label": t.login.form.password },
                     input: {
                       endAdornment: (
                         <InputAdornment position="end">
                           <IconButton
                             edge="end"
                             aria-label={
-                              showPassword ? "Passwort verbergen" : "Passwort anzeigen"
+                              showPassword ? t.login.form.hidePassword : t.login.form.showPassword
                             }
                             onClick={() => setShowPassword((v) => !v)}
                             onMouseDown={(e) => e.preventDefault()}
@@ -222,16 +224,16 @@ export default function LoginForm({
                       disabled={loading}
                     />
                   }
-                  label="Eingeloggt bleiben"
+                  label={t.login.form.stayLoggedIn}
                 />
               </>
             ) : (
               <>
                 <Typography variant="body2" color="text.secondary">
-                  Bitte gib den Code aus deiner Authenticator-App ein.
+                  {t.login.form.totpPrompt}
                 </Typography>
                 <TextField
-                  placeholder="2FA-Code"
+                  placeholder={t.login.form.totpCode}
                   name="totp"
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
@@ -242,7 +244,7 @@ export default function LoginForm({
                   autoComplete="one-time-code"
                   slotProps={{
                     htmlInput: {
-                      "aria-label": "2FA-Code",
+                      "aria-label": t.login.form.totpCode,
                       inputMode: "numeric",
                       pattern: "[0-9]*",
                       maxLength: 10,
@@ -261,12 +263,12 @@ export default function LoginForm({
               sx={{ mt: 2 }}
               startIcon={loading ? <CircularProgress size={18} color="inherit" /> : null}
             >
-              {step === "credentials" ? "Einloggen" : "Bestätigen"}
+              {step === "credentials" ? t.login.form.submit : t.login.form.confirm}
             </Button>
 
             {step === "totp" && (
               <Button fullWidth sx={{ mt: 1 }} onClick={backToCredentials} disabled={loading}>
-                Zurück
+                {t.common.back}
               </Button>
             )}
           </Box>
@@ -280,11 +282,11 @@ export default function LoginForm({
                   rel="noopener noreferrer"
                   variant="body2"
                 >
-                  Passwort vergessen?
+                  {t.login.form.forgotPassword}
                 </Link>
               </Box>
               <Divider sx={{ my: 2.5, color: "text.secondary", fontSize: "0.875rem" }}>
-                Noch kein Konto?
+                {t.login.form.noAccount}
               </Divider>
               <Button
                 component="a"
@@ -295,7 +297,7 @@ export default function LoginForm({
                 fullWidth
                 size="large"
               >
-                Registrieren
+                {t.login.form.register}
               </Button>
             </>
           )}
@@ -307,8 +309,7 @@ export default function LoginForm({
         color="text.secondary"
         sx={{ display: "block", mt: 2, textAlign: "center" }}
       >
-        Deine ChurchTools-Zugangsdaten werden nur zur Anmeldung verwendet und nicht
-        gespeichert.
+        {t.login.form.privacyNote}
       </Typography>
     </Box>
   );

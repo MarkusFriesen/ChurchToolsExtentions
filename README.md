@@ -43,7 +43,7 @@ The heart of the app, and the start page once it is installed on a tablet.
 - **Hands-free page turning.** Bluetooth footswitches and page turners (e.g. Lekato) scroll exactly one
   screen, so a verse is never split, and move on to the next song at the end. It works on iPadOS 18 too,
   and there is a built-in footswitch test.
-- **Turn pages together.** Switch on *Seite synchronisieren* and everyone who has the same event open
+- **Turn pages together.** Switch on *Sync pages* and everyone who has the same event open
   follows whoever turns the page: same song, same section, on every screen size. It is opt-in per device.
 - **Uses the whole screen.** A tap hides the bars. On a wide screen, a long song is laid out in columns if
   it then fits on one screen.
@@ -65,6 +65,12 @@ One button in the header of an event's song list downloads a ZIP with the SongBe
 A settings page mirrors all song files (by default `.sng`) from ChurchTools into a folder on the server,
 for example one that SongBeamer reads. It answers one question first, *"Is everything in sync?"*, and
 lists the exceptions on demand. Users with edit rights in ChurchTools can upload single files back.
+
+### 🌍 English and German
+
+The app speaks the language of your browser (English for any language it doesn't know yet) and can be
+switched any time under **Settings → Language**, also right in the song view. The Live section picks its
+language on the device, so this works offline too.
 
 ### 🔐 Your login, nothing stored
 
@@ -112,7 +118,7 @@ lives in the container's memory.
 
 **Built with** Next.js (App Router) · React · MUI · iron-session · pdf-lib ·
 [@churchtools/churchtools-client](https://www.npmjs.com/package/@churchtools/churchtools-client).
-The UI is in German; code and docs are in English.
+The UI is in English and German; code and docs are in English.
 
 <details>
 <summary><strong>Former .NET tools</strong></summary>

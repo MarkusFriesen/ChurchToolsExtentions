@@ -12,7 +12,9 @@ import Typography from "@mui/material/Typography";
 import SyncIcon from "@mui/icons-material/Sync";
 import type { SyncJobState, SyncOverview } from "@/lib/syncTypes";
 import { colors } from "@/theme";
-import { formatDuration, formatFull, formatNumber, formatRelative, PHASE_LABEL } from "./format";
+import { useT } from "@/i18n/client";
+import type { Messages } from "@/i18n/messages";
+import { formatDuration, useFormat, type Format } from "./format";
 
 // cyan means "newer in ChurchTools" in the list, so a running job pulses in the primary teal
 const DOT = {
@@ -29,43 +31,45 @@ interface Summary {
   meta: string;
 }
 
-function summarize(overview: SyncOverview): Summary {
+function summarize(overview: SyncOverview, t: Messages["settings"], f: Format): Summary {
+  const { formatNumber, formatRelative } = f;
   const { job, counts, catalog, settings } = overview;
   const types = settings.extensions.join(", ");
   if (job?.status === "running") {
+    const songs = t.status.songs(job.songs, formatNumber(job.songs));
     const detail =
       job.phase === "listing"
         ? job.pagesTotal
-          ? `Seite ${formatNumber(job.pagesDone)} von ${formatNumber(job.pagesTotal)} · ${formatNumber(job.songs)} Lieder`
-          : `${formatNumber(job.songs)} Lieder`
+          ? t.status.listingProgress(formatNumber(job.pagesDone), formatNumber(job.pagesTotal), songs)
+          : songs
         : job.phase === "downloading" || job.phase === "retrying"
-          ? `Datei ${formatNumber(job.processed)} von ${formatNumber(job.toDownload)}`
+          ? t.status.fileProgress(formatNumber(job.processed), formatNumber(job.toDownload))
           : "";
     return {
       tone: "running",
-      headline: `${job.kind === "catalog" ? "ChurchTools-Liste wird geladen" : PHASE_LABEL[job.phase]} …`,
-      meta: detail || `Gestartet ${formatRelative(job.startedAt)} von ${job.startedBy}`,
+      headline: `${job.kind === "catalog" ? t.status.loadingList : t.phases[job.phase]} …`,
+      meta: detail || t.status.startedAt(formatRelative(job.startedAt), job.startedBy),
     };
   }
   if (job?.status === "error") {
-    return { tone: "error", headline: "Synchronisierung fehlgeschlagen", meta: job.error ?? "Unbekannter Fehler" };
+    return { tone: "error", headline: t.status.failed, meta: job.error ?? t.status.unknownError };
   }
   if (!catalog.fetchedAt) {
     return {
       tone: "idle",
-      headline: "Noch nicht synchronisiert",
-      meta: `Lädt alle Liederdateien (${types}) aus ChurchTools in den Speicher auf dem Server.`,
+      headline: t.status.never,
+      meta: t.status.neverHint(types),
     };
   }
   const all = counts?.all ?? 0;
   const differing = all - (counts?.["in-sync"] ?? 0);
-  const checked = `Abgeglichen mit ChurchTools ${formatRelative(catalog.fetchedAt)}`;
+  const checked = t.status.checked(formatRelative(catalog.fetchedAt));
   if (differing === 0) {
-    return { tone: "ok", headline: "Alles synchron", meta: `${formatNumber(all)} ${all === 1 ? "Datei" : "Dateien"} · ${checked}` };
+    return { tone: "ok", headline: t.status.allInSync, meta: `${t.status.files(all, formatNumber(all))} · ${checked}` };
   }
   return {
     tone: "attention",
-    headline: `${formatNumber(differing)} von ${formatNumber(all)} Dateien weichen ab`,
+    headline: t.status.differing(differing, formatNumber(differing), formatNumber(all)),
     meta: checked,
   };
 }
@@ -77,37 +81,39 @@ function progressOf(job: SyncJobState): number | null {
 }
 
 function LastRun({ job }: { job: SyncJobState }) {
-  const what = job.kind === "catalog" ? "ChurchTools-Liste geladen" : "Synchronisiert";
-  const result = job.status === "success" ? what : job.status === "cancelled" ? "Abgebrochen" : "Fehlgeschlagen";
+  const t = useT().settings;
+  const { formatFull, formatNumber, formatRelative } = useFormat();
+  const what = job.kind === "catalog" ? t.lastRun.catalogLoaded : t.lastRun.synced;
+  const result = job.status === "success" ? what : job.status === "cancelled" ? t.lastRun.cancelled : t.lastRun.failed;
   const facts = [
-    `${formatNumber(job.songs)} Lieder`,
-    `${formatNumber(job.filesMatched)} Dateien in ChurchTools`,
+    t.status.songs(job.songs, formatNumber(job.songs)),
+    t.lastRun.filesInChurchTools(job.filesMatched, formatNumber(job.filesMatched)),
     ...(job.kind === "sync"
       ? [
-          `${formatNumber(job.added)} neu`,
-          `${formatNumber(job.updated)} aktualisiert`,
-          `${formatNumber(job.unchanged)} unverändert`,
-          `${formatNumber(job.skippedLocalChanges)} wegen lokaler Änderungen übersprungen`,
-          `${formatNumber(job.failed)} fehlgeschlagen`,
+          t.lastRun.added(formatNumber(job.added)),
+          t.lastRun.updated(formatNumber(job.updated)),
+          t.lastRun.unchanged(formatNumber(job.unchanged)),
+          t.lastRun.skipped(formatNumber(job.skippedLocalChanges)),
+          t.lastRun.failedCount(formatNumber(job.failed)),
         ]
       : []),
   ];
   return (
     <Box sx={{ pt: 2, mt: 2, borderTop: 1, borderColor: "divider", "& > *": { maxWidth: "75ch" } }}>
       <Typography variant="body2" sx={{ fontWeight: 600 }}>
-        Letzter Lauf: {result}{" "}
+        {t.lastRun.title(result)}{" "}
         <Box component="time" dateTime={job.finishedAt ?? undefined} title={formatFull(job.finishedAt)} sx={{ fontWeight: 400 }}>
           {formatRelative(job.finishedAt)}
         </Box>
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, fontVariantNumeric: "tabular-nums" }}>
-        Gestartet von {job.startedBy}
-        {formatDuration(job) && `, Dauer ${formatDuration(job)}`}. {facts.join(" · ")}.
+        {t.lastRun.startedBy(job.startedBy)}
+        {formatDuration(job) && t.lastRun.duration(formatDuration(job))}. {facts.join(" · ")}.
       </Typography>
       {job.warningCount > 0 && (
         <>
           <Typography variant="body2" sx={{ fontWeight: 600, mt: 2, mb: 0.5 }}>
-            {formatNumber(job.warningCount)} {job.warningCount === 1 ? "Warnung" : "Warnungen"}
+            {t.status.warnings(job.warningCount, formatNumber(job.warningCount))}
           </Typography>
           <Box component="ul" sx={{ m: 0, pl: 2.5, maxHeight: 240, overflow: "auto" }}>
             {job.warnings.map((warning, i) => (
@@ -118,7 +124,7 @@ function LastRun({ job }: { job: SyncJobState }) {
           </Box>
           {job.warningCount > job.warnings.length && (
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              … und {formatNumber(job.warningCount - job.warnings.length)} weitere im Server-Log.
+              {t.lastRun.moreWarnings(formatNumber(job.warningCount - job.warnings.length))}
             </Typography>
           )}
         </>
@@ -137,10 +143,12 @@ interface SyncStatusProps {
 
 /** The answer to "is everything in sync?": one sentence, one action, details on request. */
 export default function SyncStatus({ overview, busy, error, onSync, onCancel }: SyncStatusProps) {
+  const t = useT();
+  const format = useFormat();
   const [showDetails, setShowDetails] = useState(false);
   const { job } = overview;
   const running = job?.status === "running";
-  const summary = summarize(overview);
+  const summary = summarize(overview, t.settings, format);
   const finished = job && !running ? job : null;
   const progress = running && job ? progressOf(job) : null;
 
@@ -179,10 +187,10 @@ export default function SyncStatus({ overview, busy, error, onSync, onCancel }: 
                     {"· "}
                     <Link component="button" type="button" variant="body2" onClick={() => setShowDetails((v) => !v)} aria-expanded={showDetails} sx={{ verticalAlign: "baseline", fontWeight: 600 }}>
                       {showDetails
-                        ? "Details ausblenden"
+                        ? t.settings.status.hideDetails
                         : finished.warningCount > 0
-                          ? `Details (${formatNumber(finished.warningCount)} ${finished.warningCount === 1 ? "Warnung" : "Warnungen"})`
-                          : "Details"}
+                          ? t.settings.status.detailsWithWarnings(t.settings.status.warnings(finished.warningCount, format.formatNumber(finished.warningCount)))
+                          : t.settings.status.details}
                     </Link>
                   </Box>
                 </>
@@ -192,11 +200,11 @@ export default function SyncStatus({ overview, busy, error, onSync, onCancel }: 
         </Box>
         {running ? (
           <Button variant="outlined" color="inherit" onClick={onCancel} disabled={busy} sx={{ alignSelf: { xs: "stretch", sm: "center" }, flex: "none" }}>
-            Abbrechen
+            {t.common.cancel}
           </Button>
         ) : (
           <Button variant="contained" size="large" startIcon={<SyncIcon />} onClick={onSync} disabled={busy} sx={{ alignSelf: { xs: "stretch", sm: "center" }, flex: "none" }}>
-            Jetzt synchronisieren
+            {t.settings.status.syncNow}
           </Button>
         )}
       </Box>
@@ -206,7 +214,7 @@ export default function SyncStatus({ overview, busy, error, onSync, onCancel }: 
           key={progress === null ? "indeterminate" : "determinate"}
           variant={progress === null ? "indeterminate" : "determinate"}
           value={progress ?? undefined}
-          aria-label="Fortschritt der Synchronisierung"
+          aria-label={t.settings.status.progressLabel}
           sx={{ mt: 2.5, height: 6, borderRadius: 3 }}
         />
       )}

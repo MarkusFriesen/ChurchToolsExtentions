@@ -21,6 +21,7 @@ import FolderZipOutlined from "@mui/icons-material/FolderZipOutlined";
 import { useEventSongs } from "@/hooks/useEventSongs";
 import { exportSongBeamer, mergeSongs, saveFile } from "@/lib/client/api";
 import { colors } from "@/theme";
+import { useT } from "@/i18n/client";
 
 interface Selection {
   eventId: number;
@@ -34,6 +35,7 @@ interface SongSelectorProps {
 }
 
 export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
+  const t = useT();
   const { agenda, rows, loading, error } = useEventSongs(eventId);
 
   useEffect(() => {
@@ -119,7 +121,7 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
   if (eventId === null) {
     return (
       <Typography color="text.secondary" sx={{ py: 2 }}>
-        Wähle ein Event aus, um die Lieder des Ablaufplans zu sehen.
+        {t.download.songs.chooseEvent}
       </Typography>
     );
   }
@@ -134,14 +136,14 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
   if (!agenda) {
     return (
       <Alert severity="info" sx={{ m: 2 }}>
-        Für dieses Event gibt es keinen Ablaufplan.
+        {t.download.songs.noAgenda}
       </Alert>
     );
   }
   if (rows.length === 0) {
     return (
       <Alert severity="info" sx={{ m: 2 }}>
-        Im Ablaufplan „{agenda.name}“ sind keine Lieder eingeplant.
+        {t.download.songs.noSongs(agenda.name)}
       </Alert>
     );
   }
@@ -164,11 +166,11 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
               loadingPosition="start"
               disabled={downloading}
               onClick={downloadSongBeamer}
-              title="Ablaufplan (Schedule.col) mit allen Liedern als .sng-Dateien, direkt in SongBeamer öffnen"
-              aria-label={`SongBeamer-ZIP für „${agenda.name}“ herunterladen`}
+              title={t.download.songs.songBeamerTitle}
+              aria-label={t.download.songs.songBeamerLabel(agenda.name)}
               sx={{ flexShrink: 0 }}
             >
-              SongBeamer-ZIP
+              {t.download.songs.songBeamer}
             </Button>
           </ListSubheader>
         }
@@ -191,7 +193,7 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
             </ListItemIcon>
             <ListItemText
               id="select-all-label"
-              primary="Alle auswählen"
+              primary={t.download.songs.selectAll}
               slotProps={{ primary: { sx: { fontWeight: 500 } } }}
             />
           </ListItemButton>
@@ -228,7 +230,7 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
                 <ListItemText
                   id={labelId}
                   primary={missing ? row.songName : row.file!.name}
-                  secondary={missing ? "Kein PDF vorhanden" : row.songName}
+                  secondary={missing ? t.download.songs.noPdf : row.songName}
                 />
               </ListItemButton>
             </ListItem>
@@ -250,7 +252,7 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
             disabled={downloading || loading || selectedRows.length === 0}
             onClick={download}
           >
-            Herunterladen ({selectedRows.length})
+            {t.download.songs.download(selectedRows.length)}
           </Button>
           {downloading && (
             <CircularProgress
@@ -267,7 +269,7 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
         </Box>
         {downloading && (
           <Typography variant="body2" color="text.secondary">
-            PDFs werden geladen und zusammengeführt …
+            {t.download.songs.merging}
           </Typography>
         )}
       </Box>

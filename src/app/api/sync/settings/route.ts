@@ -18,7 +18,7 @@ export async function PUT(request: Request): Promise<Response> {
     const body = await readJsonObject(request);
     const extensions = normalizeExtensions(body.extensions);
     if (!canUploadToStore(await requireSongAccess(client, user))) {
-      throw new HttpError(403, 'Die Dateitypen darf nur ändern, wer in ChurchTools Liederkategorien bearbeiten darf.');
+      throw new HttpError(403, (m) => m.extensionsRequireEditRight);
     }
     assertNoSyncRunning();
     return json<SyncSettings>(await saveSettings({ extensions }));

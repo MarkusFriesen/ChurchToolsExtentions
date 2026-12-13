@@ -4,6 +4,8 @@
 // Being in memory, it needs the app to run as one instance (one container), as it does.
 
 import type { LiveSyncMove, LiveSyncPosition, LiveSyncPresence } from '@/lib/liveTypes';
+import { messages } from '@/i18n/messages';
+import { renderText, type ServerText } from './http';
 
 export type SyncEventName = 'move' | 'state' | 'presence';
 
@@ -35,9 +37,13 @@ const MIN_MOVE_INTERVAL_MS = 80;
 const store = globalThis as typeof globalThis & { __liveSyncRooms?: Map<number, Room> };
 const rooms: Map<number, Room> = (store.__liveSyncRooms ??= new Map());
 
+/** A rejected sync request; the route answers it as an HttpError with the same status and text. Its `message` is English. */
 export class SyncError extends Error {
-  constructor(readonly status: number, message: string) {
-    super(message);
+  constructor(
+    readonly status: number,
+    readonly text: ServerText,
+  ) {
+    super(renderText(text, messages.en.server));
   }
 }
 
@@ -63,7 +69,7 @@ export function joinRoom(
 ): () => void {
   let room = rooms.get(eventId);
   if (!room) {
-    if (rooms.size >= MAX_ROOMS) throw new SyncError(503, 'Zu viele synchronisierte Events');
+    if (rooms.size >= MAX_ROOMS) throw new SyncError(503, (m) => m.tooManyRooms);
     room = { clients: new Map(), state: null, expiry: null };
     rooms.set(eventId, room);
   }
@@ -72,7 +78,7 @@ export function joinRoom(
     room.expiry = null;
   }
   const existing = room.clients.get(client.id);
-  if (!existing && room.clients.size >= MAX_CLIENTS_PER_ROOM) throw new SyncError(503, 'Zu viele Geräte in diesem Event');
+  if (!existing && room.clients.size >= MAX_CLIENTS_PER_ROOM) throw new SyncError(503, (m) => m.tooManyDevices);
 
   const entry: SyncClient = { ...client, lastMoveAt: 0 };
   room.clients.set(client.id, entry);
@@ -99,7 +105,7 @@ export function publishMove(eventId: number, clientId: string, userId: number, p
   const room = rooms.get(eventId);
   const client = room?.clients.get(clientId);
   // only a device that listens in this room, and only for its own user
-  if (!room || !client || client.userId !== userId) throw new SyncError(409, 'Nicht mit diesem Event verbunden');
+  if (!room || !client || client.userId !== userId) throw new SyncError(409, (m) => m.notConnected);
   const now = Date.now();
   if (now - client.lastMoveAt < MIN_MOVE_INTERVAL_MS) return;
   client.lastMoveAt = now;
@@ -111,7 +117,7 @@ export function publishMove(eventId: number, clientId: string, userId: number, p
 const CLIENT_ID = /^[A-Za-z0-9-]{8,64}$/;
 
 export function parseClientId(raw: unknown): string {
-  if (typeof raw !== 'string' || !CLIENT_ID.test(raw)) throw new SyncError(400, 'Ungültige Geräte-ID');
+  if (typeof raw !== 'string' || !CLIENT_ID.test(raw)) throw new SyncError(400, (m) => m.invalidDeviceId);
   return raw;
 }
 
@@ -125,7 +131,7 @@ export function parsePosition(body: Record<string, unknown>): LiveSyncPosition {
   const index = nonNegativeInt(body.index, 500);
   const block = nonNegativeInt(body.block, 2000);
   if (position === null || songId === null || index === null || block === null) {
-    throw new SyncError(400, 'Ungültige Position');
+    throw new SyncError(400, (m) => m.invalidPosition);
   }
   return { position, songId, index, block };
 }

@@ -12,7 +12,7 @@ const MAX_DISPLAY_NAME_LENGTH = 200;
 function parseMergeRequest(body: Record<string, unknown>): MergeRequest {
   const { fileUrls, fileNames, fileName } = body;
   if (!Array.isArray(fileUrls) || fileUrls.length < 1 || fileUrls.length > MAX_FILES || !fileUrls.every((u) => typeof u === 'string')) {
-    throw new HttpError(400, `Es müssen 1 bis ${MAX_FILES} Dateien ausgewählt sein`);
+    throw new HttpError(400, (m) => m.mergeFileCount(MAX_FILES));
   }
   if (
     fileNames !== undefined &&
@@ -20,9 +20,9 @@ function parseMergeRequest(body: Record<string, unknown>): MergeRequest {
       fileNames.length !== fileUrls.length ||
       !fileNames.every((n) => typeof n === 'string' && n.trim().length <= MAX_DISPLAY_NAME_LENGTH))
   ) {
-    throw new HttpError(400, 'Ungültige Dateinamen');
+    throw new HttpError(400, (m) => m.invalidFileNames);
   }
-  if (fileName !== undefined && typeof fileName !== 'string') throw new HttpError(400, 'Ungültiger Dateiname');
+  if (fileName !== undefined && typeof fileName !== 'string') throw new HttpError(400, (m) => m.invalidFileName);
   return { fileUrls: fileUrls as string[], fileNames: fileNames as string[] | undefined, fileName };
 }
 

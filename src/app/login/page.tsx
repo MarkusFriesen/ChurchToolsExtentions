@@ -6,10 +6,12 @@ import { getBranding, getLogo } from "@/lib/server/branding";
 import { getConfig } from "@/lib/server/config";
 import { getCurrentUser } from "@/lib/server/auth";
 import { safeReturnPath } from "@/lib/returnPath";
+import { I18nProvider } from "@/i18n/client";
+import { getLocaleInfo, getMessages } from "@/i18n/server";
 
-export const metadata: Metadata = {
-  title: "Anmelden – Event Song Downloader",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getMessages()).header.pageTitles.login };
+}
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { next } = await searchParams;
@@ -18,7 +20,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   if (user) redirect(returnPath);
 
   // both are cached in memory, so this is cheap after the first request
-  const [{ churchName }, logo] = await Promise.all([getBranding(), getLogo()]);
+  const [{ churchName }, logo, i18n] = await Promise.all([getBranding(), getLogo(), getLocaleInfo()]);
 
   let churchToolsUrl: string | null = null;
   try {
@@ -38,7 +40,9 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         bgcolor: "background.default",
       }}
     >
-      <LoginForm returnPath={returnPath} churchToolsUrl={churchToolsUrl} churchName={churchName} hasLogo={logo !== null} />
+      <I18nProvider initial={i18n}>
+        <LoginForm returnPath={returnPath} churchToolsUrl={churchToolsUrl} churchName={churchName} hasLogo={logo !== null} />
+      </I18nProvider>
     </Box>
   );
 }

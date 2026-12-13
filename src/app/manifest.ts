@@ -1,14 +1,15 @@
 import type { MetadataRoute } from "next";
 
 // The installed app starts in the Live section (chord sheets, works offline); Download and the settings are
-// one tap away in the header.
+// one tap away in the header. The texts are English: the browser fetches the manifest without cookies (so without
+// the language chosen in the settings), and the service worker serves it cache-first from its install on.
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
     name: "Songs",
     short_name: "Songs",
-    description: "Die Lieder der Gottesdienste mit Akkorden, und als PDF zum Herunterladen.",
-    lang: "de",
+    description: "The songs of the services with chords, and as PDFs to download.",
+    lang: "en",
     dir: "ltr",
     categories: ["music", "utilities"],
     start_url: "/live",

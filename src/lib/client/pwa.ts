@@ -3,7 +3,7 @@
 //
 // Update path: a new version downloads completely in the background and then waits. It takes over
 //   - at the next launch, when the app starts on a screen where nobody is reading a song (not the song view);
-//   - or when the person taps "Jetzt aktualisieren" in the Live event list.
+//   - or when the person taps "Update now" in the Live event list.
 // It never reloads the page by itself while a song is open.
 
 import { useSyncExternalStore } from "react";

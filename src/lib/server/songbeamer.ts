@@ -43,11 +43,11 @@ export async function exportEvent(client: ChurchToolsClient, jar: CookieJar, eve
     agendaName = agenda.name || `Event ${eventId}`;
   } catch (err) {
     if (!(err instanceof HttpError) && getStatus(err) === 404) {
-      throw new HttpError(404, 'Für dieses Event gibt es keinen Ablaufplan');
+      throw new HttpError(404, (m) => m.noAgenda);
     }
     throw err;
   }
-  if (agendaId <= 0) throw new HttpError(404, 'Für dieses Event gibt es keinen Ablaufplan');
+  if (agendaId <= 0) throw new HttpError(404, (m) => m.noAgenda);
 
   // Mutating ChurchTools call: send the CSRF token like the ChurchTools web app does.
   client.setLoadCSRFForAPI();
@@ -55,7 +55,7 @@ export async function exportEvent(client: ChurchToolsClient, jar: CookieJar, eve
     timeout: EXPORT_TIMEOUT_MS,
   });
   if (typeof result?.url !== 'string' || !result.url) {
-    throw new HttpError(502, `ChurchTools hat für „${agendaName}“ keinen Export geliefert`);
+    throw new HttpError(502, (m) => m.songBeamerNoExport(agendaName));
   }
 
   const url = resolveChurchToolsUrl(result.url);
@@ -66,7 +66,7 @@ export async function exportEvent(client: ChurchToolsClient, jar: CookieJar, eve
     timeoutMs: EXPORT_TIMEOUT_MS,
   });
   if (!isZip(bytes)) {
-    throw new HttpError(502, `Der SongBeamer-Export von „${agendaName}“ ist keine gültige ZIP-Datei (Sitzung abgelaufen?)`);
+    throw new HttpError(502, (m) => m.songBeamerInvalidZip(agendaName));
   }
   return { eventId, agendaName, zip: bytes };
 }
@@ -102,13 +102,13 @@ export function bundleExports(exports: SongBeamerExport[]): Uint8Array {
       files = unzipSync(item.zip, {
         filter: (file) => {
           unpacked += file.originalSize;
-          if (unpacked > MAX_BUNDLE_UNPACKED_BYTES) throw new HttpError(422, 'Die SongBeamer-Exporte sind zu groß');
+          if (unpacked > MAX_BUNDLE_UNPACKED_BYTES) throw new HttpError(422, (m) => m.songBeamerExportsTooLarge);
           return true;
         },
       });
     } catch (err) {
       if (err instanceof HttpError) throw err;
-      throw new HttpError(502, `Der SongBeamer-Export von „${item.agendaName}“ konnte nicht gelesen werden`);
+      throw new HttpError(502, (m) => m.songBeamerExportUnreadable(item.agendaName));
     }
     for (const [name, content] of Object.entries(files)) {
       const path = safeEntryPath(name);

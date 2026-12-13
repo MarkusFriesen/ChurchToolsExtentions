@@ -1,7 +1,8 @@
 /*
  * Chord sheet in the manner of a SongSelect chord chart and the ChordPro reference PDF: section headings in bold,
  * chords in bold above the syllable they belong to, the chorus marked with a bar at its left edge, comments on a
- * grey ground.
+ * grey ground. Headings and comments start at the left edge; the lines of a section are indented below them, so a
+ * comment such as "To the bridge" between or after the lines reads as a note on the section, not as a song line.
  *
  * A long song scrolls down in the song view (LiveSetlistView). Sizes are in em of the sheet, so the text size
  * setting scales everything.
@@ -12,6 +13,8 @@
   line-height: 1.35;
   color: #1c1c19;
   padding: 0.9em 0 1.5em;
+  /* how far the lines of a section sit right of its heading */
+  --line-indent: 1.4em;
 }
 
 .section {
@@ -43,6 +46,7 @@
 .line {
   /* chords and their words stay on one page */
   break-inside: avoid;
+  margin-left: var(--line-indent);
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -71,6 +75,12 @@
   line-height: 1.25;
   white-space: pre;
   padding-right: 0.45em;
+}
+
+/* bar lines and repeat signs on the chord row ([|], [:|] …): in the text colour, not as a chord */
+.bar {
+  color: #1c1c19;
+  font-weight: 400;
 }
 
 .lyric {
@@ -107,6 +117,8 @@
 }
 
 .tab {
+  /* the tab is in a smaller font: the same indent as the other lines */
+  margin-left: calc(var(--line-indent) / 0.8);
   font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
   font-size: 0.8em;
   white-space: pre;

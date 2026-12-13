@@ -23,7 +23,6 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import SettingsIcon from "@mui/icons-material/Settings";
 import TuneIcon from "@mui/icons-material/Tune";
 import { format } from "date-fns";
-import { de } from "date-fns/locale";
 import ChordSheet from "@/components/live/ChordSheet";
 import FootswitchTest from "@/components/live/FootswitchTest";
 import KeyPicker from "@/components/live/KeyPicker";
@@ -35,6 +34,8 @@ import { prepareSong, resolveKeys, type KeySettings, type PreparedSong } from "@
 import type { LiveSetlist, LiveSong, LiveSyncMove, LiveSyncPosition } from "@/lib/liveTypes";
 import { useLiveSync } from "@/lib/client/useLiveSync";
 import { colors } from "@/theme";
+import { useI18n } from "@/i18n/client";
+import type { Messages } from "@/i18n/messages";
 import { FitColumns } from "./FitColumns";
 
 const TEXT_SIZES = [14, 16, 18, 20, 22, 25, 28, 32];
@@ -70,7 +71,8 @@ function keyDirection(e: KeyboardEvent): 1 | -1 | 0 {
 type Loaded =
   | { state: "loading" }
   | { state: "ready"; setlist: LiveSetlist; offline: boolean }
-  | { state: "error"; message: string };
+  /** `message` missing: offline, and the event is not saved on the device. */
+  | { state: "error"; message?: string };
 
 /** Room left above a section that is scrolled to the top. */
 const STOP_MARGIN = 8;
@@ -144,20 +146,20 @@ function blockScrollTop(slot: HTMLElement, block: number): number {
 /** How long after a tap, swipe or key a settled scroll still counts as this person's own page turn. */
 const OWN_MOVE_WINDOW_MS = 2500;
 
-function songNotice(song: LiveSong) {
+function songNotice(song: LiveSong, t: Messages["live"]["setlist"]) {
   if (song.chordProStatus === "ok") return undefined;
   if (song.chordProStatus === "failed") {
-    return <Alert severity="warning">Die ChordPro-Datei dieses Liedes konnte nicht aus ChurchTools geladen werden.</Alert>;
+    return <Alert severity="warning">{t.chordProFailed}</Alert>;
   }
   return (
     <Alert severity="info">
-      Für dieses Lied gibt es in ChurchTools keine ChordPro-Datei (.cho oder .chordpro). Lade eine im Arrangement
-      {song.arrangement ? ` „${song.arrangement}“` : ""} hoch, damit es hier mit Akkorden erscheint.
+      {t.noChordPro(song.arrangement || null)}
     </Alert>
   );
 }
 
 export default function LiveSetlistView({ eventId }: { eventId: number }) {
+  const { t: { live: { setlist: t, dateFormats } }, dateLocale } = useI18n();
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
   /** Song on screen. */
   const [songIndex, setSongIndex] = useState(0);
@@ -202,7 +204,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
           setLoaded((l) =>
             l.state === "ready" ? { ...l, offline: true }
               : saved ? { state: "ready", setlist: saved, offline: true }
-              : { state: "error", message: "Keine Verbindung, und dieses Event ist noch nicht auf dem Gerät gespeichert." },
+              : { state: "error" },
           );
         } else {
           setLoaded((l) => (l.state === "ready" ? l : { state: "error", message: err instanceof Error ? err.message : String(err) }));
@@ -213,7 +215,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
 
   useEffect(() => { void getPref("textSize", DEFAULT_TEXT_SIZE).then(setTextSize); }, []);
 
-  /** "Seite synchronisieren": follow the page turns of the others who have this event open, and lead them. */
+  /** "Sync pages": follow the page turns of the others who have this event open, and lead them. */
   const [syncOn, setSyncOn] = useState(false);
   useEffect(() => { void getPref("liveSync", false).then(setSyncOn); }, []);
   const changeSync = (on: boolean) => {
@@ -340,7 +342,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
 
   // --- sync -----------------------------------------------------------------------------------------------
   //
-  // With "Seite synchronisieren" on, a place this person moved to (footswitch, swipe, scroll, song list) goes to the
+  // With "Sync pages" on, a place this person moved to (footswitch, swipe, scroll, song list) goes to the
   // others once the scrolling settled, and the others' places are taken over. A place is a song and the section at
   // the top of the screen, so devices with other screen or text sizes land at the same spot. Places that came from
   // the others are not sent back (their scrolling has no own move), so devices never bounce each other around.
@@ -447,14 +449,14 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
   const capo = currentKeys && currentPrepared?.writtenKey ? currentKeys.semitones : 0;
   const eventDate = setlist?.event.startDate ? new Date(setlist.event.startDate) : null;
   const subtitle = [
-    songs.length ? `Lied ${songIndex + 1}/${songs.length}` : null,
+    songs.length ? t.songOf(songIndex + 1, songs.length) : null,
     !syncOn ? null
-      : sync.status === "live" ? (sync.others.length ? `Synchron mit ${sync.others.length}` : "Synchron")
-      : "Sync: verbinde …",
+      : sync.status === "live" ? (sync.others.length ? t.inSyncWith(sync.others.length) : t.inSync)
+      : t.syncConnecting,
     tempo ? `${tempo} BPM` : null,
-    time ? `Takt ${time}` : null,
+    time ? t.time(time) : null,
     setlist?.event.name,
-    eventDate && !Number.isNaN(eventDate.getTime()) ? format(eventDate, "EEE d. MMM, HH:mm", { locale: de }) : null,
+    eventDate && !Number.isNaN(eventDate.getTime()) ? format(eventDate, dateFormats.event, { locale: dateLocale }) : null,
   ].filter(Boolean).join(" · ");
 
   const dialogSong = keyPicker ? songs[keyPicker.song] : null;
@@ -485,8 +487,8 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
       <Collapse in={!fullScreen} sx={{ flexShrink: 0 }}>
         <AppBar position="static">
           <Toolbar sx={{ minHeight: { xs: 56, sm: 64 }, gap: 0.5, px: { xs: 0.5, sm: 1.5 } }}>
-            <Tooltip title="Zur Event-Liste">
-              <IconButton component={Link} href="/live" aria-label="Zur Event-Liste">
+            <Tooltip title={t.backToEvents}>
+              <IconButton component={Link} href="/live" aria-label={t.backToEvents}>
                 <ArrowBackIcon />
               </IconButton>
             </Tooltip>
@@ -494,7 +496,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
               onClick={(e) => setSongMenu(e.currentTarget)}
               disabled={!songs.length}
               aria-haspopup="menu"
-              aria-label={`Lied wählen. ${current ? current.title : ""}, ${subtitle}`}
+              aria-label={t.chooseSong(current ? current.title : "", subtitle)}
               sx={{ flex: 1, minWidth: 0, justifyContent: "flex-start", textAlign: "left", borderRadius: "10px", px: 1, py: 0.5, gap: 0.5 }}
             >
               <Box sx={{ minWidth: 0 }}>
@@ -514,21 +516,21 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
                 startIcon={<TuneIcon />}
                 onClick={(e) => setKeyPicker({ song: songIndex, anchor: e.currentTarget })}
                 aria-haspopup="dialog"
-                aria-label={`Tonart ändern (jetzt ${keyName(currentKeys.key, currentPrepared.german)}${capo ? `, Capo ${capo}` : ""})`}
+                aria-label={t.changeKey(keyName(currentKeys.key, currentPrepared.german), capo)}
                 sx={{ flexShrink: 0, borderRadius: "8px", whiteSpace: "nowrap", minWidth: 0 }}
               >
-                <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>Tonart&nbsp;</Box>
+                <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>{t.keyButton}</Box>
                 {keyName(currentKeys.key, currentPrepared.german)}
                 {capo > 0 && (
                   // the chords as written in the file, played with this capo, sound in the chosen key
-                  <Box component="span" sx={{ fontWeight: 400, ml: 0.75, color: colors.onSurfaceVariant }}>Capo {capo}</Box>
+                  <Box component="span" sx={{ fontWeight: 400, ml: 0.75, color: colors.onSurfaceVariant }}>{t.capo(capo)}</Box>
                 )}
               </Button>
             )}
-            <Tooltip title="Einstellungen">
+            <Tooltip title={t.settings}>
               <IconButton
                 onClick={(e) => setSettingsAnchor(e.currentTarget)}
-                aria-label="Einstellungen und Liedinfos"
+                aria-label={t.settingsLabel}
                 aria-haspopup="dialog"
               >
                 <SettingsIcon />
@@ -541,17 +543,17 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
       {loaded.state === "loading" && <LinearProgress />}
       {loaded.state === "error" && (
         <Box sx={{ p: 2 }}>
-          <Alert severity="error">{loaded.message}</Alert>
+          <Alert severity="error">{loaded.message ?? t.offlineNotSaved}</Alert>
         </Box>
       )}
       {loaded.state === "ready" && loaded.offline && (
         <Alert severity="info" sx={{ borderRadius: 0, py: 0 }}>
-          Offline: gespeicherter Stand vom {format(new Date(loaded.setlist.fetchedAt), "d. MMM, HH:mm", { locale: de })}
+          {t.offlineSaved(format(new Date(loaded.setlist.fetchedAt), dateFormats.savedAt, { locale: dateLocale }))}
         </Alert>
       )}
       {loaded.state === "ready" && songs.length === 0 && (
         <Box sx={{ p: 2 }}>
-          <Alert severity="info">Im Ablaufplan dieses Events sind keine Lieder eingeplant.</Alert>
+          <Alert severity="info">{t.noSongs}</Alert>
         </Box>
       )}
 
@@ -583,8 +585,8 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
               ref={(el: HTMLDivElement | null) => { slotRefs.current[i] = el; }}
               onScroll={scheduleSync}
               role="group"
-              aria-roledescription="Lied"
-              aria-label={`${i + 1} von ${songs.length}: ${song.title}`}
+              aria-roledescription={t.songRole}
+              aria-label={t.songSlide(i + 1, songs.length, song.title)}
               aria-hidden={i !== songIndex ? true : undefined}
               sx={{
                 flex: "0 0 auto",
@@ -606,7 +608,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
                   height={viewport.h}
                   layoutKey={`${p ? 1 : 0}:${keys?.key ?? ""}`}
                 >
-                  <ChordSheet prepared={p} keys={keys} notice={songNotice(song)} />
+                  <ChordSheet prepared={p} keys={keys} notice={songNotice(song, t)} />
                 </FitColumns>
               </Box>
             </Box>
@@ -618,7 +620,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
         <Collapse in={!fullScreen} sx={{ flexShrink: 0 }}>
           <Box
             component="nav"
-            aria-label="Lieder blättern"
+            aria-label={t.browseSongs}
             sx={{
               display: "flex",
               alignItems: "center",
@@ -629,7 +631,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
               pb: "env(safe-area-inset-bottom)",
             }}
           >
-            <IconButton onClick={() => scrollToSong(songIndex - 1, true, "top")} disabled={songIndex === 0} aria-label="Vorheriges Lied">
+            <IconButton onClick={() => scrollToSong(songIndex - 1, true, "top")} disabled={songIndex === 0} aria-label={t.previousSong}>
               <ChevronLeftIcon />
             </IconButton>
             <Box sx={{ display: "flex", gap: 0.75, alignItems: "center" }} aria-hidden>
@@ -649,7 +651,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
                 />
               ))}
             </Box>
-            <IconButton onClick={() => scrollToSong(songIndex + 1, true, "top")} disabled={songIndex >= songs.length - 1} aria-label="Nächstes Lied">
+            <IconButton onClick={() => scrollToSong(songIndex + 1, true, "top")} disabled={songIndex >= songs.length - 1} aria-label={t.nextSong}>
               <ChevronRightIcon />
             </IconButton>
           </Box>
@@ -671,7 +673,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
           >
             <ListItemText
               primary={`${i + 1}. ${s.title}`}
-              secondary={s.chordProStatus === "ok" ? s.arrangement : "keine Akkorde"}
+              secondary={s.chordProStatus === "ok" ? s.arrangement : t.noChords}
             />
           </MenuItem>
         ))}

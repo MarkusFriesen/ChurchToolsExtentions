@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { SessionUser } from '@/lib/types';
 import type { SyncJobKind, SyncJobState } from '@/lib/syncTypes';
+import { DEFAULT_LOCALE, LOCALES, type Locale } from '@/i18n/config';
+import { messages } from '@/i18n/messages';
+import { getLocaleInfo } from '@/i18n/server';
 import { createChurchToolsClient, describeError, getCtErrorMessage, getStatus } from '../churchtools';
 import { downloadChurchToolsFile, resolveChurchToolsUrl } from '../download';
-import { HttpError } from '../http';
+import { HttpError, renderText, type ServerText } from '../http';
 import { forgetSongAccess } from './access';
 import { fetchAllSongFiles } from './catalog';
 import * as store from './store';
@@ -17,6 +20,9 @@ import type { RemoteFile } from './store';
  *
  * It runs in the background inside the server process (one job at a time). The job uses a
  * snapshot of the starting user's ChurchTools cookies; nothing else of the user is kept.
+ *
+ * Its warnings and error are rendered in every language when they occur (see `JobText`); the API picks the
+ * language of the user who asks.
  */
 
 const DOWNLOAD_CONCURRENCY = 4;
@@ -29,10 +35,10 @@ const RETRY_GAP_MS = 250;
 /** Wait time when ChurchTools answers an API call with 429 (the client retries the call). */
 const RATE_LIMIT_WAIT_MS = 30_000;
 
-export const SESSION_EXPIRED_MESSAGE = 'Sitzung abgelaufen – bitte neu anmelden und die Synchronisierung erneut starten.';
+type StoredSyncJob = store.StoredSyncJob;
 
 interface Runner {
-  job: SyncJobState;
+  job: StoredSyncJob;
   cancelled: boolean;
   /** ChurchTools person id of the user who started the job. */
   userId: number;
@@ -45,7 +51,32 @@ function slot(): { current: Runner | null } {
   return (g[RUNNER_KEY] ??= { current: null });
 }
 
-const copy = (job: SyncJobState): SyncJobState => ({ ...job, warnings: [...job.warnings] });
+const copy = (job: StoredSyncJob): StoredSyncJob => ({ ...job, warnings: [...job.warnings] });
+
+/** A server text in every language (kept in the job state, which outlives the request that started the job). */
+function inAllLanguages(text: ServerText): store.JobText {
+  if (typeof text === 'string') return text;
+  return Object.fromEntries(LOCALES.map((locale) => [locale, text(messages[locale].server)])) as Record<Locale, string>;
+}
+
+const inLanguage = (text: store.JobText, locale: Locale): string => (typeof text === 'string' ? text : (text[locale] ?? text.en));
+
+/** The job as the API answers it: its texts in the given language. */
+function render(job: StoredSyncJob, locale: Locale): SyncJobState {
+  return {
+    ...job,
+    warnings: job.warnings.map((w) => inLanguage(w, locale)),
+    error: job.error === null ? null : inLanguage(job.error, locale),
+  };
+}
+
+async function requestLocale(): Promise<Locale> {
+  try {
+    return (await getLocaleInfo()).locale;
+  } catch {
+    return DEFAULT_LOCALE; // outside of a request
+  }
+}
 
 export function isSyncRunning(): boolean {
   return slot().current !== null;
@@ -53,14 +84,14 @@ export function isSyncRunning(): boolean {
 
 /** Rejects store mutations while a synchronization is running (423 Locked). */
 export function assertNoSyncRunning(): void {
-  if (isSyncRunning()) throw new HttpError(423, 'Es läuft gerade eine Synchronisierung. Bitte warte, bis sie fertig ist.');
+  if (isSyncRunning()) throw new HttpError(423, (m) => m.syncRunning);
 }
 
-/** The running job, otherwise the last finished one (null = never synchronized). */
+/** The running job, otherwise the last finished one (null = never synchronized), in the request's language. */
 export async function getJobState(): Promise<SyncJobState | null> {
   const running = slot().current;
-  if (running) return copy(running.job);
-  return store.getLastJob();
+  const job = running ? running.job : await store.getLastJob();
+  return job ? render(job, await requestLocale()) : null;
 }
 
 export function cancelSync(): boolean {
@@ -70,10 +101,10 @@ export function cancelSync(): boolean {
   return true;
 }
 
-/** Starts a job in the background and returns its initial state. */
-export function startSync(kind: SyncJobKind, jarSnapshot: string, user: SessionUser): SyncJobState {
+/** Starts a job in the background (`getJobState()` reports its progress). */
+export function startSync(kind: SyncJobKind, jarSnapshot: string, user: SessionUser): void {
   assertNoSyncRunning();
-  const job: SyncJobState = {
+  const job: StoredSyncJob = {
     id: randomUUID(),
     kind,
     status: 'running',
@@ -99,23 +130,22 @@ export function startSync(kind: SyncJobKind, jarSnapshot: string, user: SessionU
   const runner: Runner = { job, cancelled: false, userId: user.id };
   slot().current = runner;
   void run(runner, jarSnapshot);
-  return copy(job);
 }
 
 // --- job -----------------------------------------------------------------------------
 
 const isUnauthorized = (err: unknown): boolean => (err instanceof HttpError ? err.status === 401 : getStatus(err) === 401);
 
-function errorMessage(err: unknown): string {
-  if (isUnauthorized(err)) return SESSION_EXPIRED_MESSAGE;
-  if (err instanceof HttpError) return err.message;
-  if (getStatus(err) === 403) return 'Keine Berechtigung, die Lieder in ChurchTools zu lesen.';
-  return getCtErrorMessage(err) ?? 'Unerwarteter Fehler bei der Synchronisierung.';
+function errorMessage(err: unknown): ServerText {
+  if (isUnauthorized(err)) return (m) => m.sessionExpired;
+  if (err instanceof HttpError) return err.text;
+  if (getStatus(err) === 403) return (m) => m.noSongReadPermission;
+  return getCtErrorMessage(err) ?? ((m) => m.syncUnexpectedError);
 }
 
-function warn(job: SyncJobState, message: string): void {
+function warn(job: StoredSyncJob, text: ServerText): void {
   job.warningCount++;
-  if (job.warnings.length < MAX_WARNINGS) job.warnings.push(message);
+  if (job.warnings.length < MAX_WARNINGS) job.warnings.push(inAllLanguages(text));
 }
 
 type WorkMode = 'add' | 'update' | 'verify';
@@ -155,7 +185,7 @@ export function remoteDiffers(entry: store.ManifestEntry | undefined, remote: Re
 }
 
 /** Picks the files to sync (configured extensions, first file per name wins) and warns about duplicates. */
-function selectCandidates(job: SyncJobState, files: RemoteFile[], extensions: readonly string[]): { localName: string; remote: RemoteFile }[] {
+function selectCandidates(job: StoredSyncJob, files: RemoteFile[], extensions: readonly string[]): { localName: string; remote: RemoteFile }[] {
   const matching = files.filter((f) => store.matchesExtension(f.name, extensions));
   job.filesMatched = matching.length;
   const firstByName = new Map<string, RemoteFile>();
@@ -163,16 +193,13 @@ function selectCandidates(job: SyncJobState, files: RemoteFile[], extensions: re
   for (const remote of matching) {
     const localName = store.toLocalName(remote.name);
     if (!localName) {
-      warn(job, `Ungültiger Dateiname "${remote.name}" (Lied „${remote.songName}“) – übersprungen`);
+      warn(job, (m) => m.warnInvalidFileName(remote.name, remote.songName));
       continue;
     }
     const key = localName.toLowerCase();
     const first = firstByName.get(key);
     if (first) {
-      warn(
-        job,
-        `Doppelter Dateiname „${remote.name}“: „${first.songName}“ (Lied ${first.songId}, ${first.arrangementName}) und „${remote.songName}“ (Lied ${remote.songId}, ${remote.arrangementName}) – nur die erste Datei wird verwendet`,
-      );
+      warn(job, (m) => m.warnDuplicateFileName(first, remote));
       continue;
     }
     firstByName.set(key, remote);
@@ -181,7 +208,7 @@ function selectCandidates(job: SyncJobState, files: RemoteFile[], extensions: re
   return candidates;
 }
 
-async function planDownloads(job: SyncJobState, candidates: { localName: string; remote: RemoteFile }[]): Promise<WorkItem[]> {
+async function planDownloads(job: StoredSyncJob, candidates: { localName: string; remote: RemoteFile }[]): Promise<WorkItem[]> {
   const manifest = await store.getManifestEntries();
   const work: WorkItem[] = [];
   for (const { localName, remote } of candidates) {
@@ -193,7 +220,7 @@ async function planDownloads(job: SyncJobState, candidates: { localName: string;
     }
     if (local && entry && !(await store.isUnchangedSinceSync(local, entry))) {
       job.skippedLocalChanges++;
-      warn(job, `"${localName}" wurde lokal und in ChurchTools geändert – nicht überschrieben`);
+      warn(job, (m) => m.warnChangedBothSides(localName));
       continue;
     }
     work.push({ localName, remote, mode: !local ? 'add' : entry ? 'update' : 'verify' });
@@ -216,7 +243,7 @@ async function downloadOne(runner: Runner, item: WorkItem, jar: ReturnType<typeo
       job.unchanged++;
     } else {
       job.skippedLocalChanges++;
-      warn(job, `"${item.localName}" existiert lokal mit anderem Inhalt – nicht überschrieben`);
+      warn(job, (m) => m.warnLocalDiffers(item.localName));
     }
     return;
   }
@@ -258,7 +285,8 @@ async function downloadAll(runner: Runner, work: WorkItem[], jar: ReturnType<typ
       job.processed++;
       job.failed++;
       // HttpErrors of the download helper already name the file
-      warn(job, err instanceof HttpError ? err.message : `"${item.localName}" konnte nicht gespeichert werden: ${errorMessage(err)}`);
+      const reason = errorMessage(err);
+      warn(job, err instanceof HttpError ? err.text : (m) => m.fileNotSaved(item.localName, renderText(reason, m)));
       if (!(err instanceof HttpError)) console.error(`[sync] ${item.localName}: ${describeError(err)}`);
     }
   }
@@ -318,14 +346,14 @@ async function run(runner: Runner, jarSnapshot: string): Promise<void> {
     await finish(runner, runner.cancelled ? 'cancelled' : 'success');
   } catch (err) {
     if (!isUnauthorized(err) && !(err instanceof HttpError)) console.error(`[sync] failed: ${describeError(err)}`);
-    job.error = errorMessage(err);
+    job.error = inAllLanguages(errorMessage(err));
     if (isUnauthorized(err)) forgetSongAccess(runner.userId); // the next request re-checks the login
     await store.saveManifest().catch(() => undefined); // keep what was downloaded so far
     await finish(runner, 'error');
   }
 }
 
-async function finish(runner: Runner, status: SyncJobState['status']): Promise<void> {
+async function finish(runner: Runner, status: StoredSyncJob['status']): Promise<void> {
   const { job } = runner;
   job.status = status;
   job.finishedAt = new Date().toISOString();

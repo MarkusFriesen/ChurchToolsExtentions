@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import type { Locale } from '@/i18n/config';
 import type { SyncJobState, SyncSettings } from '@/lib/syncTypes';
 import { getSongsDir } from '../config';
 import { HttpError } from '../http';
@@ -86,7 +87,7 @@ interface StoreState {
   manifest?: Manifest;
   catalog?: Catalog;
   settings?: SyncSettings;
-  lastJob?: SyncJobState | null;
+  lastJob?: StoredSyncJob | null;
   hashCache: Map<string, { size: number; mtimeMs: number; sha256: string }>;
   lock: Promise<unknown>;
   saves: Map<string, Promise<unknown>>;
@@ -129,7 +130,7 @@ export async function ensureStore(): Promise<void> {
     await fs.mkdir(path.join(/*turbopackIgnore: true*/ storeDir(), META_DIR, TMP_DIR), { recursive: true });
   } catch (err) {
     console.error(`[songs] cannot create store directory: ${(err as NodeJS.ErrnoException).code ?? 'unknown error'}`);
-    throw new HttpError(500, 'Der Speicherort für die Lieder (SONGS_DIR) kann nicht angelegt werden');
+    throw new HttpError(500, (m) => m.storeDirNotCreatable);
   }
 }
 
@@ -230,17 +231,17 @@ const EXTENSION_PATTERN = /^\.[a-z0-9]{1,10}$/;
 export const MAX_EXTENSIONS = 10;
 
 export function normalizeExtensions(raw: unknown): string[] {
-  if (!Array.isArray(raw)) throw new HttpError(400, 'Ungültige Dateiendungen');
+  if (!Array.isArray(raw)) throw new HttpError(400, (m) => m.invalidExtensions);
   const result: string[] = [];
   for (const item of raw) {
-    if (typeof item !== 'string') throw new HttpError(400, 'Ungültige Dateiendungen');
+    if (typeof item !== 'string') throw new HttpError(400, (m) => m.invalidExtensions);
     let ext = item.trim().toLowerCase();
     if (ext && !ext.startsWith('.')) ext = `.${ext}`;
-    if (!EXTENSION_PATTERN.test(ext)) throw new HttpError(400, `Ungültige Dateiendung "${item.slice(0, 20)}" (erlaubt: Punkt + 1–10 Buchstaben/Ziffern)`);
+    if (!EXTENSION_PATTERN.test(ext)) throw new HttpError(400, (m) => m.invalidExtension(item.slice(0, 20)));
     if (!result.includes(ext)) result.push(ext);
   }
   if (result.length < 1 || result.length > MAX_EXTENSIONS) {
-    throw new HttpError(400, `Es müssen 1 bis ${MAX_EXTENSIONS} Dateiendungen angegeben werden`);
+    throw new HttpError(400, (m) => m.extensionCount(MAX_EXTENSIONS));
   }
   return result;
 }
@@ -276,13 +277,23 @@ export function matchesExtension(name: string, extensions: readonly string[]): b
 
 // --- last job ------------------------------------------------------------------------
 
-export async function getLastJob(): Promise<SyncJobState | null> {
+/**
+ * A text of a synchronization job, rendered in every language when it is produced (the job runs without a request),
+ * so each user later sees it in their own language. A plain string is the same in all languages (texts from
+ * ChurchTools, results saved before the app was translated).
+ */
+export type JobText = string | Record<Locale, string>;
+
+/** A synchronization job as kept in memory and in `last-job.json`; the API answers it as a `SyncJobState`. */
+export type StoredSyncJob = Omit<SyncJobState, 'warnings' | 'error'> & { warnings: JobText[]; error: JobText | null };
+
+export async function getLastJob(): Promise<StoredSyncJob | null> {
   const s = state();
-  if (s.lastJob === undefined) s.lastJob = (await readJson<SyncJobState>(metaFile('last-job.json'))) ?? null;
+  if (s.lastJob === undefined) s.lastJob = (await readJson<StoredSyncJob>(metaFile('last-job.json'))) ?? null;
   return s.lastJob;
 }
 
-export async function saveLastJob(job: SyncJobState): Promise<void> {
+export async function saveLastJob(job: StoredSyncJob): Promise<void> {
   const s = state();
   s.lastJob = job;
   await persist('last-job.json', () => job);
@@ -313,9 +324,9 @@ export function toLocalName(raw: string): string | null {
 
 /** Validates a file name sent by the browser; it must already be a safe local name. */
 export function parseLocalName(raw: unknown): string {
-  if (typeof raw !== 'string' || !raw || raw.length > 400) throw new HttpError(400, 'Ungültiger Dateiname');
+  if (typeof raw !== 'string' || !raw || raw.length > 400) throw new HttpError(400, (m) => m.invalidFileName);
   const name = toLocalName(raw);
-  if (!name || name !== raw) throw new HttpError(400, 'Ungültiger Dateiname');
+  if (!name || name !== raw) throw new HttpError(400, (m) => m.invalidFileName);
   return name;
 }
 
@@ -324,7 +335,7 @@ export function songFilePath(name: string): string {
   const dir = storeDir();
   const full = path.resolve(/*turbopackIgnore: true*/ dir, name);
   if (path.dirname(full) !== dir || path.basename(full) !== name || name.startsWith('.')) {
-    throw new HttpError(400, 'Ungültiger Dateiname');
+    throw new HttpError(400, (m) => m.invalidFileName);
   }
   return full;
 }
@@ -389,7 +400,7 @@ export async function readSongFile(name: string): Promise<Uint8Array> {
   try {
     return await fs.readFile(songFilePath(name));
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') throw new HttpError(404, `Die Datei "${name}" ist nicht im Speicher`);
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') throw new HttpError(404, (m) => m.fileNotInStore(name));
     throw err;
   }
 }

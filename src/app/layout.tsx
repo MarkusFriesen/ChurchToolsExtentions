@@ -26,9 +26,11 @@ export const viewport: Viewport = {
 const keepInstallOffer =
   "addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__songsInstall=e});";
 
+// Static on purpose (the Live page must stay static for the offline app), so the language cannot be read here: the
+// pages wrap themselves in I18nProvider, which also sets <html lang>.
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="de">
+    <html lang="en">
       <head>
         <script dangerouslySetInnerHTML={{ __html: keepInstallOffer }} />
       </head>

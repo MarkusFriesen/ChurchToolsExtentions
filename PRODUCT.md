@@ -29,7 +29,7 @@ Each user logs in with their own ChurchTools account; the app stores no credenti
 
 ## Capabilities and Constraints
 
-- UI language: German. Code, docs and commit messages: English.
+- UI languages: English and German (follows the browser, switchable in the settings; English is the fallback). Code, docs and commit messages: English.
 - Stack: Next.js (App Router, recent version with breaking changes), MUI, Node API routes; iron-session cookie, no database. Song store: `SONGS_DIR` volume.
 - Sync runs in the background on the server with the starting user's ChurchTools session; uploads to ChurchTools need that user's edit permission.
 - Uploads stay: storing a file from the browser into the song folder and uploading a stored file to ChurchTools are both wanted.

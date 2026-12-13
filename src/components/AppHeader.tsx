@@ -17,15 +17,17 @@ import { logout } from "@/lib/client/api";
 import { branding } from "@/lib/branding";
 import { colors } from "@/theme";
 import type { SessionUser } from "@/lib/types";
+import { useT } from "@/i18n/client";
 
 /** The app's two sections: the PDF/SongBeamer download and the Live chord sheets. */
 const SECTIONS = [
-  { href: "/", label: "Download", match: (p: string) => p === "/" },
-  { href: "/live", label: "Live", match: (p: string) => p.startsWith("/live") },
-];
+  { href: "/", key: "download", match: (p: string) => p === "/" },
+  { href: "/live", key: "live", match: (p: string) => p.startsWith("/live") },
+] as const;
 
 /** `user` is null in the Live section while the device is offline and does not know who is logged in. */
 export default function AppHeader({ user }: { user: SessionUser | null }) {
+  const t = useT();
   const [loggingOut, setLoggingOut] = useState(false);
   const pathname = usePathname();
   const onSettings = pathname.startsWith("/settings");
@@ -45,7 +47,7 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
   return (
     <AppBar position="sticky">
       <Toolbar sx={{ height: 64, gap: { xs: 1, sm: 2 }, px: { xs: 1.5, sm: 3 } }}>
-        <Link href="/" aria-label="Zur Liederauswahl" style={{ display: "flex", flexShrink: 0 }}>
+        <Link href="/" aria-label={t.header.home} style={{ display: "flex", flexShrink: 0 }}>
           <Image
             src="/icon-192.png"
             alt="Songs"
@@ -68,7 +70,7 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
             {branding.appName}
           </Box>
         </Typography>
-        <Box component="nav" aria-label="Bereiche" sx={{ display: "flex", gap: 0.5, flexGrow: 1 }}>
+        <Box component="nav" aria-label={t.header.sectionsLabel} sx={{ display: "flex", gap: 0.5, flexGrow: 1 }}>
           {SECTIONS.map((s) => {
             const active = s.match(pathname);
             return (
@@ -85,7 +87,7 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
                   "&:hover": { bgcolor: active ? "#dcecef" : "rgba(0,0,0,0.04)" },
                 }}
               >
-                {s.label}
+                {t.header.sections[s.key]}
               </Button>
             );
           })}
@@ -99,19 +101,19 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
             {user.firstName} {user.lastName}
           </Typography>
         )}
-        <Tooltip title="Einstellungen und Liedersynchronisierung">
+        <Tooltip title={t.header.settingsTooltip}>
           <IconButton
             component={Link}
             href="/settings"
-            aria-label="Einstellungen"
+            aria-label={t.header.settings}
             aria-current={onSettings ? "page" : undefined}
             sx={{ color: onSettings ? colors.primary : colors.onSurface }}
           >
             <SettingsOutlinedIcon />
           </IconButton>
         </Tooltip>
-        <Tooltip title="Abmelden">
-          <IconButton onClick={handleLogout} disabled={loggingOut} aria-label="Abmelden" sx={{ display: { xs: "inline-flex", sm: "none" } }}>
+        <Tooltip title={t.header.logout}>
+          <IconButton onClick={handleLogout} disabled={loggingOut} aria-label={t.header.logout} sx={{ display: { xs: "inline-flex", sm: "none" } }}>
             <LogoutIcon />
           </IconButton>
         </Tooltip>
@@ -124,7 +126,7 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
             "&:hover": { color: colors.primary, backgroundColor: "transparent" },
           }}
         >
-          Abmelden
+          {t.header.logout}
         </Button>
       </Toolbar>
     </AppBar>

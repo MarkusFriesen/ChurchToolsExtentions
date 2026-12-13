@@ -3,6 +3,7 @@
 import { memo, type ReactNode } from "react";
 import type { ChordSegment, SongLine, SongSection } from "@/lib/chordpro/parse";
 import { displayChord, type PreparedSong, type ResolvedKeys } from "@/lib/chordpro/sheet";
+import { useT } from "@/i18n/client";
 import styles from "./ChordSheet.module.css";
 
 interface Piece { chord: string | null; text: string }
@@ -28,6 +29,9 @@ function toWords(segments: ChordSegment[]): Piece[][] {
   return words;
 }
 
+/** Bar lines and repeat signs written in chord brackets ([|], [||], [|:], [:|], [%], [/]): notation, not a chord. */
+const BAR_MARK = /^[|:.%/\s]+$/;
+
 function Line({ line, chord }: { line: SongLine; chord: (c: string) => string }) {
   switch (line.type) {
     case "empty":
@@ -50,7 +54,9 @@ function Line({ line, chord }: { line: SongLine; chord: (c: string) => string })
             <span className={styles.word} key={wi}>
               {word.map((p, pi) => (
                 <span className={styles.piece} key={pi}>
-                  <span className={styles.chord}>{p.chord ? chord(p.chord) : " "}</span>
+                  {p.chord && BAR_MARK.test(p.chord)
+                    ? <span className={`${styles.chord} ${styles.bar}`}>{p.chord}</span>
+                    : <span className={styles.chord}>{p.chord ? chord(p.chord) : " "}</span>}
                   {!lyricsEmpty && <span className={styles.lyric}>{p.text}</span>}
                 </span>
               ))}
@@ -67,11 +73,12 @@ function Line({ line, chord }: { line: SongLine; chord: (c: string) => string })
  * children of a block (heading, lines) are the finer stops for a block taller than the screen.
  */
 function Section({ section, chord }: { section: SongSection; chord: (c: string) => string }) {
+  const t = useT();
   const chorus = section.kind === "chorus";
   if (section.recall) {
     return (
       <div className={`${styles.section} ${styles.chorus}`} data-block>
-        <p className={`${styles.label} ${styles.recall}`}>{section.label} (wiederholen)</p>
+        <p className={`${styles.label} ${styles.recall}`}>{t.live.sheet.recall(section.label)}</p>
       </div>
     );
   }
@@ -92,6 +99,7 @@ interface ChordSheetProps {
 
 /** One song as a chord sheet. Title, key and the other details are in the song view's top bar and settings. */
 function ChordSheet({ prepared, keys, notice }: ChordSheetProps) {
+  const t = useT();
   const meta = prepared?.song.meta;
   const chord = (c: string) => (prepared ? displayChord(c, prepared, keys) : c);
 
@@ -106,7 +114,7 @@ function ChordSheet({ prepared, keys, notice }: ChordSheetProps) {
       {(meta?.copyright || meta?.ccli) && (
         <footer className={styles.footer} data-block>
           {meta.copyright && <p>© {meta.copyright.replace(/^©\s*/, "")}</p>}
-          {meta.ccli && <p>CCLI-Liednummer {meta.ccli}</p>}
+          {meta.ccli && <p>{t.live.sheet.ccli(meta.ccli)}</p>}
         </footer>
       )}
     </article>

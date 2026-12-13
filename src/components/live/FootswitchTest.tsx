@@ -11,6 +11,7 @@ import IconButton from "@mui/material/IconButton";
 import Typography from "@mui/material/Typography";
 import CloseIcon from "@mui/icons-material/Close";
 import { colors } from "@/theme";
+import { useI18n } from "@/i18n/client";
 
 interface FootswitchTestProps {
   open: boolean;
@@ -48,6 +49,7 @@ function silentWav(): string {
  * to find out what a page turner sends. It stays open on touches, so it also records page turners that tap or swipe.
  */
 export default function FootswitchTest({ open, onClose }: FootswitchTestProps) {
+  const { t: { live: { footswitchTest: t } }, intlTag } = useI18n();
   const [entries, setEntries] = useState<Entry[]>([]);
   const [mediaOn, setMediaOn] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -56,20 +58,20 @@ export default function FootswitchTest({ open, onClose }: FootswitchTestProps) {
   useEffect(() => {
     if (!open) return;
     const add = (text: string) => {
-      const time = new Date().toLocaleTimeString("de-DE");
+      const time = new Date().toLocaleTimeString(intlTag);
       const id = nextId.current++;
       setEntries((list) => [{ id, time, text }, ...list].slice(0, 30));
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat) return;
-      const key = e.key === " " ? "Leertaste" : e.key || "?";
-      add(`Taste ${e.type === "keydown" ? "gedrückt" : "losgelassen"}: ${key} · code ${e.code || "–"} · ${e.keyCode}`);
+      const key = e.key === " " ? t.space : e.key || "?";
+      add(t.keyEntry(e.type === "keydown", key, e.code || "–", e.keyCode));
     };
     const onPointer = (e: PointerEvent) => {
-      const kind = e.pointerType === "mouse" ? "Mausklick" : e.pointerType === "pen" ? "Stift" : "Berührung";
-      add(`${kind} bei x ${Math.round(e.clientX)}, y ${Math.round(e.clientY)} (Taste ${e.button})`);
+      const kind = e.pointerType === "mouse" ? t.mouse : e.pointerType === "pen" ? t.pen : t.touch;
+      add(t.pointerEntry(kind, Math.round(e.clientX), Math.round(e.clientY), e.button));
     };
-    const onWheel = (e: WheelEvent) => add(`Scrollrad: x ${Math.round(e.deltaX)}, y ${Math.round(e.deltaY)}`);
+    const onWheel = (e: WheelEvent) => add(t.wheelEntry(Math.round(e.deltaX), Math.round(e.deltaY)));
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("keyup", onKey, true);
     window.addEventListener("pointerdown", onPointer, true);
@@ -78,7 +80,7 @@ export default function FootswitchTest({ open, onClose }: FootswitchTestProps) {
     const session = "mediaSession" in navigator ? navigator.mediaSession : null;
     if (session) {
       for (const action of MEDIA_ACTIONS) {
-        try { session.setActionHandler(action, () => add(`Medientaste: ${action}`)); } catch { /* not supported here */ }
+        try { session.setActionHandler(action, () => add(t.mediaKeyEntry(action))); } catch { /* not supported here */ }
       }
     }
     return () => {
@@ -88,7 +90,7 @@ export default function FootswitchTest({ open, onClose }: FootswitchTestProps) {
       window.removeEventListener("wheel", onWheel, true);
       if (session) for (const action of MEDIA_ACTIONS) { try { session.setActionHandler(action, null); } catch { /* ignore */ } }
     };
-  }, [open]);
+  }, [open, t, intlTag]);
 
   // stop the silent audio with the test
   useEffect(() => {
@@ -105,12 +107,12 @@ export default function FootswitchTest({ open, onClose }: FootswitchTestProps) {
     try {
       await audio.play();
       if ("mediaSession" in navigator) {
-        navigator.mediaSession.metadata = new MediaMetadata({ title: "Fußschalter-Test", artist: "Songs" });
+        navigator.mediaSession.metadata = new MediaMetadata({ title: t.mediaTitle, artist: "Songs" });
         navigator.mediaSession.playbackState = "playing";
       }
       setMediaOn(true);
     } catch (err) {
-      setEntries((list) => [{ id: nextId.current++, time: "", text: `Medientasten nicht verfügbar: ${err instanceof Error ? err.message : err}` }, ...list]);
+      setEntries((list) => [{ id: nextId.current++, time: "", text: t.mediaUnavailable(err instanceof Error ? err.message : String(err)) }, ...list]);
     }
   };
 
@@ -123,28 +125,27 @@ export default function FootswitchTest({ open, onClose }: FootswitchTestProps) {
       aria-labelledby="footswitch-test-title"
     >
       <DialogTitle id="footswitch-test-title" sx={{ display: "flex", alignItems: "center", gap: 1, pr: 1 }}>
-        <Box sx={{ flex: 1 }}>Fußschalter testen</Box>
-        <IconButton onClick={onClose} aria-label="Test schließen">
+        <Box sx={{ flex: 1 }}>{t.title}</Box>
+        <IconButton onClick={onClose} aria-label={t.close}>
           <CloseIcon />
         </IconButton>
       </DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          Drück die Pedale (auch in den anderen Modi des Fußschalters). Alles, was hier ankommt, erscheint in der Liste –
-          die neueste Zeile oben.
+          {t.intro}
         </Typography>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap", mb: 2 }}>
           <Button variant={mediaOn ? "contained" : "outlined"} onClick={startMedia} disabled={mediaOn}>
-            {mediaOn ? "Medientasten werden mitgelesen" : "Medientasten mitlesen"}
+            {mediaOn ? t.mediaOn : t.mediaOff}
           </Button>
           <Typography variant="caption" color="text.secondary">
-            Spielt unhörbare Stille ab, damit Play/Pause und „Nächster Titel“ hier ankommen.
+            {t.mediaHint}
           </Typography>
-          <Button size="small" onClick={() => setEntries([])} disabled={!entries.length}>Liste leeren</Button>
+          <Button size="small" onClick={() => setEntries([])} disabled={!entries.length}>{t.clear}</Button>
         </Box>
         <Box component="label" sx={{ display: "block", mb: 2 }}>
           <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
-            Kommt nichts an? Tippe in dieses Feld und drück dann die Pedale:
+            {t.fieldLabel}
           </Typography>
           <Box
             component="input"
@@ -153,12 +154,12 @@ export default function FootswitchTest({ open, onClose }: FootswitchTestProps) {
             autoCorrect="off"
             autoCapitalize="off"
             spellCheck={false}
-            placeholder="Hier tippen"
+            placeholder={t.placeholder}
             sx={{ width: "100%", maxWidth: 360, font: "inherit", fontSize: 16, px: 1.5, py: 1, border: `1px solid ${colors.outlineVariant}`, borderRadius: "10px" }}
           />
         </Box>
         {entries.length === 0 ? (
-          <Alert severity="info">Noch nichts empfangen.</Alert>
+          <Alert severity="info">{t.empty}</Alert>
         ) : (
           <Box component="ol" aria-live="polite" sx={{ listStyle: "none", m: 0, p: 0, border: `1px solid ${colors.outlineVariant}`, borderRadius: "12px", overflow: "hidden" }}>
             {entries.map((e) => (

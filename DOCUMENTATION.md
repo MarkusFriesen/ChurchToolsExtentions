@@ -7,9 +7,9 @@ A standalone Next.js app in front of a ChurchTools instance, for the worship tea
 - Calendar with the days that have events, the events of the selected day, and the songs of the event's agenda
 - For each song the PDF of the **planned arrangement** is used, in **agenda order**; all songs are preselected
 - One click merges the selected PDFs into a single PDF that you can import into your song app or PDF viewer
-- **SongBeamer export**: the "SongBeamer-ZIP" button in the header of an event's song list downloads its agenda as a ZIP with the SongBeamer schedule (`Schedule.col`) and the `.sng` files of all planned songs. This replaces the "today's agendas" step of the old `DownloadAllSongBeamerFiles` tool.
+- **SongBeamer export**: the "SongBeamer ZIP" button in the header of an event's song list downloads its agenda as a ZIP with the SongBeamer schedule (`Schedule.col`) and the `.sng` files of all planned songs. This replaces the "today's agendas" step of the old `DownloadAllSongBeamerFiles` tool.
 - **Song synchronization** (settings page, successor of the .NET `DownloadAllSongBeamerFiles` tool): mirrors all song files (default `.sng`) from ChurchTools into a folder on the server, using the logged-in user's session; the page says at a glance whether everything is in sync and lists the exceptions grouped by status; uploads are limited to users who may edit songs in ChurchTools
-- **Live** (`/live`, also the start page of the installed app): lists the events with songs (filter: weekdays and weeks ahead, default all days and 4 weeks). An event opens as chord sheets, all songs in agenda order side by side; a long song scrolls down. On a wide screen (an iPad in landscape, a laptop) a song that is taller than the screen is laid out in columns side by side if it then fits on the screen without scrolling; a column is never narrower than the song's widest line, so the lines wrap no more than in one column. Swipe sideways to change songs, or use a Bluetooth page turner / footswitch (arrow keys, Page Up/Down or Space): it scrolls the song down by a screen and, at its end, moves on to the next song. Since iPadOS 18, pedals like the Lekato (CubeTurner chip) deliver their keys only to a focused text field, so the song view keeps a hidden one focused (a tap on the sheet sets it again); the settings have a footswitch test that lists every input that arrives. The sheets are rendered from the songs' ChordPro files (`.cho`, `.chordpro`, `.chopro`, `.crd`) in ChurchTools: the planned arrangement's file first, else the default or any other arrangement's. The top bar shows the song, tempo and time; its "Tonart" button moves the chords into another key and shows the capo that gives that key with the chords as written in the file. The settings button holds the text size and the song's details (authors, arrangement, copyright). "Seite synchronisieren" in the settings (off by default, per device) lets everyone who has the same event open and switched it on follow one another: whoever turns the page (footswitch, swipe, scroll, song list) moves the others to the same song and section, and a device that joins lands where the group is. It uses Server-Sent Events and keeps the rooms in the server process's memory, so the app must run as one instance (as the single container does). The key choice, the text size, the sync switch and the filter are kept on the device; opened events are saved on the device too, so they open offline.
+- **Live** (`/live`, also the start page of the installed app): lists the events with songs (filter: weekdays and weeks ahead, default all days and 4 weeks). An event opens as chord sheets, all songs in agenda order side by side; a long song scrolls down. On a wide screen (an iPad in landscape, a laptop) a song that is taller than the screen is laid out in columns side by side if it then fits on the screen without scrolling; a column is never narrower than the song's widest line, so the lines wrap no more than in one column. Swipe sideways to change songs, or use a Bluetooth page turner / footswitch (arrow keys, Page Up/Down or Space): it scrolls the song down by a screen and, at its end, moves on to the next song. Since iPadOS 18, pedals like the Lekato (CubeTurner chip) deliver their keys only to a focused text field, so the song view keeps a hidden one focused (a tap on the sheet sets it again); the settings have a footswitch test that lists every input that arrives. The sheets are rendered from the songs' ChordPro files (`.cho`, `.chordpro`, `.chopro`, `.crd`) in ChurchTools: the planned arrangement's file first, else the default or any other arrangement's. The top bar shows the song, tempo and time; its "Key" button (German: "Tonart") moves the chords into another key and shows the capo that gives that key with the chords as written in the file. The settings button holds the text size and the song's details (authors, arrangement, copyright). "Sync pages" in the settings (German: "Seite synchronisieren") (off by default, per device) lets everyone who has the same event open and switched it on follow one another: whoever turns the page (footswitch, swipe, scroll, song list) moves the others to the same song and section, and a device that joins lands where the group is. It uses Server-Sent Events and keeps the rooms in the server process's memory, so the app must run as one instance (as the single container does). The key choice, the text size, the sync switch and the filter are kept on the device; opened events are saved on the device too, so they open offline.
 - **Installable app (PWA)**: manifest, icons and a service worker (`scripts/sw.src.js`, built into `public/sw.js` by `npm run build`) that keeps the Live section on the device. Install hints for Chrome/Edge/Android and iPhone/iPad, and an update banner, are shown in the Live event list. Icons: `node scripts/make-icons.mjs`.
 
 ## How it works
@@ -48,7 +48,7 @@ With a backend, the browser sees only same-origin requests, and the server fetch
 
 The settings page (`/settings`, gear icon in the header) ports the .NET `FileSynchronizer` /
 `DownloadAllSongBeamerFiles` CLI to the server. Instead of a stored ChurchTools password it uses the
-session of the user who presses **"Jetzt synchronisieren"**:
+session of the user who presses **"Sync now"** (German: "Jetzt synchronisieren"):
 
 1. The job takes a snapshot of that user's ChurchTools cookies and runs **in the background** inside the
    server process (one job at a time; the page polls the progress, the user may leave the page).
@@ -59,7 +59,7 @@ session of the user who presses **"Jetzt synchronisieren"**:
 4. Only new or changed files are downloaded: a file is skipped when it exists locally and its ChurchTools
    `meta.modifiedDate` equals the one recorded in the manifest (same rule as the C# `lastFetch.json`).
    A local file that was changed in the store **and** in ChurchTools is not overwritten (warning).
-5. If ChurchTools answers 401 during the job, it stops with *"Sitzung abgelaufen – bitte neu anmelden …"*;
+5. If ChurchTools answers 401 during the job, it stops with *"Session expired – please sign in again …"* (German: *"Sitzung abgelaufen – bitte neu anmelden …"*);
    the next request of that user then leads to the login page.
 
 The store is a flat folder (`SONGS_DIR`) that contains only the song files, so it can be used directly
@@ -75,23 +75,23 @@ by SongBeamer (e.g. shared via a file sync tool). Metadata lives in its hidden s
 File names from ChurchTools are mapped to safe local names (characters like `/ \ : * ? " < > |` become
 `_`, no leading dot, NFC); the mapping is kept in the manifest.
 
-The page answers one question first: a status sentence ("Alles synchron" or "27 von 1.778 Dateien
-weichen ab", compared with the last ChurchTools listing) next to the one button **"Jetzt
-synchronisieren"**. Details of the last run (counters, warnings) open on request; file types, the store
-location and "Liste neu laden" (compare without downloading) are in the **Optionen** dialog.
+The page answers one question first: a status sentence ("All in sync" or "27 of 1,778 files differ",
+compared with the last ChurchTools listing) next to the one button **"Sync now"**. Details of the last run
+(counters, warnings) open on request; file types, the store location and "Reload list" (compare without
+downloading) are in the **Options** dialog.
 
 Below the status the files are listed **grouped by status**, the groups that need attention open and
 the in-sync majority folded. The list is paged on the server and virtualized in the browser (thousands
 of files); the search opens every group (`/settings/files` redirects here):
 
-| Group | Meaning | Action on the row |
+| Group (German) | Meaning | Action on the row |
 |---|---|---|
-| Konflikt | changed locally and in ChurchTools | **Auflösen …**: load the ChurchTools version or upload the local one |
-| Lokal geändert | the local file differs from what was downloaded (or was uploaded into the store) | **Hochladen** to ChurchTools |
-| In ChurchTools neuer | ChurchTools has a newer version | **Laden** into the store |
-| Nur in ChurchTools | not downloaded yet | **Laden** |
-| Nur lokal | not (or no longer) in ChurchTools | **Hochladen** when the arrangement is known |
-| Synchron | unchanged locally, same `modifiedDate` in ChurchTools | – |
+| Conflict (*Konflikt*) | changed locally and in ChurchTools | **Resolve …**: load the ChurchTools version or upload the local one |
+| Changed locally (*Lokal geändert*) | the local file differs from what was downloaded (or was uploaded into the store) | **Upload** to ChurchTools |
+| Newer in ChurchTools (*In ChurchTools neuer*) | ChurchTools has a newer version | **Load** into the store |
+| Only in ChurchTools (*Nur in ChurchTools*) | not downloaded yet | **Load** |
+| Local only (*Nur lokal*) | not (or no longer) in ChurchTools | **Upload** when the arrangement is known |
+| Synchronized (*Synchron*) | unchanged locally, same `modifiedDate` in ChurchTools | – |
 
 Each row shows one status-dependent date line ("Neu in ChurchTools heute, 17:12 · Hier: Version
 28.06.2024"); the ⋯ menu holds the other actions, e.g. downloading the stored file to the browser.
@@ -109,7 +109,27 @@ ChurchTools replaces the arrangement's file (`POST /api/files/song_arrangement/{
   see no upload controls, and the server answers `403`.
 
 The job sees only the songs the starting user may view. If someone with fewer categories synchronizes,
-files of the other categories stay in the store but show as *Nur lokal* until a full sync.
+files of the other categories stay in the store but show as *Local only* until a full sync.
+
+## Languages
+
+The UI is in English and German. Each page uses:
+
+1. the language chosen under **Settings → Language** (also in the song view's settings), kept in the cookie
+   `esd_lang` (`en` / `de`; no cookie = automatic);
+2. otherwise the browser's language: `Accept-Language` on the server, `navigator.languages` in the browser;
+3. otherwise English.
+
+Server-rendered pages (download, login, settings) get the language from the server. The Live section is a
+static page that also works offline, so it picks the language in the browser. Error messages of the API follow
+the language of the request; warnings of the background synchronization are stored in both languages, so every
+user reads them in their own.
+
+The texts live in `src/i18n/messages/<language>/<area>.ts` (areas: `common`, `header`, `login`, `download`,
+`live`, `settings`, `server`). English defines the shape; TypeScript reports every text a language is missing.
+A text with values is a function, e.g. `songOf(i, n)` gives "Song 2/5", so plurals and word
+order belong to each language. To add a language: copy `src/i18n/messages/en`, translate it, and add it to
+`LOCALES` and `LOCALE_NAMES` in `src/i18n/config.ts` and to `messages` in `src/i18n/messages/index.ts`.
 
 ## Configuration
 
@@ -166,8 +186,8 @@ Test data generated by the mock (relative to today):
   characters that are invalid in file names (`?`, `/`, `:`), and in-memory upload/delete endpoints that
   require the CSRF token like ChurchTools. Helpers (no login needed):
   - `http://localhost:4000/__mock/songs`: counts, duplicate and special names
-  - `http://localhost:4000/__mock/touch?count=25`: "edits" 25 `.sng` files in ChurchTools (newer `modifiedDate`), then reload the ChurchTools listing in the app to see *In ChurchTools neuer*
-  - `http://localhost:4000/__mock/expire-sessions`: logs everybody out of the mock (tests *Sitzung abgelaufen*)
+  - `http://localhost:4000/__mock/touch?count=25`: "edits" 25 `.sng` files in ChurchTools (newer `modifiedDate`), then reload the ChurchTools listing in the app to see *Newer in ChurchTools*
+  - `http://localhost:4000/__mock/expire-sessions`: logs everybody out of the mock (tests *Session expired*)
   - `GET /api/permissions/global` answers *view* and *edit songcategory* for all categories (`viewer`: view only); uploads and deletes as `viewer` get `403`
   - Env: `MOCK_SONG_COUNT` (default 1500), `MOCK_SONGS_PAGE_DELAY_MS` (200) and `MOCK_FILE_DELAY_MS` (20) slow the mock down so the progress is visible.
 - The song store lives in the volume `songs` of the mock project; `docker compose -f docker-compose.mock.yml down -v` removes it.
@@ -305,7 +325,7 @@ All errors are JSON `{ "error": "<message>" }`. A missing/expired session yields
 
 All `/api/sync` routes require *view songcategory* for at least one category (`403` otherwise) and only return files of viewable categories; push, upload and settings need *edit songcategory* (see Permissions above). Routes that change the store answer `423` while a job is running. `name` is the file name in the store as returned by `/api/sync/files`.
 
-`fileNames` (optional) are display names, one per URL, used only in error messages (the merge error messages of the app are in German). `fileName` is the name of the resulting PDF.
+`fileNames` (optional) are display names, one per URL, used only in error messages (which come in the user's language). `fileName` is the name of the resulting PDF.
 
 Merge errors: `400` invalid or foreign URL / more than 60 files, `401` session expired, `422` a file is too large or cannot be read by pdf-lib, `502` a file could not be downloaded or is not a PDF.
 
@@ -353,6 +373,7 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     │   │                              # SongDownloader, LoginForm, AppHeader
     │   └── settings/                  # SyncPage, SyncStatus, FileGroups (virtualized, grouped by status),
     │                                  # SyncOptionsDialog, format helpers
+    ├── i18n/                          # languages: config, server/client helpers, messages/{en,de}/<area>.ts
     ├── hooks/                         # useMonthEvents, useEventSongs, useDayAgendas, useSyncOverview (polling),
     │                                  # useGroupedSongFiles (server-side paging per status group)
     ├── lib/
@@ -381,13 +402,13 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
 
 ## Troubleshooting
 
-- **Login works, but downloading fails with `Die Datei "..." ist kein gültiges PDF (Sitzung abgelaufen?)`** ("is not a valid PDF, session expired?"): ChurchTools returned something other than a PDF, typically a login page. Log out and in again. If it persists, the user probably lacks permission to view the song files in ChurchTools.
+- **Login works, but downloading fails with `The file "..." is not a valid PDF (session expired?)`** (German: `Die Datei "..." ist kein gültiges PDF (Sitzung abgelaufen?)`): ChurchTools returned something other than a PDF, typically a login page. Log out and in again. If it persists, the user probably lacks permission to view the song files in ChurchTools.
 - **`Server is not configured correctly`**: `CHURCHTOOLS_URL` and/or `SESSION_SECRET` is missing or invalid (the secret needs at least 32 characters). The exact reason is in the container log (`docker logs`).
 - **Login seems to succeed but you are sent back to the login page (plain http)**: the session cookie is `secure` by default and the browser drops it on http. Set `COOKIE_SECURE=false` for local testing, or serve the app over HTTPS.
 - **2FA**: after the password step the UI asks for the code. Wrong or expired codes return `401`; the pending login lives in the session cookie, so if it was lost, enter username and password again. Users with 2FA must enter a 6-8 digit code from their authenticator app.
 - **SongBeamer export fails with `403`/`ChurchTools request failed`**: the user is probably not allowed to export the agenda in ChurchTools (the same export is in the agenda's menu in ChurchTools). Events without an agenda cannot be exported.
 - **Songs are missing from the list**: only the PDF of the *planned* arrangement is used. Songs whose planned arrangement has no PDF file cannot be included.
-- **Settings page: `Der Speicherort für die Lieder (SONGS_DIR) kann nicht angelegt werden`**: the folder is not writable for the app (in Docker: uid 1001). Fix the ownership of the volume/bind mount.
-- **Sync ends with `Sitzung abgelaufen`**: the ChurchTools session of the user who started it expired during the job. Log in again and start it again; files downloaded so far are kept.
-- **A file stays `Lokal geändert` / `Konflikt`**: the synchronization never overwrites local changes. Use the row's action on the settings page to load the ChurchTools version (overwrites the local file) or to upload the local file to ChurchTools.
-- **`Die Datei-URL muss auf die ChurchTools-Instanz zeigen`** (file URL must point to the ChurchTools instance): the file URL's origin differs from `CHURCHTOOLS_URL` (e.g. different host name or `http` vs `https`). Use the exact URL ChurchTools uses.
+- **Settings page: `The storage location for the songs (SONGS_DIR) cannot be created`** (German: `Der Speicherort für die Lieder (SONGS_DIR) kann nicht angelegt werden`): the folder is not writable for the app (in Docker: uid 1001). Fix the ownership of the volume/bind mount.
+- **Sync ends with `Session expired`** (German: `Sitzung abgelaufen`): the ChurchTools session of the user who started it expired during the job. Log in again and start it again; files downloaded so far are kept.
+- **A file stays `Changed locally` / `Conflict`** (German: `Lokal geändert` / `Konflikt`): the synchronization never overwrites local changes. Use the row's action on the settings page to load the ChurchTools version (overwrites the local file) or to upload the local file to ChurchTools.
+- **`The file URL must point to the ChurchTools instance`** (German: `Die Datei-URL muss auf die ChurchTools-Instanz zeigen`): the file URL's origin differs from `CHURCHTOOLS_URL` (e.g. different host name or `http` vs `https`). Use the exact URL ChurchTools uses.

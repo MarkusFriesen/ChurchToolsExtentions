@@ -10,11 +10,12 @@ import type {
 } from "@/lib/types";
 import type { LiveEvent, LiveSetlist } from "@/lib/liveTypes";
 import { clearSavedSetlists } from "@/lib/client/liveStore";
+import { getClientMessages } from "@/i18n/client";
 
 /** The server could not be reached (offline, or the server is down). */
 export class NetworkError extends Error {
   constructor() {
-    super("Der Server ist nicht erreichbar.");
+    super(getClientMessages().download.errors.serverUnreachable);
     this.name = "NetworkError";
   }
 }
@@ -32,7 +33,7 @@ export async function readErrorMessage(response: Response): Promise<string> {
   } catch {
     // body was not JSON; fall through
   }
-  return `Anfrage fehlgeschlagen (HTTP ${response.status})`;
+  return getClientMessages().download.errors.requestFailed(response.status);
 }
 
 export async function request(
@@ -173,7 +174,7 @@ export async function postForFile(
   if (!response.ok) throw new Error(await readErrorMessage(response));
   const contentType = response.headers.get("Content-Type") ?? "";
   if (!contentType.includes(expectedType)) {
-    throw new Error(`Der Server hat keine ${typeLabel}-Datei zurückgegeben.`);
+    throw new Error(getClientMessages().download.errors.wrongFileType(typeLabel));
   }
   return response.blob();
 }

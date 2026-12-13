@@ -55,12 +55,12 @@ export async function requireSongAccess(client: ChurchToolsClient, user: Session
     try {
       permissions = await loadPermissions(client);
     } catch (err) {
-      if (getStatus(err) === 403) throw new HttpError(403, 'Du hast in ChurchTools keine Berechtigung, Lieder zu sehen.');
+      if (getStatus(err) === 403) throw new HttpError(403, (m) => m.noSongViewPermission);
       throw err; // 401 is handled by withChurchTools
     }
     cache().set(user.id, { until: Date.now() + ACCESS_TTL_MS, permissions });
   }
-  if (permissions.view.length === 0) throw new HttpError(403, 'Du hast in ChurchTools keine Berechtigung, Lieder zu sehen.');
+  if (permissions.view.length === 0) throw new HttpError(403, (m) => m.noSongViewPermission);
   return permissions;
 }
 
@@ -84,7 +84,7 @@ export function forgetSongAccess(userId: number): void {
  * the browser's `Origin` must be this app's host, and `Sec-Fetch-Site` (if sent) same-origin.
  */
 export function requireSameOrigin(request: Request): void {
-  const forbidden = () => new HttpError(403, 'Anfrage von fremder Herkunft abgelehnt');
+  const forbidden = () => new HttpError(403, (m) => m.foreignOrigin);
   const site = request.headers.get('sec-fetch-site');
   if (site && site !== 'same-origin') throw forbidden();
   const origin = request.headers.get('origin');

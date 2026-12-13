@@ -18,7 +18,7 @@ async function downloadPdf(jar: CookieJar, url: URL, name: string): Promise<Uint
   const { bytes } = await downloadChurchToolsFile(jar, url, { name, accept: 'application/pdf,*/*' });
   // "%PDF" - anything else is most likely an HTML login/error page
   if (bytes.length < 4 || bytes[0] !== 0x25 || bytes[1] !== 0x50 || bytes[2] !== 0x44 || bytes[3] !== 0x46) {
-    throw new HttpError(502, `Die Datei "${name}" ist kein gültiges PDF (Sitzung abgelaufen?)`);
+    throw new HttpError(502, (m) => m.fileNotValidPdf(name));
   }
   return bytes;
 }
@@ -38,7 +38,7 @@ export async function mergePdfs(jar: CookieJar, fileUrls: string[], fileNames?: 
       const pages = await merged.copyPages(source, source.getPageIndices());
       pages.forEach((page) => merged.addPage(page));
     } catch {
-      throw new HttpError(422, `Das PDF "${name}" konnte nicht gelesen werden`);
+      throw new HttpError(422, (m) => m.pdfUnreadable(name));
     }
   }
   return merged.save();

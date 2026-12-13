@@ -6,10 +6,10 @@ import LinearProgress from "@mui/material/LinearProgress";
 import ButtonBase from "@mui/material/ButtonBase";
 import Typography from "@mui/material/Typography";
 import { format } from "date-fns";
-import { de } from "date-fns/locale";
 import { eventStart } from "@/lib/client/dates";
 import { colors } from "@/theme";
 import type { CtEvent } from "@/lib/types";
+import { useI18n } from "@/i18n/client";
 
 interface EventSelectorProps {
   day: Date;
@@ -28,7 +28,8 @@ export default function EventSelector({
   selectedEventId,
   onSelect,
 }: EventSelectorProps) {
-  const heading = `Events am ${format(day, "EEEE, d. MMMM yyyy", { locale: de })}`;
+  const { t, dateLocale } = useI18n();
+  const heading = t.download.events.heading(format(day, t.download.events.dayFormat, { locale: dateLocale }));
 
   return (
     <Box>
@@ -42,7 +43,7 @@ export default function EventSelector({
         </Alert>
       )}
       {!loading && !error && events.length === 0 && (
-        <Typography color="text.secondary">An diesem Tag gibt es keine Events.</Typography>
+        <Typography color="text.secondary">{t.download.events.none}</Typography>
       )}
       <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
         {events.map((event) => {
@@ -74,7 +75,7 @@ export default function EventSelector({
                   sx={{ display: "block", textTransform: "uppercase", fontWeight: 600 }}
                   color="text.secondary"
                 >
-                  {format(start, "EEE", { locale: de })}
+                  {format(start, "EEE", { locale: dateLocale })}
                 </Typography>
                 <Typography
                   sx={{ fontSize: "1.9rem", fontWeight: 700, lineHeight: 1.1, color: colors.accent }}
@@ -85,7 +86,7 @@ export default function EventSelector({
               <Box sx={{ minWidth: 0 }}>
                 <Typography sx={{ fontWeight: 700 }}>{event.name}</Typography>
                 <Typography variant="body2" color="text.secondary">
-                  {format(start, "HH:mm")} Uhr
+                  {t.download.events.time(format(start, "HH:mm"))}
                 </Typography>
                 {event.description && (
                   <Typography

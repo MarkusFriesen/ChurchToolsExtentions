@@ -25,7 +25,8 @@ import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import type { FileStatus, SongFileRow, StatusCounts } from "@/lib/syncTypes";
 import { GROUP_PAGE_SIZE } from "@/hooks/useGroupedSongFiles";
 import { colors } from "@/theme";
-import { formatFull, formatNumber, formatRelative, GROUP_ORDER, STATUS_META } from "./format";
+import { useT } from "@/i18n/client";
+import { GROUP_ORDER, STATUS_DOT, useFormat } from "./format";
 
 /** Initial size estimates; the real heights are measured (rows wrap on narrow screens). */
 const GROUP_HEIGHT = 48;
@@ -43,6 +44,7 @@ interface Item {
 // --- dates ---------------------------------------------------------------------------
 
 function When({ iso }: { iso: string | null | undefined }) {
+  const { formatFull, formatRelative } = useFormat();
   return (
     <time dateTime={iso ?? undefined} title={formatFull(iso)}>
       {formatRelative(iso)}
@@ -55,74 +57,75 @@ function When({ iso }: { iso: string | null | undefined }) {
  * screens): lines wrap instead of being cut, and a conflict lists both sides on separate lines.
  */
 function DateLines({ row, stacked }: { row: SongFileRow; stacked: boolean }) {
+  const d = useT().settings.files.dates;
   const remote = row.remote?.modifiedDate;
   const local = row.local?.modifiedAt;
   let first: React.ReactNode;
   let second: React.ReactNode[] = [];
   switch (row.status) {
     case "conflict":
-      first = "Beide geändert";
+      first = d.bothChanged;
       second = stacked
         ? [
             <>
-              ChurchTools <When iso={remote} />
+              {d.churchTools} <When iso={remote} />
             </>,
             <>
-              lokal <When iso={local} />
+              {d.local} <When iso={local} />
             </>,
           ]
         : [
             <>
-              ChurchTools <When iso={remote} /> · lokal <When iso={local} />
+              {d.churchTools} <When iso={remote} /> · {d.local} <When iso={local} />
             </>,
           ];
       break;
     case "local-changed":
       first = (
         <>
-          Lokal geändert <When iso={local} />
+          {d.changedLocally} <When iso={local} />
         </>
       );
       if (remote)
         second = [
           <>
-            ChurchTools-Version <When iso={remote} />
+            {d.churchToolsVersion} <When iso={remote} />
           </>,
         ];
       break;
     case "remote-newer":
       first = (
         <>
-          Neu in ChurchTools <When iso={remote} />
+          {d.newInChurchTools} <When iso={remote} />
         </>
       );
       if (row.syncedVersion)
         second = [
           <>
-            Hier: Version <When iso={row.syncedVersion} />
+            {d.hereVersion} <When iso={row.syncedVersion} />
           </>,
         ];
       break;
     case "remote-only":
-      first = "Noch nicht geladen";
+      first = d.notLoaded;
       second = [
         <>
-          ChurchTools-Version <When iso={remote} />
+          {d.churchToolsVersion} <When iso={remote} />
         </>,
       ];
       break;
     case "local-only":
-      first = "Nicht in ChurchTools";
+      first = d.notInChurchTools;
       second = [
         <>
-          Lokal seit <When iso={local} />
+          {d.localSince} <When iso={local} />
         </>,
       ];
       break;
     default:
       first = (
         <>
-          Version <When iso={remote} />
+          {d.version} <When iso={remote} />
         </>
       );
   }
@@ -149,7 +152,7 @@ interface RowActionsProps {
   onAction: (row: SongFileRow, action: RowAction) => void;
 }
 
-/** Row actions stay neutral; teal only on hover/focus, so "Jetzt synchronisieren" remains the one teal action. */
+/** Row actions stay neutral; teal only on hover/focus, so "Sync now" remains the one teal action. */
 const quietAction = {
   color: "text.primary",
   borderColor: "divider",
@@ -161,15 +164,16 @@ const quietAction = {
 
 /** One labelled action for the obvious next step, everything else in the ⋯ menu. */
 function RowActions({ row, busy, locked, onAction }: RowActionsProps) {
+  const a = useT().settings.files.actions;
   const [menu, setMenu] = useState<{ anchor: HTMLElement; items: RowAction[] } | null>(null);
   const canPull = row.remote !== null;
   const canDownload = row.local !== null;
 
   let primary: { label: string; actions: RowAction[] } | null = null;
   // without the edit right a conflict has one way out: load the ChurchTools version
-  if (row.status === "conflict" && row.canPush) primary = { label: "Auflösen …", actions: ["pull", "push"] };
-  else if (row.status === "conflict" || row.status === "remote-newer" || row.status === "remote-only") primary = { label: "Laden", actions: ["pull"] };
-  else if ((row.status === "local-changed" || row.status === "local-only") && row.canPush) primary = { label: "Hochladen", actions: ["push"] };
+  if (row.status === "conflict" && row.canPush) primary = { label: a.resolve, actions: ["pull", "push"] };
+  else if (row.status === "conflict" || row.status === "remote-newer" || row.status === "remote-only") primary = { label: a.load, actions: ["pull"] };
+  else if ((row.status === "local-changed" || row.status === "local-only") && row.canPush) primary = { label: a.upload, actions: ["push"] };
 
   const covered = new Set(primary?.actions ?? []);
   const more: RowAction[] = [];
@@ -178,9 +182,9 @@ function RowActions({ row, busy, locked, onAction }: RowActionsProps) {
   if (row.canPush && !covered.has("push")) more.push("push");
 
   const LABEL: Record<RowAction, string> = {
-    pull: row.status === "conflict" ? "ChurchTools-Version laden" : "Aus ChurchTools laden",
-    push: row.status === "conflict" ? "Lokale Version hochladen" : "Nach ChurchTools hochladen",
-    download: "Datei herunterladen",
+    pull: row.status === "conflict" ? a.pullConflict : a.pull,
+    push: row.status === "conflict" ? a.pushConflict : a.push,
+    download: a.download,
   };
   const ICON: Record<RowAction, React.ReactNode> = {
     pull: <CloudDownloadOutlinedIcon fontSize="small" />,
@@ -191,7 +195,7 @@ function RowActions({ row, busy, locked, onAction }: RowActionsProps) {
   if (busy) {
     return (
       <Box sx={{ display: "flex", justifyContent: "flex-end", pr: 1.5 }}>
-        <CircularProgress size={22} aria-label="Wird ausgeführt" />
+        <CircularProgress size={22} aria-label={a.busy} />
       </Box>
     );
   }
@@ -214,7 +218,7 @@ function RowActions({ row, busy, locked, onAction }: RowActionsProps) {
         </Button>
       )}
       {more.length > 0 ? (
-        <IconButton size="small" aria-label={`Weitere Aktionen für ${row.name}`} onClick={(e) => setMenu({ anchor: e.currentTarget, items: more })}>
+        <IconButton size="small" aria-label={a.more(row.name)} onClick={(e) => setMenu({ anchor: e.currentTarget, items: more })}>
           <MoreHorizIcon fontSize="small" />
         </IconButton>
       ) : (
@@ -252,6 +256,7 @@ const ROW_LAYOUT = {
 } as const;
 
 function FileRow({ row, stacked, ...actions }: { row: SongFileRow; stacked: boolean } & Omit<RowActionsProps, "row">) {
+  const t = useT().settings.files;
   const song = [row.songName, row.arrangementName, row.category].filter(Boolean).join(" · ");
   return (
     <Box sx={ROW_LAYOUT}>
@@ -261,16 +266,16 @@ function FileRow({ row, stacked, ...actions }: { row: SongFileRow; stacked: bool
             {row.name}
           </Typography>
           {row.remoteCount > 1 && (
-            <Tooltip title={`${row.remoteCount} Dateien mit diesem Namen in ChurchTools – nur die erste wird synchronisiert`}>
+            <Tooltip title={t.duplicate(row.remoteCount)}>
               {/* focusable, so the explanation is reachable by keyboard and screen readers */}
               <Box component="span" tabIndex={0} sx={{ display: "inline-flex", flex: "none", borderRadius: 1, "&:focus-visible": { outline: `2px solid ${colors.primary}`, outlineOffset: 1 } }}>
-                <WarningAmberIcon titleAccess="Doppelter Dateiname" sx={{ fontSize: 18, color: colors.statusLocalChanged }} />
+                <WarningAmberIcon titleAccess={t.duplicateIcon} sx={{ fontSize: 18, color: colors.statusLocalChanged }} />
               </Box>
             </Tooltip>
           )}
         </Box>
         <Typography variant="body2" color="text.secondary" noWrap title={song} sx={{ display: { xs: "none", md: "block" } }}>
-          {song || "Keinem Lied zugeordnet"}
+          {song || t.noSong}
         </Typography>
       </Box>
       <Box sx={{ gridArea: "dates", minWidth: 0 }}>
@@ -312,6 +317,8 @@ interface FileGroupsProps {
 
 /** Collapsible status groups in one virtualized list (the window scrolls, rows are measured). */
 export default function FileGroups({ q, counts, getRow, setNeeded, busyName, locked, onAction }: FileGroupsProps) {
+  const t = useT().settings;
+  const { formatNumber } = useFormat();
   const theme = useTheme();
   const wide = useMediaQuery(theme.breakpoints.up("md"));
 
@@ -399,7 +406,7 @@ export default function FileGroups({ q, counts, getRow, setNeeded, busyName, loc
 
   return (
     <Paper sx={{ overflow: "hidden" }}>
-      <Box ref={listRef} role="list" aria-label="Liederdateien nach Status" sx={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+      <Box ref={listRef} role="list" aria-label={t.files.listLabel} sx={{ height: virtualizer.getTotalSize(), position: "relative" }}>
         {virtualItems.map((v) => {
           const item = items[v.index];
           const position = {
@@ -410,7 +417,7 @@ export default function FileGroups({ q, counts, getRow, setNeeded, busyName, loc
             transform: `translateY(${v.start - virtualizer.options.scrollMargin}px)`,
           };
           if (item.kind === "group") {
-            const meta = STATUS_META[item.status];
+            const meta = t.fileStatus[item.status];
             const expanded = isOpen(item.status);
             return (
               <Box
@@ -428,7 +435,7 @@ export default function FileGroups({ q, counts, getRow, setNeeded, busyName, loc
                   sx={{ width: "100%", height: GROUP_HEIGHT, justifyContent: "flex-start", gap: 1.25, px: 2, "&:hover": { bgcolor: "action.hover" } }}
                 >
                   <ExpandMoreIcon fontSize="small" sx={{ color: "text.secondary", transition: "transform 160ms cubic-bezier(0.16,1,0.3,1)", transform: expanded ? "none" : "rotate(-90deg)" }} />
-                  <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: meta.dot, flex: "none" }} />
+                  <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: STATUS_DOT[item.status], flex: "none" }} />
                   <Typography variant="body2" sx={{ fontWeight: 700 }}>
                     {meta.label}
                   </Typography>

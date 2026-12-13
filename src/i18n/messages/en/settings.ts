@@ -1,0 +1,153 @@
+/** Texts of the settings page: the language and the song synchronization. */
+export const settings = {
+  /** File type in the "server did not return a … file" error of the file download (download.errors.wrongFileType). */
+  songFileType: "song",
+
+  page: {
+    backToSongs: "Back to the song selection",
+    title: "Song synchronization",
+    options: "Options",
+    searchPlaceholder: "Search file, song or category",
+    searchLabel: "Search files",
+    clearSearch: "Clear search",
+    searching: "Searching",
+    uploadFile: "Upload file",
+    noResults: (q: string) => `No files for “${q}”.`,
+    pulled: (name: string) => `“${name}” loaded from ChurchTools.`,
+    pushed: (name: string) => `“${name}” uploaded to ChurchTools.`,
+    uploaded: (name: string, replaced: boolean) => (replaced ? `“${name}” replaced in storage.` : `“${name}” uploaded to storage.`),
+    overwriteLocal: {
+      title: "Overwrite local changes?",
+      text: (name: string) => `“${name}” was changed in storage. If you load the ChurchTools version, these changes will be lost.`,
+      confirm: "Load ChurchTools version",
+    },
+    push: {
+      title: "Upload to ChurchTools?",
+      targetSong: (song: string) => `“${song}”`,
+      targetArrangement: (arrangement: string) => `arrangement “${arrangement}”`,
+      create: (name: string, target: string) => `“${name}” will be created in ChurchTools (${target}).`,
+      replace: (name: string, target: string) => `“${name}” replaces the file of ${target} in ChurchTools.`,
+      conflictLoss: " The newer version in ChurchTools will be lost.",
+      confirm: "Upload",
+    },
+    replaceFile: {
+      title: "Replace file?",
+      text: (serverMessage: string, fileName: string) => `${serverMessage}. Replace it with “${fileName}”?`,
+      confirm: "Replace",
+    },
+  },
+
+  status: {
+    songs: (n: number, formatted: string) => (n === 1 ? "1 song" : `${formatted} songs`),
+    files: (n: number, formatted: string) => (n === 1 ? "1 file" : `${formatted} files`),
+    warnings: (n: number, formatted: string) => (n === 1 ? "1 warning" : `${formatted} warnings`),
+    listingProgress: (page: string, pages: string, songs: string) => `Page ${page} of ${pages} · ${songs}`,
+    fileProgress: (file: string, files: string) => `File ${file} of ${files}`,
+    loadingList: "Loading the ChurchTools list",
+    startedAt: (when: string, by: string) => `Started ${when} by ${by}`,
+    failed: "Synchronization failed",
+    unknownError: "Unknown error",
+    never: "Not synchronized yet",
+    neverHint: (types: string) => `Loads all song files (${types}) from ChurchTools into the storage on the server.`,
+    checked: (when: string) => `Compared with ChurchTools ${when}`,
+    allInSync: "All in sync",
+    differing: (n: number, differing: string, all: string) => `${differing} of ${all} files ${n === 1 ? "differs" : "differ"}`,
+    hideDetails: "Hide details",
+    details: "Details",
+    detailsWithWarnings: (warnings: string) => `Details (${warnings})`,
+    syncNow: "Sync now",
+    progressLabel: "Synchronization progress",
+  },
+
+  lastRun: {
+    title: (result: string) => `Last run: ${result}`,
+    catalogLoaded: "ChurchTools list loaded",
+    synced: "Synchronized",
+    cancelled: "Cancelled",
+    failed: "Failed",
+    startedBy: (by: string) => `Started by ${by}`,
+    duration: (duration: string) => `, duration ${duration}`,
+    filesInChurchTools: (n: number, formatted: string) => (n === 1 ? "1 file in ChurchTools" : `${formatted} files in ChurchTools`),
+    added: (formatted: string) => `${formatted} new`,
+    updated: (formatted: string) => `${formatted} updated`,
+    unchanged: (formatted: string) => `${formatted} unchanged`,
+    skipped: (formatted: string) => `${formatted} skipped due to local changes`,
+    failedCount: (formatted: string) => `${formatted} failed`,
+    moreWarnings: (formatted: string) => `… and ${formatted} more in the server log.`,
+  },
+
+  /** What a running job is doing. */
+  phases: {
+    listing: "Loading the song list from ChurchTools",
+    comparing: "Comparing files",
+    downloading: "Downloading files",
+    retrying: "Retrying failed downloads",
+    saving: "Saving the result",
+  },
+
+  /** The file statuses (group names of the list) and their explanations. */
+  fileStatus: {
+    conflict: { label: "Conflict", description: "Changed locally and in ChurchTools" },
+    "local-changed": { label: "Changed locally", description: "The file in storage differs from the loaded version" },
+    "remote-newer": { label: "Newer in ChurchTools", description: "ChurchTools has a newer version" },
+    "remote-only": { label: "Only in ChurchTools", description: "Not loaded into storage yet" },
+    "local-only": { label: "Local only", description: "Not (or no longer) in ChurchTools" },
+    "in-sync": { label: "In sync", description: "Same locally and in ChurchTools" },
+  },
+
+  files: {
+    listLabel: "Song files by status",
+    noSong: "Not assigned to a song",
+    duplicate: (n: number) => `${n} files with this name in ChurchTools – only the first one is synchronized`,
+    duplicateIcon: "Duplicate file name",
+    /** Date lines of a row; each prefix is followed by a date. */
+    dates: {
+      bothChanged: "Both changed",
+      churchTools: "ChurchTools",
+      local: "local",
+      changedLocally: "Changed locally",
+      churchToolsVersion: "ChurchTools version",
+      newInChurchTools: "New in ChurchTools",
+      hereVersion: "Here: version",
+      notLoaded: "Not loaded yet",
+      notInChurchTools: "Not in ChurchTools",
+      localSince: "Local since",
+      version: "Version",
+    },
+    actions: {
+      resolve: "Resolve …",
+      load: "Load",
+      upload: "Upload",
+      pullConflict: "Load ChurchTools version",
+      pull: "Load from ChurchTools",
+      pushConflict: "Upload local version",
+      push: "Upload to ChurchTools",
+      download: "Download file",
+      busy: "In progress",
+      more: (name: string) => `More actions for ${name}`,
+    },
+  },
+
+  options: {
+    title: "Options",
+    fileTypes: "File types",
+    extensionsHint: "Only files with these extensions are synchronized and shown. The default is .sng (SongBeamer).",
+    extensionLabel: "Extension",
+    invalidExtension: "An extension is a dot and 1–10 letters or digits, e.g. .sng",
+    add: "Add",
+    lockedWhileSync: "Can’t be changed during a synchronization.",
+    noPermission: "Only people who may edit song categories in ChurchTools can change this.",
+    storage: "Storage location on the server",
+    catalog: "ChurchTools list",
+    catalogLoaded: (n: number, formatted: string) => (n === 1 ? "1 file, loaded" : `${formatted} files, loaded`),
+    catalogNotLoaded: "Not loaded yet.",
+    reloadHint: "Reloading compares the storage with ChurchTools without downloading any files.",
+    reload: "Reload list",
+  },
+
+  /** Relative dates: "today, 17:12", "yesterday, 09:30", otherwise the date. */
+  format: {
+    today: (time: string) => `today, ${time}`,
+    yesterday: (time: string) => `yesterday, ${time}`,
+  },
+};

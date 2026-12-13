@@ -1,5 +1,6 @@
 import type { FileStatus, SongFileRow, SongFilesPage, SyncJobKind, SyncOverview, SyncSettings, UploadResult } from "@/lib/syncTypes";
 import { postForFile, readErrorMessage, request, requestJson } from "@/lib/client/api";
+import { getClientMessages } from "@/i18n/client";
 
 /** Browser-side calls of the song synchronization API (`/api/sync/*`). */
 
@@ -49,7 +50,7 @@ export function pushSongFile(name: string): Promise<SongFileRow | null> {
 
 /** The stored file as blob (to save it in the browser). */
 export function downloadStoredFile(name: string): Promise<Blob> {
-  return postForFile("/api/sync/files/content", { name }, "application/octet-stream", "Lied");
+  return postForFile("/api/sync/files/content", { name }, "application/octet-stream", getClientMessages().settings.songFileType);
 }
 
 export class FileExistsError extends Error {}

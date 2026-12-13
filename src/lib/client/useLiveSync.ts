@@ -1,7 +1,7 @@
 "use client";
 
 // Live sync on the device: listens to the event's sync stream (Server-Sent Events, see
-// src/app/api/live/sync/[id]/route.ts) while "Seite synchronisieren" is on, and reports this device's page turns.
+// src/app/api/live/sync/[id]/route.ts) while "Sync pages" is on, and reports this device's page turns.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LiveSyncMove, LiveSyncPosition, LiveSyncPresence } from "@/lib/liveTypes";

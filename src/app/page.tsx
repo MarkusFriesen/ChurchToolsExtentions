@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Box from "@mui/material/Box";
 import Container from "@mui/material/Container";
@@ -8,14 +9,23 @@ import AppHeader from "@/components/AppHeader";
 import SongDownloader from "@/components/SongDownloader";
 import { getCurrentUser } from "@/lib/server/auth";
 import { getBranding } from "@/lib/server/branding";
+import { I18nProvider } from "@/i18n/client";
+import { getLocaleInfo, getMessages } from "@/i18n/server";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getMessages()).header.pageTitles.download };
+}
 
 export default async function Home() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   // the church's name as its ChurchTools instance (or CHURCH_NAME) gives it; cached in memory
   const { churchShortName } = await getBranding();
+  const i18n = await getLocaleInfo();
+  const t = await getMessages();
 
   return (
+    <I18nProvider initial={i18n}>
     <Box sx={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
       <AppHeader user={user} />
       <Container maxWidth="lg" component="main" sx={{ flexGrow: 1 }}>
@@ -44,13 +54,14 @@ export default async function Home() {
           </Typography>
         )}
         <Typography variant="body2">
-          Made with{" "}
-          <Box component="span" role="img" aria-label="Liebe" sx={{ color: "#e5484d" }}>
+          {t.download.footer.madeWith}{" "}
+          <Box component="span" role="img" aria-label={t.download.footer.love} sx={{ color: "#e5484d" }}>
             ❤
           </Box>{" "}
-          by Markus
+          {t.download.footer.by}
         </Typography>
       </Box>
     </Box>
+    </I18nProvider>
   );
 }
