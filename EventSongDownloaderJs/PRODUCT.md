@@ -8,7 +8,7 @@ web
 
 ## Users
 
-- **Primary: musicians of the worship team** (FECG Trossingen) who, shortly before a service or rehearsal, pick the event and download the songs of its agenda as one PDF, often on a phone or tablet. They want the songs, not the tool.
+- **Primary: musicians of the worship team** of a church that plans its services in ChurchTools, who, shortly before a service or rehearsal, pick the event and download the songs of its agenda as one PDF, often on a phone or tablet. They want the songs, not the tool.
 - **Secondary: one or two tech people** who rarely (e.g. weekly) open the settings page to synchronize the SongBeamer song files from ChurchTools and check that it worked. The file list is for occasional troubleshooting.
 
 ## Product Purpose
@@ -19,7 +19,7 @@ Success: a musician gets the right songs in agenda order in seconds; a tech pers
 
 ## Positioning
 
-Each user logs in with their own ChurchTools account; the app stores no credentials. It runs as one Docker container that can be hosted on the internet (songs.example.org) without opening ChurchTools to CORS or third-party cookies.
+Each user logs in with their own ChurchTools account; the app stores no credentials. It runs as one Docker container that can be hosted on the internet without opening ChurchTools to CORS or third-party cookies.
 
 ## Operating Context
 
@@ -36,7 +36,7 @@ Each user logs in with their own ChurchTools account; the app stores no credenti
 
 ## Brand Commitments
 
-- FECG Trossingen branding: logo in the header, palette from the FECG website (Material 3 tokens in `src/theme.ts`). The user explicitly likes these colours; keep them.
+- Neutral app branding: the app icon in the header; the church's own name and logo come from its ChurchTools instance (login screen, footer). Teal/cyan palette (Material 3 tokens in `src/theme.ts`).
 
 ## Product Principles
 

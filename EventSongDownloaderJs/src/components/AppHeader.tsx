@@ -47,12 +47,12 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
       <Toolbar sx={{ height: 64, gap: { xs: 1, sm: 2 }, px: { xs: 1.5, sm: 3 } }}>
         <Link href="/" aria-label="Zur Liederauswahl" style={{ display: "flex", flexShrink: 0 }}>
           <Image
-            src="/fecg-logo.png"
-            alt={branding.churchShortName}
-            width={80}
+            src="/icon-192.png"
+            alt="Songs"
+            width={40}
             height={40}
             priority
-            style={{ height: 40, width: "auto" }}
+            style={{ height: 40, width: 40, borderRadius: 8 }}
           />
         </Link>
         <Box sx={{ width: "1px", height: 28, bgcolor: "rgba(0,0,0,0.12)", flexShrink: 0 }} />

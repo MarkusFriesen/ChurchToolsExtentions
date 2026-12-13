@@ -5,7 +5,7 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "Songs – FECG Trossingen",
+    name: "Songs",
     short_name: "Songs",
     description: "Die Lieder der Gottesdienste mit Akkorden, und als PDF zum Herunterladen.",
     lang: "de",

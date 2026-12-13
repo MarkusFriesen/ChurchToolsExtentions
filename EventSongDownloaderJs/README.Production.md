@@ -1,24 +1,24 @@
-# Deploying to songs.example.org
+# Deploying behind Traefik
 
-How to run EventSongDownloaderJs in production on the FECG server, behind the Traefik
-instance that already serves `fecg-trossingen.de`. For what the app does and how to run it
-locally, see [README.md](README.md).
+How to run EventSongDownloaderJs in production on a Linux server, behind a Traefik instance
+that already runs there. The examples use placeholders: replace `songs.example.org`,
+`203.0.113.10`, the SSH user `deploy` and `your-church.church.tools` with your own values.
+For what the app does and how to run it locally, see [README.md](README.md).
 
 ## The server
 
 | | |
 |---|---|
-| Server | a Linux VPS, `203.0.113.10` (`server.example.org`) |
+| Server | a Linux VPS with Docker, here `203.0.113.10` |
 | SSH user | `deploy` |
 | Deploy directory | `/home/deploy/event-song-downloader` |
 | Reverse proxy | Traefik in `network_mode: host`, Docker-label provider, HTTPS entrypoint `websecure`, cert resolver `production` (Let's Encrypt) |
 | Compose | **Compose v1** – the command is `docker-compose`, not `docker compose` |
-| Public URL | `https://songs.example.org` |
+| Public URL | `https://songs.example.org` (set as `APP_HOST` in `.env`) |
 | ChurchTools | `https://your-church.church.tools` |
 
 The container publishes **no port** and joins **no shared network**. Traefik reaches it via
 its Docker bridge IP and routes on the labels in [deploy/docker-compose.yml](deploy/docker-compose.yml).
-This is the same pattern as the `fecg-website` container on this host.
 
 The app has no database. Everything it needs is the image plus a `.env` file. Sessions live
 in the users' encrypted cookies, so restarting or redeploying the container does **not** log
@@ -44,14 +44,13 @@ Browser ──HTTPS──▶ Traefik (host network, :443, Let's Encrypt)
 
 ## 0. DNS (first deployment only)
 
-`songs.example.org` does not exist yet. Create it in the **DNS provider's
-editor**, in the same place as the `host.` record:
+Create a DNS record for the app's host name at your DNS provider:
 
 | Type | Name | Value |
 |---|---|---|
-| A | `music` | `203.0.113.10` |
+| A | `songs` | `203.0.113.10` |
 
-Only add this record. Do not touch MX, SPF, autodiscover or DKIM.
+Only add this record; leave the domain's other records (mail etc.) alone.
 
 Check that it resolves **before** you start the container:
 
@@ -112,6 +111,7 @@ cd /home/deploy/event-song-downloader
 # Generate the session secret on the server. It never leaves the server.
 # Hex is used so the value contains no characters that Compose v1 could misread.
 cat > .env <<EOF
+APP_HOST=songs.example.org
 CHURCHTOOLS_URL=https://your-church.church.tools
 SESSION_SECRET=$(openssl rand -hex 32)
 COOKIE_SECURE=true
@@ -123,6 +123,7 @@ docker load -i event-song-downloader.tar.gz
 docker-compose up -d
 ```
 
+`APP_HOST` is the host name Traefik routes to the app (read by the compose file, not by the app).
 Don't put quotes around values in `.env`, because Compose v1 can pass them through literally.
 
 Optionally add `CHURCH_NAME=...` and/or `CHURCH_LOGO_URL=https://...` to `.env` to override the church name and logo on the login screen. Normally this is not needed: the name and logo are fetched from ChurchTools (`/api/info` and `/logo`) and cached for one hour.

@@ -1,6 +1,6 @@
 # EventSongDownloaderJs
 
-A standalone Next.js app that lets every ChurchTools user pick an event and download the songs of its agenda as **one merged PDF**. It replaces the former .NET tools of this repository (`EventSongDownloader`, `DownloadAllSongBeamerFiles`; removed, see the git history), with one important difference: **no ChurchTools credentials are stored anywhere**. Each user logs in with their own ChurchTools account, and the app runs as a single Docker container that can be hosted on the internet.
+A standalone Next.js app in front of a ChurchTools instance, for the worship team: **Live chord sheets** of an event's songs (transpose, footswitch, page sync between devices, offline as an installable app), the songs of an agenda as **one merged PDF**, a **SongBeamer export**, and a **song folder sync** for SongBeamer. It replaces the former .NET tools of this repository (`EventSongDownloader`, `DownloadAllSongBeamerFiles`; removed, see the git history), with one important difference: **no ChurchTools credentials are stored anywhere**. Each user logs in with their own ChurchTools account, and the app runs as a single Docker container that can be hosted on the internet. For an overview, see the [repository README](../README.md).
 
 - Per-user ChurchTools login (username/password, including two-factor authentication with a TOTP code)
 - No credentials in config files or environment; the password is never stored or logged
@@ -255,9 +255,9 @@ The song store of the synchronization goes to `./data/songs` (git-ignored); set 
 
 ## Deploying on the internet
 
-> **FECG production server:** the step-by-step guide for `songs.example.org` (Traefik,
+> **Behind Traefik:** a step-by-step guide for a server that already runs Traefik (Docker labels,
 > Compose v1, image transfer via `docker save`/`scp`) is in [README.Production.md](README.Production.md).
-> The notes below are the generic version.
+> The notes below cover any reverse proxy.
 
 - Run the container behind a **reverse proxy with HTTPS** and keep `COOKIE_SECURE=true`. A minimal Caddyfile (Caddy obtains the certificate automatically):
 

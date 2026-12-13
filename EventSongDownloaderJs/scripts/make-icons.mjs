@@ -1,4 +1,4 @@
-// Draws the app icons (no dependencies): a white chord sheet on the FECG teal, with cyan chord marks above
+// Draws the app icons (no dependencies): a white chord sheet on the app's teal, with cyan chord marks above
 // dark lyric lines. Run: node scripts/make-icons.mjs
 import fs from 'node:fs';
 import zlib from 'node:zlib';

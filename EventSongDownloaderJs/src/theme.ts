@@ -2,7 +2,7 @@
 
 import { createTheme } from "@mui/material/styles";
 
-// Palette taken from the FECG Trossingen website (Material 3 tokens).
+// Palette: Material 3 tokens around a teal and a cyan accent.
 export const colors = {
   primary: "#006780",
   accent: "#1eb1c6",

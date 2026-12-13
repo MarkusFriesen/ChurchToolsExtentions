@@ -2,17 +2,18 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import Box from "@mui/material/Box";
 import Container from "@mui/material/Container";
-import Link from "@mui/material/Link";
 import LinearProgress from "@mui/material/LinearProgress";
 import Typography from "@mui/material/Typography";
 import AppHeader from "@/components/AppHeader";
 import SongDownloader from "@/components/SongDownloader";
-import { branding } from "@/lib/branding";
 import { getCurrentUser } from "@/lib/server/auth";
+import { getBranding } from "@/lib/server/branding";
 
 export default async function Home() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  // the church's name as its ChurchTools instance (or CHURCH_NAME) gives it; cached in memory
+  const { churchShortName } = await getBranding();
 
   return (
     <Box sx={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
@@ -37,18 +38,11 @@ export default async function Home() {
           gap: 2,
         }}
       >
-        <Typography variant="body2">
-          © {new Date().getFullYear()} {branding.churchShortName}
-        </Typography>
-        <Link
-          href={branding.websiteUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          variant="body2"
-          sx={{ color: "#1eb1c6" }}
-        >
-          {branding.websiteLabel}
-        </Link>
+        {churchShortName && (
+          <Typography variant="body2">
+            © {new Date().getFullYear()} {churchShortName}
+          </Typography>
+        )}
         <Typography variant="body2">
           Made with{" "}
           <Box component="span" role="img" aria-label="Liebe" sx={{ color: "#e5484d" }}>
