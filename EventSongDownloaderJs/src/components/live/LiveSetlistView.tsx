@@ -1,0 +1,512 @@
+"use client";
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import Alert from "@mui/material/Alert";
+import AppBar from "@mui/material/AppBar";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import ButtonBase from "@mui/material/ButtonBase";
+import IconButton from "@mui/material/IconButton";
+import LinearProgress from "@mui/material/LinearProgress";
+import ListItemText from "@mui/material/ListItemText";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
+import Toolbar from "@mui/material/Toolbar";
+import Tooltip from "@mui/material/Tooltip";
+import Typography from "@mui/material/Typography";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import SettingsIcon from "@mui/icons-material/Settings";
+import TuneIcon from "@mui/icons-material/Tune";
+import { format } from "date-fns";
+import { de } from "date-fns/locale";
+import ChordSheet from "@/components/live/ChordSheet";
+import KeyPicker from "@/components/live/KeyPicker";
+import SongSettings, { songTempo } from "@/components/live/SongSettings";
+import { fetchLiveSetlist, NetworkError } from "@/lib/client/api";
+import { deletePref, getPref, keyPrefKey, loadSavedSetlist, saveSetlist, setPref } from "@/lib/client/liveStore";
+import { keyName } from "@/lib/chordpro/music";
+import { prepareSong, resolveKeys, type KeySettings, type PreparedSong } from "@/lib/chordpro/sheet";
+import type { LiveSetlist, LiveSong } from "@/lib/liveTypes";
+import { colors } from "@/theme";
+
+const TEXT_SIZES = [14, 16, 18, 20, 22, 25, 28, 32];
+const DEFAULT_TEXT_SIZE = 18;
+const posKey = (eventId: number) => `live-pos:${eventId}`;
+/** Keys that move on / back (scroll a screen, or go to the next song). Bluetooth page turners send one of these pairs, depending on their mode. */
+const NEXT_KEYS = new Set(["ArrowRight", "ArrowDown", "PageDown", " ", "MediaTrackNext"]);
+const PREV_KEYS = new Set(["ArrowLeft", "ArrowUp", "PageUp", "MediaTrackPrevious"]);
+
+type Loaded =
+  | { state: "loading" }
+  | { state: "ready"; setlist: LiveSetlist; offline: boolean }
+  | { state: "error"; message: string };
+
+/** Room left above a section that is scrolled to the top. */
+const STOP_MARGIN = 8;
+
+/**
+ * Where a song scrolls on with one footswitch step (see step() in LiveSetlistView), or null at its end (start).
+ */
+function nextScrollTop(slot: HTMLElement, dir: 1 | -1): number | null {
+  const top = slot.scrollTop;
+  const height = slot.clientHeight;
+  const max = slot.scrollHeight - height;
+  if (dir > 0 ? top >= max - 2 : top <= 2) return null;
+
+  const base = slot.getBoundingClientRect().top - top;
+  const pos = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    return { top: r.top - base, bottom: r.bottom - base };
+  };
+  const blocks = [...slot.querySelectorAll("[data-block]")];
+  const stops = (els: Element[]) => els.map(pos);
+
+  if (dir > 0) {
+    const bottom = top + height;
+    // the first block cut off at the bottom; if it already starts at the top (taller than the screen), its first
+    // line that is cut off
+    const cut = (items: { top: number; bottom: number }[]) =>
+      items.find((b) => b.bottom > bottom + 1 && b.top > top + STOP_MARGIN + 1);
+    const blockStops = stops(blocks);
+    let stop = cut(blockStops);
+    if (!stop) {
+      const open = blocks.find((_, k) => blockStops[k].top <= top + STOP_MARGIN + 1 && blockStops[k].bottom > bottom + 1);
+      if (open) stop = cut(stops([...open.children]));
+    }
+    const target = stop ? stop.top - STOP_MARGIN : top + height * 0.85;
+    return Math.min(max, Math.max(target, top + 1));
+  }
+
+  // backward: the earliest stop from which the screen still reaches down to the current top
+  const earliest = top - height + STOP_MARGIN;
+  const fits = (items: { top: number }[]) => items.map((b) => b.top - STOP_MARGIN).filter((t) => t >= earliest && t < top - 1);
+  const blockFits = fits(stops(blocks));
+  let target = blockFits.length ? Math.min(...blockFits) : null;
+  if (target === null) {
+    const lineFits = fits(stops(blocks.flatMap((b) => [...b.children])));
+    target = lineFits.length ? Math.min(...lineFits) : top - height * 0.85;
+  }
+  return Math.max(0, target);
+}
+
+function songNotice(song: LiveSong) {
+  if (song.chordProStatus === "ok") return undefined;
+  if (song.chordProStatus === "failed") {
+    return <Alert severity="warning">Die ChordPro-Datei dieses Liedes konnte nicht aus ChurchTools geladen werden.</Alert>;
+  }
+  return (
+    <Alert severity="info">
+      Für dieses Lied gibt es in ChurchTools keine ChordPro-Datei (.cho oder .chordpro). Lade eine im Arrangement
+      {song.arrangement ? ` „${song.arrangement}“` : ""} hoch, damit es hier mit Akkorden erscheint.
+    </Alert>
+  );
+}
+
+export default function LiveSetlistView({ eventId }: { eventId: number }) {
+  const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
+  /** Song on screen. */
+  const [songIndex, setSongIndex] = useState(0);
+  const [viewport, setViewport] = useState({ w: 0, h: 0 });
+  const slotRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const [keyPrefs, setKeyPrefs] = useState<Record<string, KeySettings>>({});
+  const [textSize, setTextSize] = useState(DEFAULT_TEXT_SIZE);
+  const [keyPicker, setKeyPicker] = useState<{ song: number; anchor: HTMLElement } | null>(null);
+  const [settingsAnchor, setSettingsAnchor] = useState<HTMLElement | null>(null);
+  const [songMenu, setSongMenu] = useState<HTMLElement | null>(null);
+  const swiperRef = useRef<HTMLDivElement>(null);
+  const restored = useRef(false);
+
+  // the saved copy first (opens at once, also offline), then the current state from ChurchTools
+  useEffect(() => {
+    const controller = new AbortController();
+    let hasSaved = false;
+    void loadSavedSetlist(eventId).then((saved) => {
+      if (saved && !controller.signal.aborted) {
+        hasSaved = true;
+        setLoaded((l) => (l.state === "ready" ? l : { state: "ready", setlist: saved, offline: false }));
+      }
+    });
+    fetchLiveSetlist(eventId, controller.signal)
+      .then((setlist) => {
+        setLoaded({ state: "ready", setlist, offline: false });
+        void saveSetlist(setlist);
+      })
+      .catch(async (err: unknown) => {
+        if (controller.signal.aborted) return;
+        const saved = hasSaved ? null : await loadSavedSetlist(eventId);
+        if (err instanceof NetworkError) {
+          setLoaded((l) =>
+            l.state === "ready" ? { ...l, offline: true }
+              : saved ? { state: "ready", setlist: saved, offline: true }
+              : { state: "error", message: "Keine Verbindung, und dieses Event ist noch nicht auf dem Gerät gespeichert." },
+          );
+        } else {
+          setLoaded((l) => (l.state === "ready" ? l : { state: "error", message: err instanceof Error ? err.message : String(err) }));
+        }
+      });
+    return () => controller.abort();
+  }, [eventId]);
+
+  useEffect(() => { void getPref("textSize", DEFAULT_TEXT_SIZE).then(setTextSize); }, []);
+
+  const setlist = loaded.state === "ready" ? loaded.setlist : null;
+  const songs = useMemo(() => setlist?.songs ?? [], [setlist]);
+
+  const prepared = useMemo<(PreparedSong | null)[]>(
+    () => songs.map((s) => (s.chordPro ? prepareSong(s.chordPro.text, s.key) : null)),
+    [songs],
+  );
+
+  // the device's key choices of these songs
+  useEffect(() => {
+    let current = true;
+    void Promise.all(songs.map(async (s) => {
+      const k = keyPrefKey(s.songId, s.arrangementId);
+      return [k, await getPref<KeySettings | null>(k, null)] as const;
+    })).then((entries) => {
+      if (!current) return;
+      const next: Record<string, KeySettings> = {};
+      for (const [k, v] of entries) if (v) next[k] = v;
+      setKeyPrefs(next);
+    });
+    return () => { current = false; };
+  }, [songs]);
+
+  const changeKey = (song: LiveSong, settings: KeySettings) => {
+    const k = keyPrefKey(song.songId, song.arrangementId);
+    setKeyPrefs((p) => ({ ...p, [k]: settings }));
+    void setPref(k, settings);
+  };
+  const resetKey = (song: LiveSong) => {
+    const k = keyPrefKey(song.songId, song.arrangementId);
+    setKeyPrefs((p) => { const n = { ...p }; delete n[k]; return n; });
+    void deletePref(k);
+  };
+
+  const changeTextSize = (step: -1 | 1) => {
+    const i = Math.max(0, Math.min(TEXT_SIZES.length - 1, TEXT_SIZES.indexOf(textSize) + step));
+    const size = TEXT_SIZES[i === -1 ? 2 : i];
+    setTextSize(size);
+    void setPref("textSize", size);
+  };
+  // --- navigation -----------------------------------------------------------------------------------------
+  //
+  // The songs sit side by side in a horizontal strip, one screen wide each; a song that is longer than the screen
+  // scrolls down. The footswitch scrolls the song on screen down by a screen (keeping a few lines for orientation)
+  // and, once its end is reached, moves on to the next song; backwards the same way.
+
+  const pad = viewport.w >= 600 ? 32 : 16;
+
+  const scrollToSong = useCallback((i: number, smooth: boolean, at: "top" | "bottom" | "keep" = "keep") => {
+    const el = swiperRef.current;
+    if (!el || !el.clientWidth) return;
+    const slot = slotRefs.current[i];
+    if (slot && at === "top") slot.scrollTop = 0;
+    if (slot && at === "bottom") slot.scrollTop = slot.scrollHeight;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({ left: i * el.clientWidth, behavior: smooth && !reduce ? "smooth" : "auto" });
+  }, []);
+
+  const songIndexRef = useRef(songIndex);
+  useEffect(() => { songIndexRef.current = songIndex; }, [songIndex]);
+
+  // the screen size (and whether the songs can be laid out at all)
+  useLayoutEffect(() => {
+    const el = swiperRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setViewport({ w: el.clientWidth, h: el.clientHeight }));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [loaded.state]);
+
+  // keep the song on screen when the size changes; on first opening, the song that was open last time
+  useLayoutEffect(() => {
+    if (!viewport.w || !songs.length) return;
+    if (!restored.current) {
+      restored.current = true;
+      const saved = Number(sessionStorage.getItem(posKey(eventId)) ?? 0);
+      const song = Math.max(0, Math.min(songs.length - 1, Number.isFinite(saved) ? saved : 0));
+      setSongIndex(song);
+      songIndexRef.current = song;
+    }
+    scrollToSong(songIndexRef.current, false);
+  }, [songs.length, eventId, scrollToSong, viewport.w]);
+
+  const onScroll = () => {
+    const el = swiperRef.current;
+    if (!el || !el.clientWidth || !songs.length) return;
+    const i = Math.max(0, Math.min(songs.length - 1, Math.round(el.scrollLeft / el.clientWidth)));
+    if (i === songIndex) return;
+    setSongIndex(i);
+    try { sessionStorage.setItem(posKey(eventId), String(i)); } catch { /* private mode */ }
+  };
+
+  /**
+   * One step of the footswitch: within the song, on to the next screen, else on to the next song (or back).
+   *
+   * Forward, the first section that does not fit on the screen completely moves to the top, so a verse or chorus is
+   * never split across two screens if it fits on one. A section taller than the screen is moved on line by line
+   * the same way. Backward, the screen before is shown so that it ends with the section above the current top.
+   */
+  const step = useCallback((dir: 1 | -1) => {
+    const i = songIndexRef.current;
+    const slot = slotRefs.current[i];
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (slot) {
+      const target = nextScrollTop(slot, dir);
+      if (target !== null) {
+        slot.scrollTo({ top: target, behavior: reduce ? "auto" : "smooth" });
+        return;
+      }
+    }
+    const song = i + dir;
+    if (song < 0 || song >= songs.length) return;
+    scrollToSong(song, true, dir > 0 ? "top" : "bottom");
+  }, [songs.length, scrollToSong]);
+
+  // footswitch / page turner: they send arrow keys, page up/down or space, depending on their mode
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (keyPicker || settingsAnchor || songMenu) return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return;
+      const next = NEXT_KEYS.has(e.key) && !(e.key === " " && e.shiftKey);
+      const prev = PREV_KEYS.has(e.key) || (e.key === " " && e.shiftKey);
+      if (!next && !prev) return;
+      e.preventDefault();
+      step(next ? 1 : -1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [step, keyPicker, settingsAnchor, songMenu]);
+
+  // --- render ---------------------------------------------------------------------------------------------
+
+  const current = songs[songIndex];
+  const currentPrepared = prepared[songIndex] ?? null;
+  const currentKeys = current && currentPrepared
+    ? resolveKeys(currentPrepared, keyPrefs[keyPrefKey(current.songId, current.arrangementId)] ?? null)
+    : null;
+  const { tempo, time } = current ? songTempo(current, currentPrepared) : { tempo: "", time: "" };
+  const capo = currentKeys && currentPrepared?.writtenKey ? currentKeys.semitones : 0;
+  const eventDate = setlist?.event.startDate ? new Date(setlist.event.startDate) : null;
+  const subtitle = [
+    songs.length ? `Lied ${songIndex + 1}/${songs.length}` : null,
+    tempo ? `${tempo} BPM` : null,
+    time ? `Takt ${time}` : null,
+    setlist?.event.name,
+    eventDate && !Number.isNaN(eventDate.getTime()) ? format(eventDate, "EEE d. MMM, HH:mm", { locale: de }) : null,
+  ].filter(Boolean).join(" · ");
+
+  const dialogSong = keyPicker ? songs[keyPicker.song] : null;
+  const dialogPrepared = keyPicker ? prepared[keyPicker.song] : null;
+  const dialogPref = dialogSong ? keyPrefs[keyPrefKey(dialogSong.songId, dialogSong.arrangementId)] ?? null : null;
+  const dialogKeys = dialogPrepared ? resolveKeys(dialogPrepared, dialogPref) : null;
+
+  return (
+    <Box sx={{ height: "100dvh", display: "flex", flexDirection: "column", bgcolor: "#fff" }}>
+      <AppBar position="static">
+        <Toolbar sx={{ minHeight: { xs: 56, sm: 64 }, gap: 0.5, px: { xs: 0.5, sm: 1.5 } }}>
+          <Tooltip title="Zur Event-Liste">
+            <IconButton component={Link} href="/live" aria-label="Zur Event-Liste">
+              <ArrowBackIcon />
+            </IconButton>
+          </Tooltip>
+          <ButtonBase
+            onClick={(e) => setSongMenu(e.currentTarget)}
+            disabled={!songs.length}
+            aria-haspopup="menu"
+            aria-label={`Lied wählen. ${current ? current.title : ""}, ${subtitle}`}
+            sx={{ flex: 1, minWidth: 0, justifyContent: "flex-start", textAlign: "left", borderRadius: "10px", px: 1, py: 0.5, gap: 0.5 }}
+          >
+            <Box sx={{ minWidth: 0 }}>
+              <Typography component="h1" sx={{ fontWeight: 700, fontSize: { xs: "1rem", sm: "1.1rem" } }} noWrap>
+                {current?.title ?? setlist?.event.name ?? "Live"}
+              </Typography>
+              <Typography variant="body2" color="text.secondary" noWrap sx={{ fontSize: "0.8rem" }}>
+                {subtitle || "\u00a0"}
+              </Typography>
+            </Box>
+            {songs.length > 0 && <ExpandMoreIcon sx={{ color: colors.onSurfaceVariant, flexShrink: 0 }} />}
+          </ButtonBase>
+          {current && currentPrepared && currentKeys && (
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<TuneIcon />}
+              onClick={(e) => setKeyPicker({ song: songIndex, anchor: e.currentTarget })}
+              aria-haspopup="dialog"
+              aria-label={`Tonart ändern (jetzt ${keyName(currentKeys.key, currentPrepared.german)}${capo ? `, Capo ${capo}` : ""})`}
+              sx={{ flexShrink: 0, borderRadius: "8px", whiteSpace: "nowrap", minWidth: 0 }}
+            >
+              <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>Tonart&nbsp;</Box>
+              {keyName(currentKeys.key, currentPrepared.german)}
+              {capo > 0 && (
+                // the chords as written in the file, played with this capo, sound in the chosen key
+                <Box component="span" sx={{ fontWeight: 400, ml: 0.75, color: colors.onSurfaceVariant }}>Capo {capo}</Box>
+              )}
+            </Button>
+          )}
+          <Tooltip title="Einstellungen">
+            <IconButton
+              onClick={(e) => setSettingsAnchor(e.currentTarget)}
+              aria-label="Einstellungen und Liedinfos"
+              aria-haspopup="dialog"
+            >
+              <SettingsIcon />
+            </IconButton>
+          </Tooltip>
+        </Toolbar>
+      </AppBar>
+
+      {loaded.state === "loading" && <LinearProgress />}
+      {loaded.state === "error" && (
+        <Box sx={{ p: 2 }}>
+          <Alert severity="error">{loaded.message}</Alert>
+        </Box>
+      )}
+      {loaded.state === "ready" && loaded.offline && (
+        <Alert severity="info" sx={{ borderRadius: 0, py: 0 }}>
+          Offline: gespeicherter Stand vom {format(new Date(loaded.setlist.fetchedAt), "d. MMM, HH:mm", { locale: de })}
+        </Alert>
+      )}
+      {loaded.state === "ready" && songs.length === 0 && (
+        <Box sx={{ p: 2 }}>
+          <Alert severity="info">Im Ablaufplan dieses Events sind keine Lieder eingeplant.</Alert>
+        </Box>
+      )}
+
+      <Box
+        ref={swiperRef}
+        onScroll={onScroll}
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          display: "flex",
+          overflowX: "auto",
+          overflowY: "hidden",
+          scrollSnapType: "x mandatory",
+          overscrollBehaviorX: "contain",
+          scrollbarWidth: "none",
+          "&::-webkit-scrollbar": { display: "none" },
+        }}
+      >
+        {viewport.w > 0 && songs.map((song, i) => {
+          const p = prepared[i];
+          const pref = keyPrefs[keyPrefKey(song.songId, song.arrangementId)] ?? null;
+          const keys = p ? resolveKeys(p, pref) : null;
+          return (
+            <Box
+              key={`${song.position}-${song.songId}`}
+              ref={(el: HTMLDivElement | null) => { slotRefs.current[i] = el; }}
+              role="group"
+              aria-roledescription="Lied"
+              aria-label={`${i + 1} von ${songs.length}: ${song.title}`}
+              aria-hidden={i !== songIndex ? true : undefined}
+              sx={{
+                flex: "0 0 auto",
+                width: viewport.w,
+                height: "100%",
+                overflowY: "auto",
+                overscrollBehaviorY: "contain",
+                scrollSnapAlign: "start",
+                scrollSnapStop: "always",
+                borderRight: i < songs.length - 1 ? `1px solid ${colors.outlineVariant}` : "none",
+                boxSizing: "border-box",
+                px: `${pad}px`,
+              }}
+            >
+              <Box sx={{ maxWidth: 960, mx: "auto", "--sheet-size": `${textSize}px` }}>
+                <ChordSheet prepared={p} keys={keys} notice={songNotice(song)} />
+              </Box>
+            </Box>
+          );
+        })}
+      </Box>
+
+      {songs.length > 0 && (
+        <Box
+          component="nav"
+          aria-label="Lieder blättern"
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            borderTop: `1px solid ${colors.outlineVariant}`,
+            bgcolor: colors.surfaceLow,
+            px: 0.5,
+            pb: "env(safe-area-inset-bottom)",
+          }}
+        >
+          <IconButton onClick={() => scrollToSong(songIndex - 1, true, "top")} disabled={songIndex === 0} aria-label="Vorheriges Lied">
+            <ChevronLeftIcon />
+          </IconButton>
+          <Box sx={{ display: "flex", gap: 0.75, alignItems: "center" }} aria-hidden>
+            {songs.map((s, i) => (
+              <Box
+                key={i}
+                onClick={() => scrollToSong(i, true, "top")}
+                title={s.title}
+                sx={{
+                  width: i === songIndex ? 18 : 8,
+                  height: 8,
+                  borderRadius: 4,
+                  bgcolor: i === songIndex ? colors.accent : colors.outlineVariant,
+                  transition: "width 150ms",
+                  cursor: "pointer",
+                }}
+              />
+            ))}
+          </Box>
+          <IconButton onClick={() => scrollToSong(songIndex + 1, true, "top")} disabled={songIndex >= songs.length - 1} aria-label="Nächstes Lied">
+            <ChevronRightIcon />
+          </IconButton>
+        </Box>
+      )}
+
+      <Menu anchorEl={songMenu} open={!!songMenu} onClose={() => setSongMenu(null)}>
+        {songs.map((s, i) => (
+          <MenuItem
+            key={i}
+            selected={i === songIndex}
+            onClick={() => { setSongMenu(null); scrollToSong(i, false, "top"); }}
+          >
+            <ListItemText
+              primary={`${i + 1}. ${s.title}`}
+              secondary={s.chordProStatus === "ok" ? s.arrangement : "keine Akkorde"}
+            />
+          </MenuItem>
+        ))}
+      </Menu>
+
+      {dialogSong && dialogPrepared && dialogKeys && (
+        <KeyPicker
+          anchorEl={keyPicker?.anchor ?? null}
+          prepared={dialogPrepared}
+          keys={dialogKeys}
+          customized={dialogPref !== null}
+          onChange={(s) => changeKey(dialogSong, s)}
+          onReset={() => resetKey(dialogSong)}
+          onClose={() => setKeyPicker(null)}
+        />
+      )}
+
+      <SongSettings
+        anchorEl={settingsAnchor}
+        song={current ?? null}
+        prepared={currentPrepared}
+        keys={currentKeys}
+        textSize={textSize}
+        canShrink={textSize > TEXT_SIZES[0]}
+        canGrow={textSize < TEXT_SIZES[TEXT_SIZES.length - 1]}
+        onTextSize={changeTextSize}
+        onClose={() => setSettingsAnchor(null)}
+      />
+    </Box>
+  );
+}

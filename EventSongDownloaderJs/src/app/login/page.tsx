@@ -5,14 +5,17 @@ import LoginForm from "@/components/LoginForm";
 import { getBranding, getLogo } from "@/lib/server/branding";
 import { getConfig } from "@/lib/server/config";
 import { getCurrentUser } from "@/lib/server/auth";
+import { safeReturnPath } from "@/lib/returnPath";
 
 export const metadata: Metadata = {
   title: "Anmelden – Event Song Downloader",
 };
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: PageProps<"/login">) {
+  const { next } = await searchParams;
+  const returnPath = safeReturnPath(typeof next === "string" ? next : null);
   const user = await getCurrentUser();
-  if (user) redirect("/");
+  if (user) redirect(returnPath);
 
   // both are cached in memory, so this is cheap after the first request
   const [{ churchName }, logo] = await Promise.all([getBranding(), getLogo()]);
@@ -35,7 +38,7 @@ export default async function LoginPage() {
         bgcolor: "background.default",
       }}
     >
-      <LoginForm churchToolsUrl={churchToolsUrl} churchName={churchName} hasLogo={logo !== null} />
+      <LoginForm returnPath={returnPath} churchToolsUrl={churchToolsUrl} churchName={churchName} hasLogo={logo !== null} />
     </Box>
   );
 }

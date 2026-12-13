@@ -21,10 +21,13 @@ import { login, submitTotp } from "@/lib/client/api";
 import { branding } from "@/lib/branding";
 
 export default function LoginForm({
+  returnPath,
   churchToolsUrl,
   churchName,
   hasLogo,
 }: {
+  /** Path of this app to open after the login (checked on the server). */
+  returnPath: string;
   churchToolsUrl: string | null;
   churchName: string;
   /** Decided on the server, so a missing logo never renders a broken image (even before hydration). */
@@ -68,7 +71,7 @@ export default function LoginForm({
         await submitTotp(code.trim());
       }
       // Keep the loading state until the navigation has happened.
-      router.replace("/");
+      router.replace(returnPath);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

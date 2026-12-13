@@ -11,15 +11,24 @@ import IconButton from "@mui/material/IconButton";
 import Toolbar from "@mui/material/Toolbar";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
+import LogoutIcon from "@mui/icons-material/Logout";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import { logout } from "@/lib/client/api";
 import { branding } from "@/lib/branding";
 import { colors } from "@/theme";
 import type { SessionUser } from "@/lib/types";
 
-export default function AppHeader({ user }: { user: SessionUser }) {
+/** The app's two sections: the PDF/SongBeamer download and the Live chord sheets. */
+const SECTIONS = [
+  { href: "/", label: "Download", match: (p: string) => p === "/" },
+  { href: "/live", label: "Live", match: (p: string) => p.startsWith("/live") },
+];
+
+/** `user` is null in the Live section while the device is offline and does not know who is logged in. */
+export default function AppHeader({ user }: { user: SessionUser | null }) {
   const [loggingOut, setLoggingOut] = useState(false);
-  const onSettings = usePathname().startsWith("/settings");
+  const pathname = usePathname();
+  const onSettings = pathname.startsWith("/settings");
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -35,8 +44,8 @@ export default function AppHeader({ user }: { user: SessionUser }) {
 
   return (
     <AppBar position="sticky">
-      <Toolbar sx={{ height: 64, gap: { xs: 1.5, sm: 2 }, px: { xs: 2, sm: 3 } }}>
-        <Link href="/" aria-label="Zur Liederauswahl" style={{ display: "flex" }}>
+      <Toolbar sx={{ height: 64, gap: { xs: 1, sm: 2 }, px: { xs: 1.5, sm: 3 } }}>
+        <Link href="/" aria-label="Zur Liederauswahl" style={{ display: "flex", flexShrink: 0 }}>
           <Image
             src="/fecg-logo.png"
             alt={branding.churchShortName}
@@ -46,29 +55,50 @@ export default function AppHeader({ user }: { user: SessionUser }) {
             style={{ height: 40, width: "auto" }}
           />
         </Link>
-        <Box sx={{ width: "1px", height: 28, bgcolor: "rgba(0,0,0,0.12)" }} />
+        <Box sx={{ width: "1px", height: 28, bgcolor: "rgba(0,0,0,0.12)", flexShrink: 0 }} />
         <Typography
           variant="h6"
           component="h1"
-          sx={{ flexGrow: 1, fontSize: { xs: "1.05rem", sm: "1.25rem" } }}
+          sx={{ display: { xs: "none", md: "block" }, fontSize: "1.25rem" }}
           noWrap
         >
           Songs
-          <Box
-            component="span"
-            sx={{ display: { xs: "none", sm: "inline" }, fontWeight: 400, color: "text.secondary" }}
-          >
+          <Box component="span" sx={{ fontWeight: 400, color: "text.secondary" }}>
             {" – "}
             {branding.appName}
           </Box>
         </Typography>
-        <Typography
-          variant="body2"
-          sx={{ display: { xs: "none", sm: "block" }, fontWeight: 500 }}
-          noWrap
-        >
-          {user.firstName} {user.lastName}
-        </Typography>
+        <Box component="nav" aria-label="Bereiche" sx={{ display: "flex", gap: 0.5, flexGrow: 1 }}>
+          {SECTIONS.map((s) => {
+            const active = s.match(pathname);
+            return (
+              <Button
+                key={s.href}
+                component={Link}
+                href={s.href}
+                aria-current={active ? "page" : undefined}
+                sx={{
+                  px: 1.5,
+                  minWidth: 0,
+                  color: active ? colors.primary : colors.onSurfaceVariant,
+                  bgcolor: active ? colors.accentLow : "transparent",
+                  "&:hover": { bgcolor: active ? "#dcecef" : "rgba(0,0,0,0.04)" },
+                }}
+              >
+                {s.label}
+              </Button>
+            );
+          })}
+        </Box>
+        {user && (
+          <Typography
+            variant="body2"
+            sx={{ display: { xs: "none", sm: "block" }, fontWeight: 500 }}
+            noWrap
+          >
+            {user.firstName} {user.lastName}
+          </Typography>
+        )}
         <Tooltip title="Einstellungen und Liedersynchronisierung">
           <IconButton
             component={Link}
@@ -80,10 +110,16 @@ export default function AppHeader({ user }: { user: SessionUser }) {
             <SettingsOutlinedIcon />
           </IconButton>
         </Tooltip>
+        <Tooltip title="Abmelden">
+          <IconButton onClick={handleLogout} disabled={loggingOut} aria-label="Abmelden" sx={{ display: { xs: "inline-flex", sm: "none" } }}>
+            <LogoutIcon />
+          </IconButton>
+        </Tooltip>
         <Button
           onClick={handleLogout}
           disabled={loggingOut}
           sx={{
+            display: { xs: "none", sm: "inline-flex" },
             color: colors.onSurface,
             "&:hover": { color: colors.primary, backgroundColor: "transparent" },
           }}

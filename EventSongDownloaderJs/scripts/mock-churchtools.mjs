@@ -174,17 +174,22 @@ const SONG_BY_ID = new Map(ALL_SONGS.map((s) => [s.id, s]));
 
 const ARR_NAMES = ['Original', 'Lead Sheet', 'Akustik'];
 const arrId = (song, local) => song.id * 10 + local; // local = 1..3
-const fileId = (song, local, idx) => song.id * 100 + local * 10 + idx; // idx 0 = .sng, 1 = .pdf, 2 = chords .pdf
+const fileId = (song, local, idx) => song.id * 100 + local * 10 + idx; // idx 0 = .sng, 1 = .pdf, 2 = chords .pdf, 3 = ChordPro
 // songs with an even id get a second PDF (chords) in their planned arrangement
 const hasChordsPdf = (song, local) => song.id % 2 === 0 && local === song.planned && !song.broken && !song.noPdfPlanned;
+// ChordPro files (Live section): every song but "Reckless Love" and the special songs has one in its first
+// arrangement ("Original", key G); songs 1-4 also in their planned arrangement. Songs 5-8 thereby test the
+// fallback to another arrangement (and the transposition to the planned key).
+const hasChordPro = (song, local) => song.id <= 8 && (local === 1 || (local === song.planned && song.id <= 4));
 const hash = (id) => crypto.createHash('md5').update(`mock-file-${id}`).digest('hex');
 const fileUrl = (id) => `${PUBLIC_URL}/?q=public/filedownload&id=${id}&filename=${hash(id)}`;
 
 function makeFile(song, local, idx) {
   const id = fileId(song, local, idx);
-  const isPdf = idx >= 1;
+  const isPdf = idx === 1 || idx === 2;
+  const isChordPro = idx === 3;
   const suffix = (local === 1 ? '' : local === 2 ? ' LEAD' : ' AKUSTIK') + (idx === 2 ? ' Akkorde' : '');
-  let ext = isPdf ? 'pdf' : 'sng';
+  let ext = isPdf ? 'pdf' : isChordPro ? (local === 1 ? 'cho' : 'chordpro') : 'sng';
   // exactly one file with an upper-case extension: Amazing Grace, planned arrangement (local 2)
   if (isPdf && song.upperPdfExt && local === song.planned) ext = 'PDF';
   const base = song.upperPdfExt && ext === 'PDF' ? song.name.toLowerCase() : song.name;
@@ -209,6 +214,7 @@ function makeSong(song) {
     const files = [makeFile(song, local, 0)];
     if (!(isPlanned && song.noPdfPlanned)) files.push(makeFile(song, local, 1));
     if (hasChordsPdf(song, local)) files.push(makeFile(song, local, 2));
+    if (hasChordPro(song, local)) files.push(makeFile(song, local, 3));
     arrangements.push({
       id: arrId(song, local),
       name: ARR_NAMES[local - 1],
@@ -627,6 +633,92 @@ function handleAgendaExportDownload(req, res, url) {
   res.end(zip);
 }
 
+// ChordPro text of a mock song. The lyrics are placeholders (no real song texts); the chords follow the usual
+// I-V-vi-IV progressions in the arrangement's key, so transposing and the capo can be tried out.
+const NOTES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+function chordProText(song, local) {
+  const keyRoot = [7, 2, 9][local - 1]; // G, D, A as in makeSong
+  const german = song.id === 6; // one song in German chord names (H instead of B)
+  const n = (deg, q = '') => {
+    let name = NOTES[(keyRoot + deg) % 12];
+    if (german) name = name === 'B' ? 'H' : name === 'Bb' ? 'B' : name;
+    return name + q;
+  };
+  const I = n(0), IV = n(5), V = n(7), vi = n(9, 'm'), ii = n(2, 'm'), V7 = n(7, '7'), IVmaj = n(5, 'maj7');
+  const Vsl = `${n(7)}/${n(11)}`;
+  /** Many more verses, choruses, a bridge, a tab and a pre-chorus: a song that needs many pages. */
+  function longPart() {
+    return [
+      '{start_of_bridge: Pre-Chorus}',
+      `[${IV}]Ein Pre-Chorus mit [${V}]steigender Spannung, [${vi}]Zeile für Zei[${V}]le`,
+      `[${IV}]bis zum nächsten [${V}]Refrain [${V7}]`,
+      '{end_of_bridge}',
+      '',
+      ...Array.from({ length: 10 }, (_, v) => [
+        `{start_of_verse: Verse ${v + 3}}`,
+        `[${I}]Strophe ${v + 3}, erste Zeile mit [${V}]etwas mehr Text als [${vi}]sonst, damit sie [${IV}]umbricht`,
+        `die [${I}]zweite Zeile [${Vsl}]geht hier [${vi}]weiter und [${IV}]weiter`,
+        `[${ii}]dritte Zeile, [${IV}]kurz`,
+        `und die [${IV}]vierte Zeile [${V}]führt zu[${V7}]rück zum [${I}]Anfang`,
+        '{end_of_verse}',
+        '',
+        ...(v % 2 === 1
+          ? ['{start_of_chorus: Chorus 2}', `[${IV}]Ein zweiter Re[${I}]frain, [${V}]länger als der [${vi}]erste`, `[${IV}]mit vier [${I}]Zeilen [${V}]Text`, `[${IV}]und noch ei[${I}]ner [${V}]Zeile`, `[${ii}]bis zum [${V}]Schluss[${I}]akkord`, '{end_of_chorus}', '']
+          : ['{chorus}', '']),
+      ]).flat(),
+      '{start_of_tab: Riff}',
+      'e|-----------------|-----------------|',
+      'B|-----3-----3-----|-----3-----3-----|',
+      'G|---0---0-----0---|---0---0-----0---|',
+      'D|-----------------|-----------------|',
+      'A|-----------------|-----------------|',
+      'E|-3---------------|-3---------------|',
+      '{end_of_tab}',
+      '',
+    ];
+  }
+  const capo = song.id === 4 && local === 1 ? 2 : 0;
+  const lines = [
+    `{title: ${song.name}}`,
+    '{artist: Mock Autor, Zweiter Autor}',
+    `{key: ${n(0)}}`,
+    ...(capo ? [`{capo: ${capo}}`] : []),
+    '{tempo: 72}',
+    '{time: 4/4}',
+    `{copyright: ${2000 + song.id} Mock Music Publishing}`,
+    `{ccli: ${7000000 + song.id}}`,
+    '',
+    '{comment: Intro}',
+    `[${I}] [${V}] [${vi}] [${IV}]`,
+    '',
+    '{start_of_verse: Verse 1}',
+    `[${I}]Hier steht die [${V}]erste Zeile der [${vi}]Strophe [${IV}]`,
+    `und [${I}]hier die zweite, sie [${Vsl}]ist ein [${vi}]wenig län[${IV}]ger als die erste`,
+    `die [${ii}]dritte Zeile [${IV}]führt zum [${V}]Re[${V7}]frain`,
+    '{end_of_verse}',
+    '',
+    '{start_of_chorus}',
+    `[${IV}]Das ist der Re[${I}]frain, er [${V}]wird oft gesun[${vi}]gen`,
+    `[${IV}]Platz für [${I}]Text, der [${V}]Melodie ent[${I}]lang`,
+    '{end_of_chorus}',
+    '',
+    'Verse 2',
+    `[${I}]Die zweite Strophe [${V}]kommt ohne Ab[${vi}]schnitts-Anweisung [${IV}]aus`,
+    `und [${I}]steht unter einer [${V}]Überschrift als [${IV}]Text`,
+    '',
+    '{chorus}',
+    '',
+    ...(song.id % 2 === 1
+      ? ['Bridge', `[${IVmaj}]Eine Bridge mit [${I}]anderen [${V}]Akkorden`, `[${IVmaj}]und einem [${V}]Halt [N.C.]`, '{comment_italic: 2x wiederholen}', '']
+      : []),
+    // "Heilig, heilig, heilig" is a very long song, to see how the Live view pages through it
+    ...(song.id === 8 ? longPart() : []),
+    '{comment_box: Schluss: langsamer werden}',
+    `[${IV}] [${V}] [${I}]`,
+  ];
+  return lines.join('\n') + '\n';
+}
+
 function handleFileDownload(req, res, url) {
   if (!isAuthed(req)) {
     res.writeHead(302, { Location: '/?q=login' });
@@ -636,8 +728,13 @@ function handleFileDownload(req, res, url) {
   const song = SONG_BY_ID.get(Math.floor(id / 100));
   const local = Math.floor(id / 10) % 10;
   const idx = id % 10;
-  if (!song || local < 1 || local > 3 || (local === 3 && song.planned !== 3) || idx > 2 || (idx === 2 && !hasChordsPdf(song, local))) {
+  if (!song || local < 1 || local > 3 || (local === 3 && song.planned !== 3) || idx > 3 || (idx === 2 && !hasChordsPdf(song, local)) || (idx === 3 && !hasChordPro(song, local))) {
     return sendJson(res, 404, { message: 'File not found' });
+  }
+  if (idx === 3) {
+    const cho = Buffer.from(chordProText(song, local), 'utf8');
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': cho.length });
+    return res.end(cho);
   }
   if (idx === 0) {
     const sng = Buffer.from(`#LangCount=1\r\n#Title=${song.name}\r\n#Arrangement=${ARR_NAMES[local - 1]}\r\n---\r\nMock song file\r\n`, 'utf8');

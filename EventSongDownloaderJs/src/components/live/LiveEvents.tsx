@@ -1,0 +1,246 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import ButtonBase from "@mui/material/ButtonBase";
+import Dialog from "@mui/material/Dialog";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import DialogTitle from "@mui/material/DialogTitle";
+import LinearProgress from "@mui/material/LinearProgress";
+import ToggleButton from "@mui/material/ToggleButton";
+import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
+import Typography from "@mui/material/Typography";
+import CloudDoneOutlinedIcon from "@mui/icons-material/CloudDoneOutlined";
+import CloudOffOutlinedIcon from "@mui/icons-material/CloudOffOutlined";
+import FilterListIcon from "@mui/icons-material/FilterList";
+import { addDays, format } from "date-fns";
+import { de } from "date-fns/locale";
+import { fetchLiveEvents, NetworkError } from "@/lib/client/api";
+import { getPref, listSavedSetlists, setPref } from "@/lib/client/liveStore";
+import type { LiveEvent } from "@/lib/liveTypes";
+import { colors } from "@/theme";
+import { InstallHint, UpdateReady } from "./PwaNotices";
+
+/** Which events the list shows: weekdays (0 = Sunday, as Date.getDay) and how many weeks ahead. Saved per device. */
+interface EventFilter { days: number[]; weeks: number }
+const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
+const DEFAULT_FILTER: EventFilter = { days: ALL_DAYS, weeks: 4 };
+const WEEK_CHOICES = [1, 2, 3, 4, 6, 8];
+const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Monday first
+/** The list starts this many days before today (an evening service is still there the next morning). */
+const DAYS_BACK = 1;
+/** An event leaves the list this long after it ended. */
+const HIDE_AFTER_END_HOURS = 6;
+const FILTER_PREF = "eventsFilter";
+
+const ymd = (d: Date) => format(d, "yyyy-MM-dd");
+const dayName = (day: number, form: "EEEEEE" | "EEEE") => format(new Date(2024, 0, 7 + day), form, { locale: de }); // 7 Jan 2024 is a Sunday
+
+function filterSummary(f: EventFilter): string {
+  const days = f.days.length === 7 ? "Alle Tage" : WEEKDAY_ORDER.filter((d) => f.days.includes(d)).map((d) => dayName(d, "EEEEEE")).join(", ");
+  return `${days} · ${f.weeks} ${f.weeks === 1 ? "Woche" : "Wochen"}`;
+}
+
+const notOver = (e: { startDate: string; endDate: string }) =>
+  Date.parse(e.endDate || e.startDate) > Date.now() - HIDE_AFTER_END_HOURS * 3600_000;
+
+function EventRow({ event, songs, saved }: { event: Omit<LiveEvent, "songs">; songs?: number; saved: boolean }) {
+  const start = new Date(event.startDate);
+  return (
+    <ButtonBase
+      component={Link}
+      href={`/live?event=${event.id}`}
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "flex-start",
+        textAlign: "left",
+        gap: 2,
+        p: 2,
+        borderRadius: "12px",
+        bgcolor: colors.surfaceContainer,
+        transition: "background-color 120ms",
+        "&:hover": { bgcolor: colors.surfaceHigh },
+      }}
+    >
+      <Box sx={{ minWidth: 56, textAlign: "center", flexShrink: 0 }}>
+        <Typography variant="caption" sx={{ display: "block", textTransform: "uppercase", fontWeight: 600 }} color="text.secondary">
+          {format(start, "EEE", { locale: de })}
+        </Typography>
+        <Typography sx={{ fontSize: "1.9rem", fontWeight: 700, lineHeight: 1.1, color: colors.accent }}>
+          {format(start, "d")}
+        </Typography>
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1 }}>
+          {format(start, "MMM", { locale: de })}
+        </Typography>
+      </Box>
+      <Box sx={{ minWidth: 0, flex: 1 }}>
+        <Typography sx={{ fontWeight: 700 }}>{event.name || "Event ohne Namen"}</Typography>
+        <Typography variant="body2" color="text.secondary">
+          {format(start, "EEEE, HH:mm", { locale: de })} Uhr
+          {songs !== undefined && ` · ${songs} ${songs === 1 ? "Lied" : "Lieder"}`}
+        </Typography>
+      </Box>
+      {saved && (
+        <Box
+          component="span"
+          title="Auf diesem Gerät gespeichert, auch offline verfügbar"
+          sx={{ display: "flex", alignItems: "center", gap: 0.5, color: colors.onSurfaceVariant, fontSize: "0.8rem", flexShrink: 0 }}
+        >
+          <CloudDoneOutlinedIcon fontSize="small" />
+          <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>Offline verfügbar</Box>
+        </Box>
+      )}
+    </ButtonBase>
+  );
+}
+
+export default function LiveEvents() {
+  const [filter, setFilterState] = useState<EventFilter | null>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [events, setEvents] = useState<LiveEvent[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [saved, setSaved] = useState<{ event: Omit<LiveEvent, "songs">; songs: number }[]>([]);
+
+  useEffect(() => {
+    void getPref<EventFilter>(FILTER_PREF, DEFAULT_FILTER).then((f) => setFilterState({ ...DEFAULT_FILTER, ...f }));
+    void listSavedSetlists().then((list) => setSaved(list.map((s) => ({ event: s.event, songs: s.songs.length }))));
+  }, []);
+
+  const weeks = filter?.weeks;
+  const daysKey = filter ? [...filter.days].sort().join(",") : undefined;
+  useEffect(() => {
+    if (!weeks || !daysKey) return;
+    const controller = new AbortController();
+    const from = addDays(new Date(), -DAYS_BACK);
+    const to = addDays(new Date(), weeks * 7);
+    fetchLiveEvents(ymd(from), ymd(to), daysKey.split(",").map(Number), controller.signal)
+      .then((list) => {
+        setOffline(false);
+        setError(null);
+        setEvents(list.filter(notOver));
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        if (err instanceof NetworkError) setOffline(true);
+        else setError(err instanceof Error ? err.message : String(err));
+      });
+    return () => controller.abort();
+  }, [weeks, daysKey]);
+
+  const setFilter = (next: EventFilter) => {
+    setFilterState(next);
+    void setPref(FILTER_PREF, next);
+  };
+
+  const savedIds = new Set(saved.map((s) => s.event.id));
+  const list = offline
+    ? saved.filter((s) => s.songs > 0 && notOver(s.event))
+    : (events ?? [])
+      // hides a weekday at once while the list reloads
+      .filter((e) => !filter || filter.days.includes(new Date(e.startDate).getDay()))
+      .map(({ songs, ...event }) => ({ event, songs }));
+  const loading = !offline && !error && (filter === null || events === null);
+
+  return (
+    <Box>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", mb: 0.5 }}>
+        <Typography variant="h5" component="h2" sx={{ flex: 1, fontSize: { xs: "1.3rem", sm: "1.5rem" } }}>
+          Live
+        </Typography>
+        {filter && !offline && (
+          <Button
+            variant="outlined"
+            startIcon={<FilterListIcon />}
+            onClick={() => setFilterOpen(true)}
+            aria-haspopup="dialog"
+            aria-label={`Filter: ${filterSummary(filter)}`}
+          >
+            {filterSummary(filter)}
+          </Button>
+        )}
+      </Box>
+      <Typography color="text.secondary" sx={{ mb: 2 }}>
+        {offline
+          ? "Keine Verbindung: hier sind die Events, die auf diesem Gerät gespeichert sind."
+          : "Wähle ein Event: seine Lieder erscheinen mit Akkorden, zum Durchwischen."}
+      </Typography>
+
+      <UpdateReady />
+      <InstallHint />
+
+      {offline && (
+        <Alert severity="info" icon={<CloudOffOutlinedIcon />} sx={{ mb: 2 }}>
+          Offline. Geöffnete Events bleiben auf dem Gerät gespeichert.
+        </Alert>
+      )}
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      {loading && <LinearProgress sx={{ mb: 2 }} />}
+      {!loading && list.length === 0 && (
+        <Typography color="text.secondary" sx={{ py: 2 }}>
+          {offline
+            ? "Auf diesem Gerät ist noch kein Event gespeichert. Öffne ein Event, solange du online bist."
+            : `In den nächsten ${filter?.weeks ?? DEFAULT_FILTER.weeks} Wochen gibt es keine Events mit Liedern.`}
+        </Typography>
+      )}
+
+      <Box component="nav" aria-label="Events" sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+        {list.map(({ event, songs }) => (
+          <EventRow key={event.id} event={event} songs={songs} saved={savedIds.has(event.id)} />
+        ))}
+      </Box>
+
+      {filter && (
+        <Dialog open={filterOpen} onClose={() => setFilterOpen(false)} maxWidth="xs" fullWidth aria-labelledby="filter-title">
+          <DialogTitle id="filter-title">Events filtern</DialogTitle>
+          <DialogContent>
+            <Typography variant="subtitle2" component="h3" id="filter-days" sx={{ mb: 1 }}>Wochentage</Typography>
+            <ToggleButtonGroup
+              aria-labelledby="filter-days"
+              value={filter.days}
+              onChange={(_, days: number[]) => { if (days.length) setFilter({ ...filter, days }); }}
+              size="small"
+              fullWidth
+              color="primary"
+            >
+              {WEEKDAY_ORDER.map((d) => (
+                <ToggleButton key={d} value={d} aria-label={dayName(d, "EEEE")} sx={{ px: 0 }}>
+                  {dayName(d, "EEEEEE")}
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
+            <Button
+              size="small"
+              onClick={() => setFilter({ ...filter, days: ALL_DAYS })}
+              disabled={filter.days.length === 7}
+              sx={{ mt: 0.5 }}
+            >
+              Alle Tage
+            </Button>
+            <Typography variant="subtitle2" component="h3" id="filter-weeks" sx={{ mt: 2, mb: 1 }}>Wochen im Voraus</Typography>
+            <ToggleButtonGroup
+              aria-labelledby="filter-weeks"
+              value={filter.weeks}
+              exclusive
+              onChange={(_, w: number | null) => { if (w) setFilter({ ...filter, weeks: w }); }}
+              size="small"
+              fullWidth
+              color="primary"
+            >
+              {WEEK_CHOICES.map((w) => <ToggleButton key={w} value={w}>{w}</ToggleButton>)}
+            </ToggleButtonGroup>
+          </DialogContent>
+          <DialogActions sx={{ px: 3, pb: 2 }}>
+            <Button onClick={() => setFilter(DEFAULT_FILTER)}>Standard</Button>
+            <Button variant="contained" onClick={() => setFilterOpen(false)}>Fertig</Button>
+          </DialogActions>
+        </Dialog>
+      )}
+    </Box>
+  );
+}

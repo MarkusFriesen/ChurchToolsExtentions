@@ -1,0 +1,126 @@
+/*
+ * Chord sheet in the manner of a SongSelect chord chart and the ChordPro reference PDF: section headings in bold,
+ * chords in bold above the syllable they belong to, the chorus marked with a bar at its left edge, comments on a
+ * grey ground.
+ *
+ * A long song scrolls down in the song view (LiveSetlistView). Sizes are in em of the sheet, so the text size
+ * setting scales everything.
+ */
+
+.sheet {
+  font-size: var(--sheet-size, 18px);
+  line-height: 1.35;
+  color: #1c1c19;
+  padding: 0.9em 0 1.5em;
+}
+
+.section {
+  break-inside: avoid;
+  margin: 0 0 1.1em;
+}
+
+.label {
+  /* a heading never ends a page */
+  break-after: avoid;
+  font-weight: 700;
+  font-size: 0.9em;
+  margin: 0 0 0.2em;
+  color: #1c1c19;
+}
+
+.chorus {
+  border-left: 3px solid #1eb1c6;
+  padding-left: 0.7em;
+}
+
+.recall {
+  font-style: italic;
+  color: #3d484e;
+}
+
+.line {
+  /* chords and their words stay on one page */
+  break-inside: avoid;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  min-height: 1.35em;
+}
+
+.lineWithChords {
+  /* room for the chord row above the words */
+  padding-top: 0.05em;
+}
+
+.word {
+  display: inline-flex;
+  align-items: flex-end;
+}
+
+.piece {
+  display: inline-flex;
+  flex-direction: column;
+}
+
+.chord {
+  font-weight: 700;
+  color: #006780;
+  font-size: 0.92em;
+  line-height: 1.25;
+  white-space: pre;
+  padding-right: 0.45em;
+}
+
+.lyric {
+  white-space: pre;
+  /* keeps a chord without a syllable (end of line) on the chord row */
+  min-height: 1.35em;
+}
+
+.empty {
+  height: 0.7em;
+}
+
+.comment {
+  display: inline-block;
+  background: #e9e9eb;
+  border-radius: 4px;
+  padding: 0.05em 0.45em;
+  margin: 0.15em 0;
+  font-size: 0.9em;
+}
+
+.commentItalic {
+  font-style: italic;
+  color: #3d484e;
+}
+
+.commentBox {
+  display: inline-block;
+  border: 1px solid #6d797e;
+  border-radius: 4px;
+  padding: 0.05em 0.45em;
+  margin: 0.15em 0;
+  font-size: 0.9em;
+}
+
+.tab {
+  font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  font-size: 0.8em;
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.footer {
+  break-inside: avoid;
+  margin-top: 1.5em;
+  padding-top: 0.6em;
+  border-top: 1px solid #bcc8cf;
+  font-size: 0.7em;
+  color: #3d484e;
+}
+
+.footer p {
+  margin: 0.1em 0;
+}
+

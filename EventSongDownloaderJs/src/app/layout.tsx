@@ -1,19 +1,42 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { AppRouterCacheProvider } from "@mui/material-nextjs/v16-appRouter";
+import ServiceWorker from "@/components/ServiceWorker";
 import Providers from "./providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Event Song Downloader",
+  applicationName: "Songs",
+  appleWebApp: { capable: true, title: "Songs", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
+  icons: { icon: [{ url: "/icon.png" }, { url: "/icon-192.png", sizes: "192x192" }], apple: "/apple-touch-icon.png" },
+  // Next writes only mobile-web-app-capable; older iOS versions need the apple- name for a full-screen launch
+  other: { "apple-mobile-web-app-capable": "yes" },
 };
+
+export const viewport: Viewport = {
+  themeColor: "#ffffff",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
+// Chrome offers installing once per page load, possibly before the app has started: keep the offer for the
+// install button (src/lib/client/pwa.ts).
+const keepInstallOffer =
+  "addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__songsInstall=e});";
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="de">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: keepInstallOffer }} />
+      </head>
       <body>
         <AppRouterCacheProvider>
           <Providers>{children}</Providers>
         </AppRouterCacheProvider>
+        <ServiceWorker />
       </body>
     </html>
   );

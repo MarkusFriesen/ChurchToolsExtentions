@@ -8,6 +8,16 @@ import type {
   Song,
   SongBeamerExportRequest,
 } from "@/lib/types";
+import type { LiveEvent, LiveSetlist } from "@/lib/liveTypes";
+import { clearSavedSetlists } from "@/lib/client/liveStore";
+
+/** The server could not be reached (offline, or the server is down). */
+export class NetworkError extends Error {
+  constructor() {
+    super("Der Server ist nicht erreichbar.");
+    this.name = "NetworkError";
+  }
+}
 
 interface RequestOptions {
   /** Auth endpoints must not trigger the "redirect to /login on 401" behaviour. */
@@ -46,13 +56,13 @@ export async function request(
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
-    throw new Error("Der Server ist nicht erreichbar.");
+    throw new NetworkError();
   }
 
   if (response.status === 401 && !isAuthEndpoint) {
-    // Hard navigation on purpose: resets all client state.
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.assign("/login");
+    // Hard navigation on purpose: resets all client state. The Live section comes back to where it was after the login.
+    const here = window.location.pathname + window.location.search;
+    window.location.assign(here.startsWith("/live") ? `/login?next=${encodeURIComponent(here)}` : "/login");
     // The page is navigating away; never resolve so callers don't flash an error.
     return new Promise<Response>(() => {});
   }
@@ -97,6 +107,8 @@ export function submitTotp(code: string): Promise<LoginResponse> {
 }
 
 export async function logout(): Promise<void> {
+  // the saved setlists of the Live section belong to the person who logs out
+  await clearSavedSetlists();
   const response = await request("/api/auth/logout", postJson(), {
     isAuthEndpoint: true,
   });
@@ -128,6 +140,22 @@ export async function fetchAgenda(
 
 export function fetchSongs(eventId: number, signal?: AbortSignal): Promise<Song[]> {
   return requestJson<Song[]>(`/api/events/${eventId}/songs`, undefined, { signal });
+}
+
+/** Events of the Live list: in the range, on the given weekdays (0 = Sunday), with at least one song. */
+export function fetchLiveEvents(from: string, to: string, days: number[], signal?: AbortSignal): Promise<LiveEvent[]> {
+  const query = new URLSearchParams({
+    from,
+    to,
+    days: days.join(","),
+    tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  });
+  return requestJson<LiveEvent[]>(`/api/live/events?${query}`, undefined, { signal });
+}
+
+/** An event with its songs and their ChordPro texts. */
+export function fetchLiveSetlist(eventId: number, signal?: AbortSignal): Promise<LiveSetlist> {
+  return requestJson<LiveSetlist>(`/api/live/events/${eventId}`, undefined, { signal });
 }
 
 /**
