@@ -1,6 +1,6 @@
-# EventSongDownloaderJs
+# Songs for ChurchTools: documentation
 
-A standalone Next.js app in front of a ChurchTools instance, for the worship team: **Live chord sheets** of an event's songs (transpose, footswitch, page sync between devices, offline as an installable app), the songs of an agenda as **one merged PDF**, a **SongBeamer export**, and a **song folder sync** for SongBeamer. It replaces the former .NET tools of this repository (`EventSongDownloader`, `DownloadAllSongBeamerFiles`; removed, see the git history), with one important difference: **no ChurchTools credentials are stored anywhere**. Each user logs in with their own ChurchTools account, and the app runs as a single Docker container that can be hosted on the internet. For an overview, see the [repository README](../README.md).
+A standalone Next.js app in front of a ChurchTools instance, for the worship team: **Live chord sheets** of an event's songs (transpose, footswitch, page sync between devices, offline as an installable app), the songs of an agenda as **one merged PDF**, a **SongBeamer export**, and a **song folder sync** for SongBeamer. It replaces the former .NET tools of this repository (`EventSongDownloader`, `DownloadAllSongBeamerFiles`; removed, see the git history), with one important difference: **no ChurchTools credentials are stored anywhere**. Each user logs in with their own ChurchTools account, and the app runs as a single Docker container that can be hosted on the internet. For an overview, see the [README](README.md).
 
 - Per-user ChurchTools login (username/password, including two-factor authentication with a TOTP code)
 - No credentials in config files or environment; the password is never stored or logged
@@ -327,7 +327,7 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
 ## Project structure
 
 ```text
-EventSongDownloaderJs/
+./
 ├── Dockerfile, docker-compose.yml     # production-like deployment (uses .env)
 ├── docker-compose.mock.yml            # app + mock ChurchTools, no setup needed
 ├── .env.example                       # all environment variables

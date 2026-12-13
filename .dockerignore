@@ -18,3 +18,13 @@ scripts
 !scripts/build-sw.mjs
 !scripts/sw.src.js
 .impeccable
+# local data, image tarballs and leftovers that are not part of the app
+data
+*.tar
+*.tar.gz
+.github
+.vs
+.vscode
+ChurchToolsExtentions
+ChurchToolsExtentionsTests
+DownloadAllSongBeamerFiles

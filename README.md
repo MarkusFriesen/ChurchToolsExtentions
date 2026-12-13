@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="EventSongDownloaderJs/public/icon-512.png" alt="Songs app icon: a chord sheet on teal" width="120" height="120">
+  <img src="public/icon-512.png" alt="Songs app icon: a chord sheet on teal" width="120" height="120">
 </p>
 
 <h1 align="center">Songs for ChurchTools</h1>
@@ -29,8 +29,6 @@ A self-hosted web app that puts itself in front of your church's ChurchTools ins
 next service on their phone or iPad and get exactly the songs on its agenda, in order, in the planned
 arrangement. The tech team keeps the SongBeamer song folder in sync. Everyone logs in with their own
 ChurchTools account, so the app stores **no passwords and no API keys**.
-
-The code lives in [`EventSongDownloaderJs/`](EventSongDownloaderJs).
 
 ## ✨ What it does
 
@@ -82,7 +80,6 @@ A built-in mock ChurchTools server comes with events, agendas, chord sheets and 
 don't need a real instance.
 
 ```bash
-cd EventSongDownloaderJs
 docker compose -f docker-compose.mock.yml up --build
 ```
 
@@ -97,7 +94,6 @@ Open <http://localhost:3000> and log in:
 ## 🏠 Run it for your church
 
 ```bash
-cd EventSongDownloaderJs
 cp .env.example .env      # set CHURCHTOOLS_URL and SESSION_SECRET
 docker compose up -d --build
 ```
@@ -110,9 +106,9 @@ lives in the container's memory.
 
 | | |
 |---|---|
-| [App README](EventSongDownloaderJs/README.md) | Features in detail, configuration, local development, API reference, security notes, troubleshooting |
-| [Production deployment](EventSongDownloaderJs/README.Production.md) | Step by step on a server with Traefik (Docker labels, Let's Encrypt) |
-| [Product notes](EventSongDownloaderJs/PRODUCT.md) | Who the app is for and the design principles |
+| [Documentation](DOCUMENTATION.md) | Features in detail, configuration, local development, API reference, security notes, troubleshooting |
+| [Production deployment](README.Production.md) | Step by step on a server with Traefik (Docker labels, Let's Encrypt) |
+| [Product notes](PRODUCT.md) | Who the app is for and the design principles |
 
 **Built with** Next.js (App Router) · React · MUI · iron-session · pdf-lib ·
 [@churchtools/churchtools-client](https://www.npmjs.com/package/@churchtools/churchtools-client).
@@ -139,6 +135,6 @@ download, and writing the day's `Schedule.col` files into a local folder (`--age
 ---
 
 <p align="center">
-  <img src="EventSongDownloaderJs/public/icon-192.png" alt="" width="40" height="40"><br>
+  <img src="public/icon-192.png" alt="" width="40" height="40"><br>
   <sub>Made for worship teams that plan their services in ChurchTools.</sub>
 </p>

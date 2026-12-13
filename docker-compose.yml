@@ -1,5 +1,8 @@
 # Production-like deployment. Copy .env.example to .env and fill it in first.
 #   docker compose up -d --build
+# fixed project name, so the container and the `songs` volume keep their names wherever the repo lives
+name: event-song-downloader
+
 services:
   app:
     build: .

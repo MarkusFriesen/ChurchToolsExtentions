@@ -12,6 +12,12 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // not part of the app: agent worktrees, build output of the removed .NET projects, local data
+    ".claude/**",
+    "ChurchToolsExtentions/**",
+    "ChurchToolsExtentionsTests/**",
+    "DownloadAllSongBeamerFiles/**",
+    "data/**",
   ]),
 ]);
 

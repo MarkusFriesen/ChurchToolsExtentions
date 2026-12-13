@@ -1,9 +1,9 @@
 # Deploying behind Traefik
 
-How to run EventSongDownloaderJs in production on a Linux server, behind a Traefik instance
+How to run the app in production on a Linux server, behind a Traefik instance
 that already runs there. The examples use placeholders: replace `songs.example.org`,
 `203.0.113.10`, the SSH user `deploy` and `your-church.church.tools` with your own values.
-For what the app does and how to run it locally, see [README.md](README.md).
+For what the app does and how to run it locally, see [DOCUMENTATION.md](DOCUMENTATION.md).
 
 ## The server
 
@@ -64,7 +64,7 @@ doesn't resolve yet, the ACME challenge fails and the browser shows
 
 ## 1. Build and save the image (Windows)
 
-Run these from `c:\code\ChurchToolsExtentions\SongExtention\EventSongDownloaderJs`:
+Run these from the repository root:
 
 ```powershell
 docker build --platform linux/amd64 -t event-song-downloader:latest .
