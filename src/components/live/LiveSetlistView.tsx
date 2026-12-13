@@ -158,6 +158,22 @@ function songNotice(song: LiveSong, t: Messages["live"]["setlist"]) {
   );
 }
 
+/** How the top bar moves into and out of full screen. */
+const BAR_MOTION = "320ms cubic-bezier(0.2, 0, 0, 1)";
+const BAR_FADE = "200ms ease";
+
+/** A button of the top bar: fades out and gives up its width in full screen. */
+function barItem(hidden: boolean) {
+  return {
+    display: "flex",
+    flexShrink: 0,
+    overflow: "hidden",
+    maxWidth: hidden ? 0 : 320,
+    opacity: hidden ? 0 : 1,
+    transition: `max-width ${BAR_MOTION}, opacity ${BAR_FADE}`,
+  };
+}
+
 export default function LiveSetlistView({ eventId }: { eventId: number }) {
   const { t: { live: { setlist: t, dateFormats } }, dateLocale } = useI18n();
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
@@ -284,13 +300,25 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
   const songIndexRef = useRef(songIndex);
   useEffect(() => { songIndexRef.current = songIndex; }, [songIndex]);
 
-  // the screen size (and whether the songs can be laid out at all)
+  // the screen size (and whether the songs can be laid out at all). A new width (rotation, window) applies at once.
+  // A new height alone waits until it has settled: the bars change it on every frame while they slide in and out of
+  // full screen, and laying out every song again on each of those frames made the animation stutter.
   useLayoutEffect(() => {
     const el = swiperRef.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => setViewport({ w: el.clientWidth, h: el.clientHeight }));
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    let width = 0;
+    const apply = () => {
+      width = el.clientWidth;
+      setViewport({ w: width, h: el.clientHeight });
+    };
+    const observer = new ResizeObserver(() => {
+      clearTimeout(settle);
+      if (width > 0 && el.clientWidth === width) settle = setTimeout(apply, 150);
+      else apply();
+    });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => { observer.disconnect(); clearTimeout(settle); };
   }, [loaded.state]);
 
   // keep the song on screen when the size changes; on first opening, the song that was open last time
@@ -438,6 +466,16 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
     setFullScreen((f) => !f);
   };
 
+  // the key of every song, kept as the same objects between renders: the sheets (memo) then draw again only when
+  // their song or key changes, not on every tap, scroll or full-screen switch
+  const songKeys = useMemo(
+    () => songs.map((song, i) => {
+      const p = prepared[i];
+      return p ? resolveKeys(p, keyPrefs[keyPrefKey(song.songId, song.arrangementId)] ?? null) : null;
+    }),
+    [songs, prepared, keyPrefs],
+  );
+
   // --- render ---------------------------------------------------------------------------------------------
 
   const current = songs[songIndex];
@@ -484,32 +522,67 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
         onInput={(e) => { e.currentTarget.value = ""; }}
         style={{ position: "fixed", top: 0, left: 0, width: 1, height: 1, opacity: 0, border: 0, padding: 0, fontSize: 16, pointerEvents: "none" }}
       />
-      <Collapse in={!fullScreen} sx={{ flexShrink: 0 }}>
-        <AppBar position="static">
-          <Toolbar sx={{ minHeight: { xs: 56, sm: 64 }, gap: 0.5, px: { xs: 0.5, sm: 1.5 } }}>
+      {/* in full screen the bar fades to transparent and shrinks to the song title: buttons, subtitle and line go */}
+      <AppBar
+        position="static"
+        sx={{
+          flexShrink: 0,
+          transition: `background-color ${BAR_MOTION}, border-color ${BAR_MOTION}`,
+          ...(fullScreen && { backgroundColor: "transparent", borderBottomColor: "transparent", backdropFilter: "none" }),
+          "@media (prefers-reduced-motion: reduce)": { transition: "none", "& *": { transition: "none !important" } },
+        }}
+      >
+        <Toolbar
+          sx={{
+            minHeight: "0 !important",
+            height: fullScreen ? 36 : { xs: 56, sm: 64 },
+            transition: `height ${BAR_MOTION}`,
+            gap: fullScreen ? 0 : 0.5,
+            px: { xs: 0.5, sm: 1.5 },
+          }}
+        >
+          <Box sx={barItem(fullScreen)} inert={fullScreen}>
             <Tooltip title={t.backToEvents}>
               <IconButton component={Link} href="/live" aria-label={t.backToEvents}>
                 <ArrowBackIcon />
               </IconButton>
             </Tooltip>
-            <ButtonBase
-              onClick={(e) => setSongMenu(e.currentTarget)}
-              disabled={!songs.length}
-              aria-haspopup="menu"
-              aria-label={t.chooseSong(current ? current.title : "", subtitle)}
-              sx={{ flex: 1, minWidth: 0, justifyContent: "flex-start", textAlign: "left", borderRadius: "10px", px: 1, py: 0.5, gap: 0.5 }}
-            >
-              <Box sx={{ minWidth: 0 }}>
-                <Typography component="h1" sx={{ fontWeight: 700, fontSize: { xs: "1rem", sm: "1.1rem" } }} noWrap>
-                  {current?.title ?? setlist?.event.name ?? "Live"}
-                </Typography>
-                <Typography variant="body2" color="text.secondary" noWrap sx={{ fontSize: "0.8rem" }}>
-                  {subtitle || "\u00a0"}
-                </Typography>
-              </Box>
-              {songs.length > 0 && <ExpandMoreIcon sx={{ color: colors.onSurfaceVariant, flexShrink: 0 }} />}
-            </ButtonBase>
-            {current && currentPrepared && currentKeys && (
+          </Box>
+          <ButtonBase
+            onClick={(e) => setSongMenu(e.currentTarget)}
+            disabled={!songs.length}
+            aria-haspopup="menu"
+            aria-label={t.chooseSong(current ? current.title : "", subtitle)}
+            sx={{ flex: 1, minWidth: 0, justifyContent: "flex-start", textAlign: "left", borderRadius: "10px", px: 1, py: fullScreen ? 0 : 0.5, gap: 0.5, transition: `padding ${BAR_MOTION}` }}
+          >
+            <Box sx={{ minWidth: 0 }}>
+              <Typography component="h1" sx={{ fontWeight: 700, fontSize: { xs: "1rem", sm: "1.1rem" } }} noWrap>
+                {current?.title ?? setlist?.event.name ?? "Live"}
+              </Typography>
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                noWrap
+                aria-hidden={fullScreen || undefined}
+                sx={{
+                  fontSize: "0.8rem",
+                  lineHeight: 1.43,
+                  maxHeight: fullScreen ? 0 : "1.43em",
+                  opacity: fullScreen ? 0 : 1,
+                  transition: `max-height ${BAR_MOTION}, opacity ${BAR_FADE}`,
+                }}
+              >
+                {subtitle || "\u00a0"}
+              </Typography>
+            </Box>
+            {songs.length > 0 && (
+              <ExpandMoreIcon
+                sx={{ color: colors.onSurfaceVariant, flexShrink: 0, opacity: fullScreen ? 0 : 1, transition: `opacity ${BAR_FADE}` }}
+              />
+            )}
+          </ButtonBase>
+          {current && currentPrepared && currentKeys && (
+            <Box sx={barItem(fullScreen)} inert={fullScreen}>
               <Button
                 variant="outlined"
                 size="small"
@@ -526,7 +599,9 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
                   <Box component="span" sx={{ fontWeight: 400, ml: 0.75, color: colors.onSurfaceVariant }}>{t.capo(capo)}</Box>
                 )}
               </Button>
-            )}
+            </Box>
+          )}
+          <Box sx={barItem(fullScreen)} inert={fullScreen}>
             <Tooltip title={t.settings}>
               <IconButton
                 onClick={(e) => setSettingsAnchor(e.currentTarget)}
@@ -536,9 +611,9 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
                 <SettingsIcon />
               </IconButton>
             </Tooltip>
-          </Toolbar>
-        </AppBar>
-      </Collapse>
+          </Box>
+        </Toolbar>
+      </AppBar>
 
       {loaded.state === "loading" && <LinearProgress />}
       {loaded.state === "error" && (
@@ -577,8 +652,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
       >
         {viewport.w > 0 && songs.map((song, i) => {
           const p = prepared[i];
-          const pref = keyPrefs[keyPrefKey(song.songId, song.arrangementId)] ?? null;
-          const keys = p ? resolveKeys(p, pref) : null;
+          const keys = songKeys[i] ?? null;
           return (
             <Box
               key={`${song.position}-${song.songId}`}
