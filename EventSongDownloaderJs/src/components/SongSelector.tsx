@@ -17,8 +17,9 @@ import ListSubheader from "@mui/material/ListSubheader";
 import Typography from "@mui/material/Typography";
 import Paper from "@mui/material/Paper";
 import DownloadIcon from "@mui/icons-material/Download";
+import FolderZipOutlined from "@mui/icons-material/FolderZipOutlined";
 import { useEventSongs } from "@/hooks/useEventSongs";
-import { mergeSongs, saveFile } from "@/lib/client/api";
+import { exportSongBeamer, mergeSongs, saveFile } from "@/lib/client/api";
 import { colors } from "@/theme";
 
 interface Selection {
@@ -46,6 +47,7 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const selectableRows = useMemo(() => rows.filter((row) => row.file !== null), [rows]);
 
@@ -98,6 +100,22 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
     }
   }
 
+  /** The agenda as a SongBeamer ZIP: schedule (Schedule.col) and the .sng files of all planned songs. */
+  async function downloadSongBeamer() {
+    if (!agenda || eventId === null || exporting) return;
+    setExporting(true);
+    setDownloadError(null);
+    try {
+      const fileName = `${agenda.name}.zip`;
+      const blob = await exportSongBeamer({ eventIds: [eventId], fileName });
+      saveFile(blob, fileName);
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setExporting(false);
+    }
+  }
+
   if (eventId === null) {
     return (
       <Typography color="text.secondary" sx={{ py: 2 }}>
@@ -132,8 +150,26 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
     <Paper sx={{ overflow: "hidden" }}>
       <List
         subheader={
-          <ListSubheader component="div" disableSticky>
-            {agenda.name}
+          <ListSubheader
+            component="div"
+            disableSticky
+            sx={{ display: "flex", alignItems: "center", gap: 2, py: 1, lineHeight: 1.4 }}
+          >
+            <Box sx={{ flex: 1, minWidth: 0 }}>{agenda.name}</Box>
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<FolderZipOutlined />}
+              loading={exporting}
+              loadingPosition="start"
+              disabled={downloading}
+              onClick={downloadSongBeamer}
+              title="Ablaufplan (Schedule.col) mit allen Liedern als .sng-Dateien, direkt in SongBeamer öffnen"
+              aria-label={`SongBeamer-ZIP für „${agenda.name}“ herunterladen`}
+              sx={{ flexShrink: 0 }}
+            >
+              SongBeamer-ZIP
+            </Button>
           </ListSubheader>
         }
       >
