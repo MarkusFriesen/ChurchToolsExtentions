@@ -3,12 +3,15 @@
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Divider from "@mui/material/Divider";
+import FormControlLabel from "@mui/material/FormControlLabel";
+import Switch from "@mui/material/Switch";
 import IconButton from "@mui/material/IconButton";
 import Popover from "@mui/material/Popover";
 import Typography from "@mui/material/Typography";
 import TextDecreaseIcon from "@mui/icons-material/TextDecrease";
 import TextIncreaseIcon from "@mui/icons-material/TextIncrease";
 import { keyName } from "@/lib/chordpro/music";
+import type { LiveSyncStatus } from "@/lib/client/useLiveSync";
 import type { PreparedSong, ResolvedKeys } from "@/lib/chordpro/sheet";
 import type { LiveSong } from "@/lib/liveTypes";
 import { colors } from "@/theme";
@@ -22,6 +25,8 @@ interface SongSettingsProps {
   canShrink: boolean;
   canGrow: boolean;
   onTextSize: (step: -1 | 1) => void;
+  /** "Seite synchronisieren" (Live sync): the switch, its connection and the others following along. */
+  sync: { on: boolean; status: LiveSyncStatus; others: string[]; onChange: (on: boolean) => void };
   /** Opens the footswitch test (FootswitchTest). */
   onTestFootswitch: () => void;
   onClose: () => void;
@@ -50,7 +55,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
  * arrangement, key and capo, tempo, copyright).
  */
 export default function SongSettings({
-  anchorEl, song, prepared, keys, textSize, canShrink, canGrow, onTextSize, onTestFootswitch, onClose,
+  anchorEl, song, prepared, keys, textSize, canShrink, canGrow, onTextSize, onTestFootswitch, sync, onClose,
 }: SongSettingsProps) {
   const meta = prepared?.song.meta;
   const german = prepared?.german ?? false;
@@ -80,6 +85,31 @@ export default function SongSettings({
             <TextIncreaseIcon />
           </IconButton>
         </Box>
+      </Box>
+
+      <Divider />
+      <Box sx={{ p: 2 }}>
+        <Typography variant="overline" color="text.secondary" component="h2">Gemeinsam blättern</Typography>
+        <FormControlLabel
+          control={<Switch checked={sync.on} onChange={(e) => sync.onChange(e.target.checked)} />}
+          label="Seite synchronisieren"
+          sx={{ ml: -0.5 }}
+        />
+        <Typography variant="body2" color="text.secondary">
+          Alle, die dieses Event offen haben und das eingeschaltet haben, sehen dieselbe Stelle: wer blättert,
+          blättert für alle. Die Tonart bleibt pro Gerät.
+        </Typography>
+        {sync.on && (
+          <Typography variant="body2" sx={{ mt: 0.75, fontWeight: 600 }} aria-live="polite">
+            {sync.status === "live"
+              ? sync.others.length
+                ? `Verbunden mit ${sync.others.join(", ")}`
+                : "Verbunden – noch niemand sonst."
+              : sync.status === "offline"
+                ? "Keine Verbindung – versucht es weiter."
+                : "Verbinde …"}
+          </Typography>
+        )}
       </Box>
 
       <Divider />

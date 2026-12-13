@@ -34,6 +34,8 @@
 }
 
 .recall {
+  /* a repeat marker is a whole section, not the heading of the next one */
+  break-after: auto;
   font-style: italic;
   color: #3d484e;
 }

@@ -1,0 +1,105 @@
+import type { SessionUser } from '@/lib/types';
+import { HttpError, handleRoute, readJsonObject } from '@/lib/server/http';
+import { joinRoom, parseClientId, parsePosition, publishMove, SyncError, type SyncEventName } from '@/lib/server/liveSync';
+import { getSession } from '@/lib/server/session';
+import { parseEventId } from '@/lib/server/validation';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+/** Keeps proxies from closing a quiet stream. */
+const HEARTBEAT_MS = 25_000;
+/** Safari holds back the first bytes of a stream until about 1 KB arrived: a comment of 2 KB opens it at once. */
+const OPENING_PADDING = `:${' '.repeat(2048)}\n\n`;
+
+async function requireUser(): Promise<SessionUser> {
+  const session = await getSession();
+  if (!session.jar || !session.user) throw new HttpError(401, 'unauthenticated');
+  return session.user;
+}
+
+function asHttp(err: unknown): never {
+  if (err instanceof SyncError) throw new HttpError(err.status, err.message);
+  throw err;
+}
+
+/**
+ * Live sync stream of an event (Server-Sent Events): `state` (the group's place, right after connecting), `move`
+ * (another device turned the page) and `presence` (the devices following along). `?client=` is the device's id.
+ */
+export async function GET(request: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
+  const { id } = await ctx.params;
+  return handleRoute(async () => {
+    const user = await requireUser();
+    const eventId = parseEventId(id);
+    let clientId: string;
+    try {
+      clientId = parseClientId(new URL(request.url).searchParams.get('client'));
+    } catch (err) {
+      asHttp(err);
+    }
+
+    const encoder = new TextEncoder();
+    let leave: (() => void) | null = null;
+    let heartbeat: ReturnType<typeof setInterval> | null = null;
+    let closed = false;
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const write = (text: string) => {
+          if (!closed) controller.enqueue(encoder.encode(text));
+        };
+        const send = (event: SyncEventName, data: unknown) => write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        const close = () => {
+          if (closed) return;
+          closed = true;
+          if (heartbeat) clearInterval(heartbeat);
+          leave?.();
+          try { controller.close(); } catch { /* already closed */ }
+        };
+
+        write(OPENING_PADDING);
+        write('retry: 3000\n\n');
+        try {
+          leave = joinRoom(eventId, { id: clientId, userId: user.id, name: user.firstName || 'Jemand', send });
+        } catch (err) {
+          send('presence', { clients: [], error: err instanceof Error ? err.message : String(err) });
+          close();
+          return;
+        }
+        heartbeat = setInterval(() => write(': ping\n\n'), HEARTBEAT_MS);
+        request.signal.addEventListener('abort', close);
+      },
+      cancel() {
+        closed = true;
+        if (heartbeat) clearInterval(heartbeat);
+        leave?.();
+      },
+    });
+
+    return new Response(stream, {
+      headers: {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        // no-transform: no compression, which would hold the events back
+        'Cache-Control': 'no-cache, no-store, no-transform',
+        'X-Accel-Buffering': 'no',
+      },
+    });
+  });
+}
+
+/** A device turned the page: `{ client, position, songId, index, block }`. The other devices follow. */
+export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
+  const { id } = await ctx.params;
+  return handleRoute(async () => {
+    const user = await requireUser();
+    const eventId = parseEventId(id);
+    const body = await readJsonObject(request);
+    try {
+      publishMove(eventId, parseClientId(body.client), user.id, parsePosition(body));
+    } catch (err) {
+      asHttp(err);
+    }
+    return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
+  });
+}

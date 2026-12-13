@@ -1,0 +1,5 @@
+/* One column at reading width; FitColumns widens it to the whole screen when it lays the sheet out in columns. */
+.fit {
+  max-width: 960px;
+  margin: 0 auto;
+}

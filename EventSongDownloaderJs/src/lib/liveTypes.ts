@@ -44,3 +44,31 @@ export interface LiveSetlist {
   songs: LiveSong[];
   fetchedAt: string;
 }
+
+/**
+ * A place in an event's song list, as the devices that follow each other (Live sync) exchange it: the song (by its
+ * agenda position and id, so lists fetched at different times still match) and the section at the top of the screen.
+ */
+export interface LiveSyncPosition {
+  /** Agenda position of the song (LiveSong.position). */
+  position: number;
+  songId: number;
+  /** Index in the song list, the fallback when position and id do not match. */
+  index: number;
+  /** Index of the section (data-block) at the top of the screen; 0 = start of the song. */
+  block: number;
+}
+
+/** Sync stream event `move` (and `state` right after connecting): where the group is now and who moved there. */
+export interface LiveSyncMove {
+  pos: LiveSyncPosition;
+  /** First name of the person who turned the page. */
+  by: string;
+  /** Sync client id of the device that turned the page. */
+  from: string;
+}
+
+/** Sync stream event `presence`: the devices following along in this event. */
+export interface LiveSyncPresence {
+  clients: { id: string; name: string }[];
+}
