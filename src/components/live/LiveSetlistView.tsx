@@ -272,15 +272,31 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
 
   const pad = viewport.w >= 600 ? 32 : 16;
 
+  /** The strip is on its way to a song. */
+  const sliding = useRef(false);
+  /** Others have not seen the end of the song yet, so a swipe must not go to the next one (`held`, see below). */
+  const holdRef = useRef(false);
+  /**
+   * Blocks sideways swipes while the song is held. Never while the strip is sliding: Safari stops a scroll where it is
+   * when the overflow changes, which left the screen stuck between two songs.
+   */
+  const applyHold = useCallback(() => {
+    if (swiperRef.current) swiperRef.current.style.overflowX = holdRef.current && !sliding.current ? "hidden" : "auto";
+  }, []);
+
   const scrollToSong = useCallback((i: number, smooth: boolean, at: "top" | "bottom" | "keep" = "keep") => {
     const el = swiperRef.current;
     if (!el || !el.clientWidth) return;
+    if (Math.abs(el.scrollLeft - i * el.clientWidth) > 1) {
+      sliding.current = true;
+      applyHold();
+    }
     const slot = slotRefs.current[i];
     if (slot && at === "top") slot.scrollTop = 0;
     if (slot && at === "bottom") slot.scrollTop = slot.scrollHeight;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.scrollTo({ left: i * el.clientWidth, behavior: smooth && !reduce ? "smooth" : "auto" });
-  }, []);
+  }, [applyHold]);
 
   const songIndexRef = useRef(songIndex);
   useEffect(() => { songIndexRef.current = songIndex; }, [songIndex]);
@@ -319,10 +335,13 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
     scrollToSong(songIndexRef.current, false);
   }, [songs.length, eventId, scrollToSong, viewport.w]);
 
+  const songAt = (el: HTMLElement) => Math.max(0, Math.min(songs.length - 1, Math.round(el.scrollLeft / Math.max(1, el.clientWidth))));
+
   const onScroll = () => {
     const el = swiperRef.current;
     if (!el || !el.clientWidth || !songs.length) return;
-    const i = Math.max(0, Math.min(songs.length - 1, Math.round(el.scrollLeft / el.clientWidth)));
+    const i = songAt(el);
+    sliding.current = true;
     scheduleSync();
     if (i === songIndex) return;
     if (!touch.current) leadSwipe(i);
@@ -380,8 +399,11 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
     /** What the others were last told this device sees. */
     sentView: "",
   });
-  /** A finger is on the sheet; the song it started on. */
-  const touch = useRef<{ song: number } | null>(null);
+  /**
+   * A finger is on the sheet; the song it started on. Once the browser scrolls with it (`panning`), Chrome reports no more
+   * touches, only the end of the scrolling.
+   */
+  const touch = useRef<{ song: number; x: number; panning?: boolean } | null>(null);
   /** What this device sees, as told to the others. */
   const [ownView, setOwnView] = useState<LiveSyncView | null>(null);
   function markOwnMove() { syncState.current.ownMoveAt = Date.now(); }
@@ -533,10 +555,18 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
     if (!syncOn) return;
     state.timer = setTimeout(() => {
       state.timer = null;
-      state.target = null;
       const el = swiperRef.current;
       if (!el || !el.clientWidth) return;
-      const i = Math.max(0, Math.min(songs.length - 1, Math.round(el.scrollLeft / el.clientWidth)));
+      const i = state.target?.song ?? songAt(el);
+      const between = Math.abs(el.scrollLeft - i * el.clientWidth) > 1;
+      // a finger holds the strip between two songs: goes on when it lets go
+      if (between && touch.current && (!touch.current.panning || "onscrollend" in window)) return;
+      state.target = null;
+      // whatever stopped the strip on its way, it never stays between two songs
+      if (between) el.scrollTo({ left: i * el.clientWidth, behavior: "instant" });
+      sliding.current = false;
+      applyHold();
+      if (i !== songIndex) setSongIndex(i);
       songIndexRef.current = i;
       const song = songs[i];
       const slot = slotRefs.current[i];
@@ -583,21 +613,33 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
   /** Somebody has not seen the end of the song yet: a swipe to the next song turns the page for the group instead. */
   const held = !!ownHere && othersHere.length > 0 && [ownHere, ...othersHere.map((o) => o.view)].some((r) => !r.atEnd);
 
+  useLayoutEffect(() => {
+    holdRef.current = held;
+    applyHold();
+  }, [held, applyHold, loaded.state]);
+
   const swipe = useRef<{ x: number; y: number } | null>(null);
-  const songAt = (el: HTMLElement) => Math.max(0, Math.min(songs.length - 1, Math.round(el.scrollLeft / Math.max(1, el.clientWidth))));
   const onSwipeStart = (e: React.TouchEvent<HTMLElement>) => {
-    touch.current ??= { song: songAt(e.currentTarget) };
+    if (!touch.current || touch.current.panning) touch.current = { song: songAt(e.currentTarget), x: e.touches[0].clientX };
     const inTab = (e.target as HTMLElement).closest("[data-scroll-x]");
     const { clientX: x, clientY: y } = e.touches[0];
-    swipe.current = held && e.touches.length === 1 && !(inTab && inTab.scrollWidth > inTab.clientWidth) ? { x, y } : null;
+    swipe.current = held && !sliding.current && e.touches.length === 1 && !(inTab && inTab.scrollWidth > inTab.clientWidth) ? { x, y } : null;
+  };
+  /** The finger is off the sheet. */
+  const onLetGo = (el: HTMLElement) => {
+    const from = touch.current;
+    touch.current = null;
+    if (!from) return;
+    if (songAt(el) !== from.song) leadSwipe(songAt(el));
+    if (sliding.current) scheduleSync();
   };
   const onSwipeEnd = (e: React.TouchEvent<HTMLElement>) => {
     const start = swipe.current;
     swipe.current = null;
     if (e.touches.length) return;
-    const from = touch.current;
-    touch.current = null;
-    if (from && songAt(e.currentTarget) !== from.song) leadSwipe(songAt(e.currentTarget));
+    // this person swiped while the strip was on its way to a place of the group: the swipe decides
+    if (touch.current && sliding.current && Math.abs(e.changedTouches[0].clientX - touch.current.x) >= SWIPE_MIN_PX) syncState.current.target = null;
+    onLetGo(e.currentTarget);
     if (!start) return;
     const dx = e.changedTouches[0].clientX - start.x;
     const dy = e.changedTouches[0].clientY - start.y;
@@ -827,14 +869,15 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
         onClick={onSheetClick}
         onTouchStart={onSwipeStart}
         onTouchEnd={onSwipeEnd}
-        onTouchCancel={() => { swipe.current = null; touch.current = null; }}
+        onTouchCancel={() => { swipe.current = null; if (touch.current) touch.current.panning = true; syncState.current.target = null; }}
+        onScrollEnd={(e) => { if (touch.current?.panning) onLetGo(swiperRef.current ?? e.currentTarget); }}
         tabIndex={-1}
         sx={{
           outline: "none",
           flex: 1,
           minHeight: 0,
           display: "flex",
-          overflowX: held ? "hidden" : "auto",
+          // overflowX: applyHold
           overflowY: "hidden",
           scrollSnapType: "x mandatory",
           overscrollBehaviorX: "contain",
