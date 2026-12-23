@@ -1,6 +1,6 @@
 import type { ChurchToolsClient } from '@churchtools/churchtools-client';
 import type { SessionUser } from '@/lib/types';
-import { getStatus } from '../churchtools';
+import { fetchWhoAmI, getStatus } from '../churchtools';
 import { HttpError } from '../http';
 
 /**
@@ -41,6 +41,12 @@ async function loadPermissions(client: ChurchToolsClient): Promise<SongPermissio
   const service = raw?.churchservice ?? {};
   const edit = ids(service['edit songcategory']);
   const view = [...new Set([...ids(service['view songcategory']), ...edit])];
+  // With an expired login ChurchTools does not answer 401 here but 200 with the (empty) rights of the anonymous
+  // user (id -1). That must lead to the login page, not count as "no permission" (and be cached as such).
+  if (view.length === 0) {
+    const { id } = await fetchWhoAmI(client);
+    if (typeof id !== 'number' || id <= 0) throw new HttpError(401, 'unauthenticated');
+  }
   return { view, edit };
 }
 

@@ -477,7 +477,11 @@ async function handle(req, res) {
   // --- authenticated API ------------------------------------------------------
   if (path.startsWith('/api/')) {
     const session = getSession(req);
-    if (!session || !session.authenticated) return unauthorized(res);
+    if (!session || !session.authenticated) {
+      // like ChurchTools: whoami answers 200 with the anonymous person
+      if (path === '/api/whoami' && method === 'GET') return sendJson(res, 200, { data: { id: -1, firstName: '', lastName: '' } });
+      return unauthorized(res);
+    }
 
     if (path === '/api/whoami' && method === 'GET') return sendJson(res, 200, { data: PERSONS[session.personId] });
 
@@ -1016,7 +1020,13 @@ async function handleSyncRoutes(req, res, url, path, method) {
   const isPermissions = path === '/api/permissions/global';
   if (!isSongs && !isFiles && !isPermissions) return false;
   const session = getSession(req);
-  if (!session || !session.authenticated) { unauthorized(res); return true; }
+  if (!session || !session.authenticated) {
+    // like ChurchTools: without a login this is no 401 but the (empty) rights of the anonymous user
+    if (isPermissions && method === 'GET') {
+      sendJson(res, 200, { data: { churchservice: { 'view songcategory': [], 'edit songcategory': [], 'view song statistics': false } } });
+    } else unauthorized(res);
+    return true;
+  }
 
   if (isPermissions && method === 'GET') {
     // like ChurchTools: lists of song category ids (only the keys the app reads)

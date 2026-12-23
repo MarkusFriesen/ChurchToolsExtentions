@@ -9,6 +9,7 @@ import { getStatus } from './churchtools';
 import { downloadChurchToolsFile, resolveChurchToolsUrl } from './download';
 import { HttpError } from './http';
 import { canEditCategory, canUploadToStore, type SongPermissions } from './songs/access';
+import { categoryIdOf } from './songs/catalog';
 import { CHORDPRO_TIMEOUT_MS, decodeText, isChordPro, MAX_CHORDPRO_BYTES } from './songs/chordpro';
 
 type Raw = Record<string, unknown>;
@@ -82,7 +83,7 @@ function toArrangement(raw: Raw): CtArrangement {
 const toSong = (raw: Raw): CtSong => ({
   id: num(raw.id),
   name: str(raw.name),
-  categoryId: isObject(raw.category) ? num(raw.category.id) || null : null,
+  categoryId: isObject(raw.category) ? categoryIdOf(raw.category.id) : null,
   arrangements: asArray(raw.arrangements).map(toArrangement),
 });
 

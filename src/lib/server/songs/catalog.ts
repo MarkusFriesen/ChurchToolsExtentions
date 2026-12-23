@@ -17,6 +17,9 @@ const posInt = (v: unknown): number | null => {
   return typeof n === 'number' && Number.isInteger(n) && n > 0 ? n : null;
 };
 
+/** Unlike other ids, a category id may be 0: it must not get lost, the edit right is checked against it. */
+export const categoryIdOf = (v: unknown): number | null => (v === 0 || v === '0' ? 0 : posInt(v));
+
 /** The file id: top-level `id`, otherwise the `id` query parameter of the download URL. */
 function fileIdOf(file: Raw, fileUrl: string): number | null {
   const direct = posInt(file.id);
@@ -35,7 +38,7 @@ export function toRemoteFiles(rawSong: unknown): RemoteFile[] {
   if (!songId) return [];
   const songName = str(rawSong.name);
   const category = isObject(rawSong.category) ? str(rawSong.category.name) || null : null;
-  const categoryId = isObject(rawSong.category) ? posInt(rawSong.category.id) : null;
+  const categoryId = isObject(rawSong.category) ? categoryIdOf(rawSong.category.id) : null;
   const files: RemoteFile[] = [];
   for (const arrangement of asArray(rawSong.arrangements)) {
     const arrangementId = posInt(arrangement.id);
