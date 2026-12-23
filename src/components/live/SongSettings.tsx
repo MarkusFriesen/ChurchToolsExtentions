@@ -69,7 +69,6 @@ export default function SongSettings({
   const german = prepared?.german ?? false;
   const authors = [...new Set([...(meta?.artists ?? []), ...(meta?.composers ?? []), ...(meta?.lyricists ?? [])])];
   const { tempo, time } = song ? songTempo(song, prepared) : { tempo: "", time: "" };
-  const capo = keys && keys.semitones > 0 && prepared?.writtenKey ? keys.semitones : 0;
 
   return (
     <Popover
@@ -148,8 +147,8 @@ export default function SongSettings({
               {song.arrangement && <Row label={st.arrangement}>{song.arrangement}</Row>}
               {song.chordPro?.otherArrangement && <Row label={st.chordsFrom}>{st.quoted(song.chordPro.arrangement)}</Row>}
               {keys ? <Row label={st.key}>{keyName(keys.key, german)}</Row> : song.key && <Row label={st.key}>{song.key}</Row>}
-              {capo > 0 && prepared?.writtenKey && (
-                <Row label={st.capo}>{st.capoShapes(capo, keyName(prepared.writtenKey, german))}</Row>
+              {keys && keys.capo > 0 && (
+                <Row label={st.capo}>{st.capoSounds(keys.capo, keyName(keys.songKey, german))}</Row>
               )}
               {tempo && <Row label={st.tempo}>{tempo} BPM</Row>}
               {time && <Row label={st.time}>{time}</Row>}
