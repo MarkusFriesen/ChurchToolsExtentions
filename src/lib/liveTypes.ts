@@ -15,6 +15,8 @@ export interface LiveChordPro {
   file: string;
   /** Name of the arrangement the file belongs to. */
   arrangement: string;
+  /** Id of that arrangement (missing in setlists saved by older versions of the app). */
+  arrangementId?: number;
   /** True when the file is not from the planned arrangement but from another one of the song. */
   otherArrangement: boolean;
   text: string;
@@ -36,6 +38,8 @@ export interface LiveSong {
   beat: string | null;
   chordPro: LiveChordPro | null;
   chordProStatus: LiveChordProStatus;
+  /** The user may edit the song's files in ChurchTools (missing in setlists saved by older versions of the app). */
+  canEdit?: boolean;
 }
 
 /** An event with its songs; saved on the device for offline use. */

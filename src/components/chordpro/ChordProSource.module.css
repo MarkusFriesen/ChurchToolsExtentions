@@ -1,0 +1,142 @@
+/*
+ * ChordPro source with colours: a text field with transparent text lies exactly on top of the coloured copy of its
+ * text. Both must break lines at the same places, so they share every property that affects the text's width, and
+ * the colours never change one (chords are made bolder with a stroke, not with another font weight). The copy sets
+ * the height and the page scrolls, so the two cannot scroll apart.
+ *
+ * The colours are those of the chord sheet (../live/ChordSheet.module.css).
+ */
+
+.source {
+  display: grid;
+  background: #fff;
+  border: 1px solid #bcc8cf;
+  border-radius: 12px;
+}
+
+.source:focus-within {
+  outline: 2px solid #006780;
+  outline-offset: 1px;
+}
+
+.copy,
+.input {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  border: 0;
+  padding: 16px 20px;
+  /* 16px or more: iOS zooms into text fields with smaller text */
+  font: 400 16px/1.6 ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  font-variant-ligatures: none;
+  font-kerning: none;
+  letter-spacing: 0;
+  text-align: left;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.copy {
+  color: #1c1c19;
+  min-height: 50vh;
+  pointer-events: none;
+}
+
+.input {
+  display: block;
+  height: 100%;
+  overflow: hidden;
+  resize: none;
+  outline: none;
+  border-radius: 12px;
+  background: transparent;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: #1c1c19;
+}
+
+.input::selection {
+  background: rgba(30, 177, 198, 0.3);
+}
+
+/* iOS Safari insets the text of a text field by 3px on its own */
+@supports (-webkit-touch-callout: none) {
+  .copy {
+    padding-left: 23px;
+    padding-right: 23px;
+  }
+}
+
+.line {
+  position: relative;
+  min-height: 1.6em;
+}
+
+.chorus::before {
+  content: "";
+  position: absolute;
+  left: -10px;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: #1eb1c6;
+}
+
+.chord,
+.title,
+.heading {
+  -webkit-text-stroke: 0.5px currentColor;
+}
+
+.chord {
+  color: #006780;
+}
+
+.directive {
+  color: #6d797e;
+}
+
+.meta {
+  color: #3d484e;
+}
+
+.note {
+  color: #6d797e;
+  font-style: italic;
+}
+
+.comment,
+.commentBox {
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.comment {
+  background: #e9e9eb;
+  box-shadow: 0 0 0 2px #e9e9eb;
+}
+
+.commentItalic {
+  font-style: italic;
+  color: #3d484e;
+}
+
+.commentBox {
+  box-shadow: 0 0 0 1px #6d797e;
+}
+
+/* high contrast modes replace the transparent colour: show the text field alone */
+@media (forced-colors: active) {
+  .copy {
+    visibility: hidden;
+  }
+
+  .input {
+    -webkit-text-fill-color: currentColor;
+  }
+}

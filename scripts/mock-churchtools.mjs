@@ -289,7 +289,10 @@ function agendaSongs(event) {
   for (const s of songsFor(event)) {
     if (seen.has(s.id)) continue;
     seen.add(s.id);
-    out.push(makeSong(s));
+    const raw = makeSong(s);
+    // the current files of the song database below: uploads and deletes show up in the agenda, too
+    for (const a of raw.arrangements) a.files = syncArrById.get(a.id).arr.fileIds.map((fid) => syncFileOrLink(syncFiles.get(fid)));
+    out.push(raw);
   }
   return out;
 }

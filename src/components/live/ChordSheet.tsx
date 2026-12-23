@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, type ReactNode } from "react";
-import type { ChordSegment, SongLine, SongSection } from "@/lib/chordpro/parse";
+import { BAR_MARK, type ChordSegment, type SongLine, type SongSection } from "@/lib/chordpro/parse";
 import { displayChord, type PreparedSong, type ResolvedKeys } from "@/lib/chordpro/sheet";
 import { useT } from "@/i18n/client";
 import styles from "./ChordSheet.module.css";
@@ -28,9 +28,6 @@ function toWords(segments: ChordSegment[]): Piece[][] {
   if (word.length) words.push(word);
   return words;
 }
-
-/** Bar lines and repeat signs written in chord brackets ([|], [||], [|:], [:|], [%], [/]): notation, not a chord. */
-const BAR_MARK = /^[|:.%/\s]+$/;
 
 function Line({ line, chord }: { line: SongLine; chord: (c: string) => string }) {
   switch (line.type) {

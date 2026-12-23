@@ -70,20 +70,23 @@ const SECTION_LABELS: Record<SectionKind, string> = {
  * A line that is only a section heading, e.g. "Verse 1", "Chorus:", "Strophe 2", "[Refrain]", "Pre-Chorus 2x".
  * Matched case-insensitively against the whole (trimmed) line.
  */
-const HEADING = new RegExp(
+export const HEADING = new RegExp(
   '^\\(?(?:verse|vers|strophe|chorus|refrain|pre-?chorus|pre-?refrain|bridge|br[üu]cke|intro|outro|ending|ende|tag|'
   + 'interlude|zwischenspiel|instrumental|coda|vamp|turnaround|misc|post-?chorus|solo|schluss|vorspiel|nachspiel)'
   + '(?:\\s*[0-9]+[a-z]?)?(?:\\s*\\(?[0-9]+x\\)?|\\s*x[0-9]+)?\\)?\\s*:?$',
   'i',
 );
 
-const kindOfHeading = (label: string): SectionKind => {
+export const kindOfHeading = (label: string): SectionKind => {
   const l = label.toLowerCase();
   if (/chorus|refrain/.test(l) && !/pre/.test(l)) return 'chorus';
   if (/bridge|brücke|brucke/.test(l)) return 'bridge';
   if (/verse|vers|strophe/.test(l)) return 'verse';
   return 'other';
 };
+
+/** Bar lines and repeat signs written in chord brackets ([|], [||], [|:], [:|], [%], [/]): notation, not a chord. */
+export const BAR_MARK = /^[|:.%/\s]+$/;
 
 /** Splits "[G]Amazing [D/F#]grace" into chord/text segments. "[*text]" is an annotation and kept as a chord. */
 export function parseLyricsLine(line: string): ChordSegment[] {
@@ -103,7 +106,7 @@ export function parseLyricsLine(line: string): ChordSegment[] {
 }
 
 /** "{key: G}", "{c:Verse 1}", "{start_of_verse label="Verse 1"}" -> name and value. */
-function parseDirective(line: string): { name: string; value: string } | null {
+export function parseDirective(line: string): { name: string; value: string } | null {
   const m = /^\{\s*([a-zA-Z_][\w-]*?)(?:-[a-z]{2,})?\s*(?:[:\s]\s*(.*?))?\s*\}$/.exec(line.trim());
   if (!m) return null;
   const raw = m[1].toLowerCase();

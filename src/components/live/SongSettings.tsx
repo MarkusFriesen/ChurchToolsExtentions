@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Divider from "@mui/material/Divider";
@@ -8,6 +9,7 @@ import Switch from "@mui/material/Switch";
 import IconButton from "@mui/material/IconButton";
 import Popover from "@mui/material/Popover";
 import Typography from "@mui/material/Typography";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import TextDecreaseIcon from "@mui/icons-material/TextDecrease";
 import TextIncreaseIcon from "@mui/icons-material/TextIncrease";
 import { keyName } from "@/lib/chordpro/music";
@@ -31,6 +33,8 @@ interface SongSettingsProps {
   sync: { on: boolean; status: LiveSyncStatus; others: string[]; onChange: (on: boolean) => void };
   /** Opens the footswitch test (FootswitchTest). */
   onTestFootswitch: () => void;
+  /** Address of the editor for the song's ChordPro file; null when the user may not edit it (or is offline). */
+  editHref: string | null;
   onClose: () => void;
 }
 
@@ -57,7 +61,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
  * arrangement, key and capo, tempo, copyright).
  */
 export default function SongSettings({
-  anchorEl, song, prepared, keys, textSize, canShrink, canGrow, onTextSize, onTestFootswitch, sync, onClose,
+  anchorEl, song, prepared, keys, textSize, canShrink, canGrow, onTextSize, onTestFootswitch, sync, editHref, onClose,
 }: SongSettingsProps) {
   const t = useT();
   const st = t.live.settings;
@@ -153,6 +157,11 @@ export default function SongSettings({
               {meta?.copyright && <Row label={st.copyright}>{meta.copyright.replace(/^©\s*/, "")}</Row>}
               {meta?.ccli && <Row label={st.ccli}>{meta.ccli}</Row>}
             </Box>
+            {editHref && (
+              <Button component={Link} href={editHref} variant="outlined" size="small" startIcon={<EditOutlinedIcon />} sx={{ mt: 2 }}>
+                {st.editChords}
+              </Button>
+            )}
           </Box>
         </>
       )}
