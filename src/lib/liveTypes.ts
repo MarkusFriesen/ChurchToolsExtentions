@@ -94,11 +94,24 @@ export interface LiveSyncMove {
   from: string;
   /** What that device sees there. */
   view?: LiveSyncView;
+  /**
+   * Number of the page turn. It can arrive on two ways (directly and through the server) and late; only one with a higher
+   * number than the current place counts, between equal numbers the one with the higher `from`.
+   */
+  seq?: number;
 }
 
 /** Sync stream event `presence`: the devices following along in this event. */
 export interface LiveSyncPresence {
   clients: LiveSyncPeer[];
+  /** Highest number of a page turn (LiveSyncMove.seq) in this event so far. */
+  seq?: number;
+}
+
+/** Sync stream event `signal`: what another device needs to connect directly (src/lib/client/directPeers.ts). */
+export interface LiveSyncSignal {
+  from: string;
+  signal: unknown;
 }
 
 /** A device following along. `view` is missing until it has reported what it sees (older app versions never do). */
@@ -106,6 +119,8 @@ export interface LiveSyncPeer {
   id: string;
   name: string;
   view?: LiveSyncView;
+  /** The device can connect directly to others in the same network. */
+  direct?: boolean;
 }
 
 /** Sync stream event `view`: what another device sees now. */

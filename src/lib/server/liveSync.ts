@@ -1,14 +1,15 @@
 // Live sync: devices that have the same event open and switched on "Seite synchronisieren" follow each other's
 // page turns. Each event is a room in this process's memory: the devices listen on a Server-Sent Events stream
 // (GET /api/live/sync/[id]) and report their own page turns and what they see by POST, which the room
-// passes on to the others.
+// passes on to the others. Devices in the same network also connect to each other directly and then hear of a page turn
+// before it gets here (src/lib/client/directPeers.ts); the room passes on what they need to connect.
 // Being in memory, it needs the app to run as one instance (one container), as it does.
 
-import type { LiveSyncMove, LiveSyncPosition, LiveSyncPresence, LiveSyncView, LiveSyncViewChange } from '@/lib/liveTypes';
+import type { LiveSyncMove, LiveSyncPosition, LiveSyncPresence, LiveSyncSignal, LiveSyncView, LiveSyncViewChange } from '@/lib/liveTypes';
 import { messages } from '@/i18n/messages';
 import { renderText, type ServerText } from './http';
 
-export type SyncEventName = 'move' | 'state' | 'presence' | 'view';
+export type SyncEventName = 'move' | 'state' | 'presence' | 'view' | 'signal' | 'ping';
 
 interface SyncClient {
   id: string;
@@ -19,12 +20,16 @@ interface SyncClient {
   lastMoveAt: number;
   /** What the device sees, once it has reported it. */
   view?: LiveSyncView;
+  /** It can connect to other devices directly. */
+  direct: boolean;
 }
 
 interface Room {
   clients: Map<string, SyncClient>;
   /** The group's current place, for devices that join later. */
   state: LiveSyncMove | null;
+  /** Highest number of a page turn that a device has mentioned (LiveSyncMove.seq). */
+  seq: number;
   /** Removes the room some time after the last device left. */
   expiry: ReturnType<typeof setTimeout> | null;
 }
@@ -33,7 +38,7 @@ const MAX_ROOMS = 200;
 const MAX_CLIENTS_PER_ROOM = 60;
 /** An empty room (and its last place) is kept this long, so a device that reconnects lands at the same place. */
 const EMPTY_ROOM_TTL_MS = 3 * 60 * 60 * 1000;
-/** Page turns faster than this from one device are dropped. */
+/** Page turns faster than this from one device are turned away; the device sends the last one again. */
 const MIN_MOVE_INTERVAL_MS = 80;
 
 // kept on globalThis so the rooms survive module reloads in development
@@ -51,7 +56,7 @@ export class SyncError extends Error {
 }
 
 function presence(room: Room): LiveSyncPresence {
-  return { clients: [...room.clients.values()].map((c) => ({ id: c.id, name: c.name, view: c.view })) };
+  return { clients: [...room.clients.values()].map((c) => ({ id: c.id, name: c.name, view: c.view, direct: c.direct })), seq: room.seq };
 }
 
 function broadcast(room: Room, event: SyncEventName, data: unknown, except?: string): void {
@@ -68,12 +73,12 @@ function broadcast(room: Room, event: SyncEventName, data: unknown, except?: str
 /** A device starts listening. Returns the function that removes it again. */
 export function joinRoom(
   eventId: number,
-  client: { id: string; userId: number; name: string; send: SyncClient['send'] },
+  client: { id: string; userId: number; name: string; direct: boolean; seq: number; send: SyncClient['send'] },
 ): () => void {
   let room = rooms.get(eventId);
   if (!room) {
     if (rooms.size >= MAX_ROOMS) throw new SyncError(503, (m) => m.tooManyRooms);
-    room = { clients: new Map(), state: null, expiry: null };
+    room = { clients: new Map(), state: null, seq: 0, expiry: null };
     rooms.set(eventId, room);
   }
   if (room.expiry) {
@@ -83,7 +88,10 @@ export function joinRoom(
   const existing = room.clients.get(client.id);
   if (!existing && room.clients.size >= MAX_CLIENTS_PER_ROOM) throw new SyncError(503, (m) => m.tooManyDevices);
 
-  const entry: SyncClient = { ...client, lastMoveAt: 0 };
+  const { seq, ...device } = client;
+  const entry: SyncClient = { ...device, lastMoveAt: 0 };
+  // after a restart of the app the room starts at 0, but the devices do not
+  room.seq = Math.max(room.seq, seq);
   room.clients.set(client.id, entry);
   if (room.state) entry.send('state', room.state);
   broadcast(room, 'presence', presence(room));
@@ -111,14 +119,34 @@ function member(eventId: number, clientId: string, userId: number): { room: Room
   return { room, client };
 }
 
-/** A device turned the page: becomes the group's place and goes to all other devices, with what the device sees there. */
-export function publishMove(eventId: number, clientId: string, userId: number, pos: LiveSyncPosition, view?: LiveSyncView): void {
+/**
+ * A device turned the page: becomes the group's place and goes to all other devices, with what the device sees there.
+ * `seq` is the number of the page turn; one that is not newer than the group's place (it came late) is ignored. Older app
+ * versions send none and are always the newest.
+ */
+export function publishMove(
+  eventId: number, clientId: string, userId: number, pos: LiveSyncPosition, view?: LiveSyncView, seq?: number,
+): void {
   const { room, client } = member(eventId, clientId, userId);
+  const before = room.state;
+  if (seq !== undefined && before) {
+    const at = before.seq ?? 0;
+    if (seq === at && before.from === clientId) {
+      // sent again: what the device sees may have changed since
+      if (view) publishView(eventId, clientId, userId, view);
+      return;
+    }
+    if (seq < at || (seq === at && clientId < before.from)) return;
+  }
   const now = Date.now();
-  if (now - client.lastMoveAt < MIN_MOVE_INTERVAL_MS) return;
+  if (now - client.lastMoveAt < MIN_MOVE_INTERVAL_MS) {
+    if (seq === undefined) return;
+    throw new SyncError(429, (m) => m.tooFast);
+  }
   client.lastMoveAt = now;
   if (view) client.view = view;
-  const move: LiveSyncMove = { pos, by: client.name, from: clientId };
+  room.seq = Math.max(room.seq, seq ?? room.seq + 1);
+  const move: LiveSyncMove = { pos, by: client.name, from: clientId, seq: seq ?? room.seq };
   room.state = move;
   broadcast(room, 'move', { ...move, view } satisfies LiveSyncMove, clientId);
 }
@@ -130,6 +158,16 @@ export function publishView(eventId: number, clientId: string, userId: number, v
   broadcast(room, 'view', { id: clientId, view } satisfies LiveSyncViewChange, clientId);
 }
 
+/** Passes on what a device needs to connect to another one directly. A device that has left is skipped. */
+export function passSignal(eventId: number, clientId: string, userId: number, to: string, signal: unknown): void {
+  const { room } = member(eventId, clientId, userId);
+  try {
+    room.clients.get(to)?.send('signal', { from: clientId, signal } satisfies LiveSyncSignal);
+  } catch {
+    // a closed stream; its own cleanup removes it
+  }
+}
+
 const CLIENT_ID = /^[A-Za-z0-9-]{8,64}$/;
 
 export function parseClientId(raw: unknown): string {
@@ -139,6 +177,26 @@ export function parseClientId(raw: unknown): string {
 
 function nonNegativeInt(value: unknown, max: number): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max ? value : null;
+}
+
+/** Number of a page turn; undefined from older app versions. */
+export function parseSeq(raw: unknown): number | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  const seq = nonNegativeInt(typeof raw === 'string' && raw ? Number(raw) : raw, 1_000_000_000);
+  if (seq === null) throw new SyncError(400, (m) => m.invalidPosition);
+  return seq;
+}
+
+/** An offer or answer of a WebRTC connection; a normal one has 1-3 KB. */
+const MAX_SIGNAL_LENGTH = 16_000;
+
+export function parseSignal(raw: unknown): { sid: string; offer: string } | { sid: string; answer: string } {
+  const { sid, offer, answer } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  const sdp = offer ?? answer;
+  if (typeof sid !== 'string' || !/^[a-z0-9]{1,32}$/.test(sid) || typeof sdp !== 'string' || sdp.length > MAX_SIGNAL_LENGTH) {
+    throw new SyncError(400, (m) => m.invalidSignal);
+  }
+  return offer !== undefined ? { sid, offer: sdp } : { sid, answer: sdp };
 }
 
 export function parsePosition(body: Record<string, unknown>): LiveSyncPosition {

@@ -31,7 +31,7 @@ interface SongSettingsProps {
   canGrow: boolean;
   onTextSize: (step: -1 | 1) => void;
   /** "Sync pages" (Live sync): the switch, its connection and the others following along. */
-  sync: { on: boolean; status: LiveSyncStatus; others: string[]; onChange: (on: boolean) => void };
+  sync: { on: boolean; status: LiveSyncStatus; others: string[]; direct: number; onChange: (on: boolean) => void };
   /** Opens the footswitch test (FootswitchTest). */
   onTestFootswitch: () => void;
   /** Address of the editor for the song's ChordPro file; null when the user may not edit it (or is offline). */
@@ -154,6 +154,13 @@ export default function SongSettings({
               : sync.status === "offline"
                 ? st.disconnected
                 : st.connecting}
+          </Typography>
+        )}
+        {sync.on && sync.status === "live" && sync.others.length > 0 && (
+          <Typography variant="body2" color="text.secondary">
+            {sync.direct >= sync.others.length ? st.directAll
+              : sync.direct ? st.directSome(sync.direct, sync.others.length)
+              : st.directNone}
           </Typography>
         )}
       </Box>

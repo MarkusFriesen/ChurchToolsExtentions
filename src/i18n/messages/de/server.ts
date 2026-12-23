@@ -33,6 +33,8 @@ export const server: typeof en = {
   notConnected: "Nicht mit diesem Event verbunden",
   invalidDeviceId: "Ungültige Geräte-ID",
   invalidPosition: "Ungültige Position",
+  invalidSignal: "Ungültige Verbindungsdaten",
+  tooFast: "Zu viele Seitenwechsel auf einmal",
   someone: "Jemand",
 
   // --- song store and access ---

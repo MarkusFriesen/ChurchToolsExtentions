@@ -1,15 +1,12 @@
 "use client";
 
-// Live sync on the device: listens to the event's sync stream (Server-Sent Events, see
-// src/app/api/live/sync/[id]/route.ts) while "Sync pages" is on, and reports this device's page turns
-// and what it sees.
+// Live sync on the device, for the song view: connected to the others (liveSyncConnection.ts) while "Sync pages" is on.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type {
-  LiveSyncMove, LiveSyncPeer, LiveSyncPosition, LiveSyncPresence, LiveSyncView, LiveSyncViewChange,
-} from "@/lib/liveTypes";
+import type { LiveSyncMove, LiveSyncPeer, LiveSyncPosition, LiveSyncView } from "@/lib/liveTypes";
+import { LiveSyncConnection, type LiveSyncState } from "./liveSyncConnection";
 
-export type LiveSyncStatus = "off" | "connecting" | "live" | "offline";
+export type { LiveSyncStatus } from "./liveSyncConnection";
 
 interface Options {
   eventId: number;
@@ -20,8 +17,7 @@ interface Options {
   isCurrent: (view: LiveSyncView) => boolean;
 }
 
-/** After the stream gave up (e.g. the session expired), try again this much later. */
-const RETRY_AFTER_CLOSE_MS = 15_000;
+const OFF: LiveSyncState = { status: "off", direct: 0, connection: 0 };
 
 function newClientId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -30,7 +26,7 @@ function newClientId(): string {
 }
 
 export function useLiveSync({ eventId, enabled, onMove, isCurrent }: Options) {
-  const [status, setStatus] = useState<LiveSyncStatus>("off");
+  const [state, setState] = useState<LiveSyncState>(OFF);
   /** The other devices following along. */
   const [peers, setPeers] = useState<LiveSyncPeer[]>([]);
   // the same list, up to date at once: the next page turn may come before the next render
@@ -39,8 +35,7 @@ export function useLiveSync({ eventId, enabled, onMove, isCurrent }: Options) {
     peersRef.current = update(peersRef.current);
     setPeers(peersRef.current);
   }, []);
-  // one id per open page: two tabs of one person are two devices
-  const clientId = useRef<string>("");
+  const connection = useRef<LiveSyncConnection | null>(null);
   const onMoveRef = useRef(onMove);
   useEffect(() => { onMoveRef.current = onMove; }, [onMove]);
   const isCurrentRef = useRef(isCurrent);
@@ -48,78 +43,34 @@ export function useLiveSync({ eventId, enabled, onMove, isCurrent }: Options) {
 
   useEffect(() => {
     if (!enabled) return;
-    if (!clientId.current) clientId.current = newClientId();
-    const id = clientId.current;
-    let source: EventSource | null = null;
-    let retry: ReturnType<typeof setTimeout> | null = null;
-    let stopped = false;
-
-    const connect = () => {
-      setStatus("connecting");
-      source = new EventSource(`/api/live/sync/${eventId}?client=${encodeURIComponent(id)}`);
-      source.onopen = () => setStatus("live");
-      source.onerror = () => {
-        if (stopped || !source) return;
-        if (source.readyState === EventSource.CLOSED) {
-          // the browser gave up (e.g. 401): try again later ourselves
-          setStatus("offline");
-          source = null;
-          retry = setTimeout(connect, RETRY_AFTER_CLOSE_MS);
-        } else {
-          setStatus(navigator.onLine === false ? "offline" : "connecting");
-        }
-      };
-      const read = <T,>(e: Event): T | null => {
-        try { return JSON.parse((e as MessageEvent<string>).data) as T; } catch { return null; }
-      };
-      source.addEventListener("state", (e) => {
-        const move = read<LiveSyncMove>(e);
-        if (move && move.from !== id) onMoveRef.current(move, true);
-      });
-      source.addEventListener("move", (e) => {
-        const move = read<LiveSyncMove>(e);
-        if (!move || move.from === id) return;
-        updatePeers((all) => all.map((p) => (p.id === move.from ? { ...p, view: move.view } : p)));
-        onMoveRef.current(move, false);
-      });
-      source.addEventListener("view", (e) => {
-        const change = read<LiveSyncViewChange>(e);
-        if (change && isCurrentRef.current(change.view)) updatePeers((all) => all.map((p) => (p.id === change.id ? { ...p, view: change.view } : p)));
-      });
-      source.addEventListener("presence", (e) => {
-        const p = read<LiveSyncPresence>(e);
-        if (!p) return;
-        updatePeers((all) => p.clients.filter((c) => c.id !== id).map((c) => {
-          const known = all.find((k) => k.id === c.id)?.view;
-          return known && !(c.view && isCurrentRef.current(c.view)) ? { ...c, view: known } : c;
-        }));
-      });
-    };
-    connect();
-
+    // one id per connection: two tabs of one person are two devices
+    const live = new LiveSyncConnection(eventId, newClientId(), {
+      move: (move, initial) => {
+        updatePeers((all) => all.map((p) => (p.id === move.from ? { ...p, view: move.view ?? p.view } : p)));
+        onMoveRef.current(move, initial);
+      },
+      view: ({ id, view }) => {
+        if (isCurrentRef.current(view)) updatePeers((all) => all.map((p) => (p.id === id ? { ...p, view } : p)));
+      },
+      peers: (list) => updatePeers((all) => list.map((c) => {
+        const known = all.find((k) => k.id === c.id)?.view;
+        return known && !(c.view && isCurrentRef.current(c.view)) ? { ...c, view: known } : c;
+      })),
+      state: setState,
+    });
+    connection.current = live;
     return () => {
-      stopped = true;
-      if (retry) clearTimeout(retry);
-      source?.close();
-      setStatus("off");
+      live.stop();
+      connection.current = null;
+      setState(OFF);
       updatePeers(() => []);
     };
   }, [enabled, eventId, updatePeers]);
 
-  const post = useCallback((data: object) => {
-    if (!clientId.current) return;
-    void fetch(`/api/live/sync/${eventId}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ client: clientId.current, ...data }),
-      keepalive: true,
-    }).catch(() => { /* offline: the next turn tries again */ });
-  }, [eventId]);
-
-  /** Reports this device's place to the others, who follow, and what it sees there (only while connected). */
-  const sendMove = useCallback((pos: LiveSyncPosition, view: LiveSyncView) => post({ ...pos, view }), [post]);
+  /** Reports this device's place to the others, who follow, and what it sees there. */
+  const sendMove = useCallback((pos: LiveSyncPosition, view: LiveSyncView) => connection.current?.move(pos, view), []);
   /** Reports only what this device sees. */
-  const sendView = useCallback((view: LiveSyncView) => post({ view }), [post]);
+  const sendView = useCallback((view: LiveSyncView) => connection.current?.view(view), []);
 
-  return { status, peers, peersRef, updatePeers, sendMove, sendView };
+  return { ...state, peers, peersRef, updatePeers, sendMove, sendView };
 }

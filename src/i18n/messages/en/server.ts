@@ -42,6 +42,8 @@ export const server = {
   notConnected: "Not connected to this event",
   invalidDeviceId: "Invalid device ID",
   invalidPosition: "Invalid position",
+  invalidSignal: "Invalid connection data",
+  tooFast: "Too many page turns at once",
   /** Name shown to the other devices for a user without a first name. */
   someone: "Someone",
 

@@ -1,6 +1,8 @@
 import type { SessionUser } from '@/lib/types';
 import { HttpError, handleRoute, readJsonObject, renderText } from '@/lib/server/http';
-import { joinRoom, parseClientId, parsePosition, parseView, publishMove, publishView, SyncError, type SyncEventName } from '@/lib/server/liveSync';
+import {
+  joinRoom, parseClientId, parsePosition, parseSeq, parseSignal, parseView, passSignal, publishMove, publishView, SyncError, type SyncEventName,
+} from '@/lib/server/liveSync';
 import { getSession } from '@/lib/server/session';
 import { getMessages } from '@/i18n/server';
 import { parseEventId } from '@/lib/server/validation';
@@ -8,8 +10,11 @@ import { parseEventId } from '@/lib/server/validation';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** Keeps proxies from closing a quiet stream. */
-const HEARTBEAT_MS = 25_000;
+/**
+ * Keeps proxies from closing a quiet stream, and shows the device that it is alive: one that hears nothing for
+ * 15 s (SILENT_MS in src/lib/client/liveSyncConnection.ts) connects again.
+ */
+const PING_MS = 5_000;
 /** Safari holds back the first bytes of a stream until about 1 KB arrived: a comment of 2 KB opens it at once. */
 const OPENING_PADDING = `:${' '.repeat(2048)}\n\n`;
 
@@ -27,7 +32,8 @@ function asHttp(err: unknown): never {
 /**
  * Live sync stream of an event (Server-Sent Events): `state` (the group's place, right after connecting), `move`
  * (another device turned the page), `view` (what another device sees changed) and `presence` (the devices following along
- * and what they see). `?client=` is the device's id.
+ * and what they see), `signal` (another device wants to connect directly) and `ping`. `?client=` is the device's id,
+ * `&seq=` the highest number of a page turn it knows, `&direct=1` that it can connect to others directly.
  */
 export async function GET(request: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
   const { id } = await ctx.params;
@@ -35,9 +41,12 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
     const user = await requireUser();
     const eventId = parseEventId(id);
     const texts = (await getMessages()).server; // start() below runs outside of the request scope
+    const params = new URL(request.url).searchParams;
     let clientId: string;
+    let seq: number;
     try {
-      clientId = parseClientId(new URL(request.url).searchParams.get('client'));
+      clientId = parseClientId(params.get('client'));
+      seq = parseSeq(params.get('seq')) ?? 0;
     } catch (err) {
       asHttp(err);
     }
@@ -64,14 +73,14 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
         write(OPENING_PADDING);
         write('retry: 3000\n\n');
         try {
-          leave = joinRoom(eventId, { id: clientId, userId: user.id, name: user.firstName || texts.someone, send });
+          leave = joinRoom(eventId, { id: clientId, userId: user.id, name: user.firstName || texts.someone, direct: params.get('direct') === '1', seq, send });
         } catch (err) {
           const error = err instanceof SyncError ? renderText(err.text, texts) : err instanceof Error ? err.message : String(err);
           send('presence', { clients: [], error });
           close();
           return;
         }
-        heartbeat = setInterval(() => write(': ping\n\n'), HEARTBEAT_MS);
+        heartbeat = setInterval(() => send('ping', 0), PING_MS);
         request.signal.addEventListener('abort', close);
       },
       cancel() {
@@ -93,8 +102,8 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
 }
 
 /**
- * A device turned the page: `{ client, position, songId, index, block, line?, end?, view? }`; the other devices
- * follow. Or only what it sees changed: `{ client, view }`.
+ * A device turned the page: `{ client, position, songId, index, block, line?, end?, view?, seq? }`; the other devices
+ * follow. Or only what it sees changed: `{ client, view }`. Or something for one other device: `{ client, to, signal }`.
  */
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
   const { id } = await ctx.params;
@@ -105,8 +114,9 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     try {
       const clientId = parseClientId(body.client);
       const view = body.view === undefined ? undefined : parseView(body.view);
-      if (view && body.position === undefined) publishView(eventId, clientId, user.id, view);
-      else publishMove(eventId, clientId, user.id, parsePosition(body), view);
+      if (body.signal !== undefined) passSignal(eventId, clientId, user.id, parseClientId(body.to), parseSignal(body.signal));
+      else if (view && body.position === undefined) publishView(eventId, clientId, user.id, view);
+      else publishMove(eventId, clientId, user.id, parsePosition(body), view, parseSeq(body.seq));
     } catch (err) {
       asHttp(err);
     }

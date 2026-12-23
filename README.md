@@ -46,7 +46,8 @@ The heart of the app, and the start page once it is installed on a tablet.
 - **Turn pages together.** Switch on *Sync pages* and everyone who has the same event open
   follows whoever turns the page: same song, same place. On screens of different sizes, the smallest sets the
   pace, small name badges show where the others' screens end, and the next song waits until everyone is at the end.
-  It is opt-in per device.
+  It is opt-in per device. Devices in the same Wi-Fi are connected directly, so pages turn at once even if
+  the internet is slow, and keep turning if it fails.
 - **Uses the whole screen.** A tap hides the bars. On a wide screen, a long song is laid out in columns if
   it then fits on one screen.
 - **Works offline.** Installable as an app (PWA); opened events stay on the device for the rehearsal room

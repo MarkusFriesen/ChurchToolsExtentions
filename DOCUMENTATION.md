@@ -333,8 +333,8 @@ All errors are JSON `{ "error": "<message>" }`. A missing/expired session yields
 | `POST` | `/api/songbeamer/export` | `{ eventIds: number[] (1-10), fileName?: string }` | `200` `application/zip` as attachment: one event = the ChurchTools SongBeamer export as-is (`Schedule.col` + `.sng` files); several events = one ZIP with a folder per agenda |
 | `GET` | `/api/live/events` | `?from&to&days&tz` (ISO dates, max. 62 days; weekdays 0-6 comma-separated) | `200` events with at least one song in their agenda |
 | `GET` | `/api/live/events/[id]` | – | `200` the event and its songs in agenda order, each with its ChordPro text |
-| `GET` | `/api/live/sync/[id]` | `?client=<device id>` | `200` `text/event-stream`: `state` (the group's place, after connecting), `move` (another device turned the page), `view` (what another device sees changed), `presence` (devices following along and what they see) |
-| `POST` | `/api/live/sync/[id]` | `{ client, position, songId, index, block, line?, end?, view? }`, or only `{ client, view }`; `view` = `{ position, songId, first, last, atStart, atEnd, place }` (first and last line on the screen, and the place of the group it belongs to) | `204`; the other devices of the event get a `move`, or a `view` (`409` if the device is not listening) |
+| `GET` | `/api/live/sync/[id]` | `?client=<device id>` | `200` `text/event-stream`: `state` (the group's place, after connecting), `move` (another device turned the page), `view` (what another device sees changed), `presence` (devices following along and what they see), `signal` (another device wants to connect directly), `ping` (every 5 s). `&seq=` highest number of a page turn the device knows, `&direct=1` if it supports direct connections |
+| `POST` | `/api/live/sync/[id]` | `{ client, position, songId, index, block, line?, end?, view? }`, or only `{ client, view }`, or `{ client, to, signal }` for one other device (WebRTC offer/answer); `seq?` = number of the page turn, one that is not newer than the group's place is ignored; `view` = `{ position, songId, first, last, atStart, atEnd, place }` (first and last line on the screen, and the place of the group it belongs to) | `204`; the other devices of the event get a `move`, or a `view` (`409` if the device is not listening, `429` if page turns follow each other too fast) |
 | `GET` | `/api/chordpro` | `?q=` | `200` `{ items, total, fetchedAt }`: the first 100 ChordPro files the user may edit, from the last ChurchTools listing |
 | `GET` | `/api/chordpro/file` | `?song=&arrangement=&name=` | `200` the file's text and `version`; `403` without *edit songcategory* for its category, `404` if it is gone |
 | `PUT` | `/api/chordpro/file` | `{ songId, arrangementId, name, text, version, overwrite? }` | `200` `{ version, warning }`; replaces the file in ChurchTools; `409` if it changed since `version` and `overwrite` is not set |
@@ -362,6 +362,7 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
 - **Per-request ChurchTools client**: a new client and cookie jar is created for every request from the user's own session. Nothing is shared between users.
 - **SSRF protection**: `/api/songs/merge` (and the export URL ChurchTools returns to `/api/songbeamer/export`) only accepts URLs on the same origin as `CHURCHTOOLS_URL` (relative URLs are resolved against it; credentials in URLs are rejected). Redirects are followed manually (max. 3) and must stay on that origin.
 - **Limits**: max. 60 files per merge, max. 50 MB per file, 30 s timeout per file download, events range max. 62 days; SongBeamer export: max. 10 events, 50 MB and 60 s per export, 200 MB unpacked when several exports are bundled.
+- **Direct connections (page sync)**: encrypted WebRTC data channels, set up through the server between logged-in users who have the same event open. No STUN/TURN or other third-party server is contacted, and only page positions are sent, never songs.
 - **CSRF**: mutating routes require `Content-Type: application/json` (a cross-site HTML form cannot send it), and the session cookie is `sameSite=lax` and `httpOnly`. The only multipart route (`/api/sync/files/upload`) instead requires an `Origin` header matching the app's host (and `Sec-Fetch-Site: same-origin` if the browser sends it).
 - **No temp files**: PDFs are downloaded into memory, merged, and returned directly.
 - **Song store**: it is shared by all users of the app. Every `/api/sync` route reads the user's song permissions from ChurchTools (cached for 5 minutes per user), hides files of categories the user may not view and allows uploads only with *edit songcategory*; uploads to ChurchTools also run with the user's own session, so ChurchTools checks them again. File names are validated against path traversal (no separators, no leading dot, must resolve inside `SONGS_DIR`); uploads into the store are limited to the configured extensions and 20 MB. Files are written atomically (temp file + rename).
@@ -408,7 +409,8 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     ├── lib/
     │   ├── types.ts                   # types shared by client and server
     │   ├── syncTypes.ts               # types of the song synchronization
-    │   ├── client/                    # fetch wrapper for the API (api.ts, syncApi.ts), date helpers
+    │   ├── client/                    # fetch wrapper for the API (api.ts, syncApi.ts), date helpers; page sync:
+    │   │                              # useLiveSync, liveSyncConnection (order, server), directPeers (WebRTC)
     │   └── server/                    # server only
     │       ├── songs/                 # song synchronization:
     │       │   ├── store.ts           #   SONGS_DIR, manifest/catalog/settings JSON, safe names, atomic writes
@@ -430,8 +432,21 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     └── theme.ts                       # MUI theme
 ```
 
+## Page sync between devices
+
+With *Sync pages* on, a page turn goes out on two ways at once: **directly** to the devices in the same Wi-Fi (WebRTC)
+and **through the server**. Whichever arrives first counts; page turns are numbered, so late or repeated ones are ignored.
+
+- The server is needed to connect the devices to each other. After that they stay in sync without internet. A device that
+  is opened, reloaded or wakes up during an outage can join again only once the internet is back.
+- The song view's settings menu says how the others are connected: *Directly over the Wi-Fi* or *Over the internet*.
+- A page turn made while neither way works is sent when the connection returns, up to 10 s later. After that the device goes to
+  where the group is.
+- Up to 16 devices connect directly to each other; any further ones follow through the server.
+
 ## Troubleshooting
 
+- **Page sync says *Over the internet* although all devices are in the same Wi-Fi** (German: *Über das Internet*): the Wi-Fi keeps its devices apart. Switch off "client isolation" / "AP isolation" on the access point, or do not use the guest network. Devices in different networks or VLANs do not connect directly either.
 - **Login works, but downloading fails with `The file "..." is not a valid PDF (session expired?)`** (German: `Die Datei "..." ist kein gültiges PDF (Sitzung abgelaufen?)`): ChurchTools returned something other than a PDF, typically a login page. Log out and in again. If it persists, the user probably lacks permission to view the song files in ChurchTools.
 - **`Server is not configured correctly`**: `CHURCHTOOLS_URL` and/or `SESSION_SECRET` is missing or invalid (the secret needs at least 32 characters). The exact reason is in the container log (`docker logs`).
 - **Login seems to succeed but you are sent back to the login page (plain http)**: the session cookie is `secure` by default and the browser drops it on http. Set `COOKIE_SECURE=false` for local testing, or serve the app over HTTPS.
