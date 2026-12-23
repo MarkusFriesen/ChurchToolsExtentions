@@ -19,6 +19,7 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
 import type { ChordProFile, ChordProRef } from "@/lib/chordProTypes";
 import { ChangedMeanwhileError, fetchChordProFile, LoginExpiredError, saveChordProFile } from "@/lib/client/chordProApi";
+import { addMissingDetails, type CompletedText } from "@/lib/chordpro/details";
 import { useT } from "@/i18n/client";
 import { colors } from "@/theme";
 import ChordProSource from "./ChordProSource";
@@ -59,6 +60,8 @@ export default function ChordProEditor({ songId, arrangementId, name, backHref }
   const key = draftKey({ songId, arrangementId, name });
   const [file, setFile] = useState<ChordProFile | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** The text the editor starts with: the file's, completed with the key, tempo and time from ChurchTools. */
+  const [start, setStart] = useState<CompletedText | null>(null);
   const [text, setText] = useState("");
   /** Version the text is based on; older than the file's when a restored draft is. */
   const [baseVersion, setBaseVersion] = useState("");
@@ -67,16 +70,23 @@ export default function ChordProEditor({ songId, arrangementId, name, backHref }
   const [saved, setSaved] = useState(false);
   const [question, setQuestion] = useState<Question | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
+  /** The text differs from the file: there is something to save. */
   const dirty = file !== null && text !== file.text;
+  /** The user changed something: worth keeping as a draft and asking before it is lost. */
+  const edited = dirty && text !== start?.text;
+  const added = dirty && !restored && start?.added.length ? start.added : null;
+  const addedKey = added?.find((a) => a.name === "key")?.value;
 
   useEffect(() => {
     const controller = new AbortController();
     fetchChordProFile({ songId, arrangementId, name }, controller.signal)
       .then((loaded) => {
+        const completed = addMissingDetails(loaded.text, loaded.details);
         const draft = readDraft(key);
-        const useDraft = draft !== null && draft.text !== loaded.text;
+        const useDraft = draft !== null && draft.text !== loaded.text && draft.text !== completed.text;
         setFile(loaded);
-        setText(useDraft ? draft.text : loaded.text);
+        setStart(completed);
+        setText(useDraft ? draft.text : completed.text);
         setBaseVersion(useDraft ? draft.version : loaded.version);
         setRestored(useDraft);
       })
@@ -87,16 +97,16 @@ export default function ChordProEditor({ songId, arrangementId, name, backHref }
   }, [songId, arrangementId, name, key]);
 
   useEffect(() => {
-    if (file) writeDraft(key, dirty ? { text, version: baseVersion } : null);
-  }, [file, key, dirty, text, baseVersion]);
+    if (file) writeDraft(key, edited ? { text, version: baseVersion } : null);
+  }, [file, key, edited, text, baseVersion]);
 
   // closing the tab would lose the draft, too
   useEffect(() => {
-    if (!dirty) return;
+    if (!edited) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [edited]);
 
   const change = useCallback((value: string) => { setText(value); setSaved(false); }, []);
 
@@ -108,6 +118,7 @@ export default function ChordProEditor({ songId, arrangementId, name, backHref }
     try {
       const result = await saveChordProFile({ songId, arrangementId, name: file.name, text, version: baseVersion, overwrite });
       setFile({ ...file, text, version: result.version });
+      setStart({ text, added: [], otherKey: null });
       setBaseVersion(result.version);
       setRestored(false);
       if (result.warning) setProblem({ kind: "warning", text: result.warning });
@@ -122,8 +133,8 @@ export default function ChordProEditor({ songId, arrangementId, name, backHref }
   }
 
   function discard() {
-    if (!file) return;
-    setText(file.text);
+    if (!file || !start) return;
+    setText(start.text);
     setBaseVersion(file.version);
     setRestored(false);
     setProblem(null);
@@ -143,7 +154,7 @@ export default function ChordProEditor({ songId, arrangementId, name, backHref }
 
   return (
     <>
-      <Button startIcon={<ArrowBackIcon />} size="small" sx={{ ml: -1, mb: 1 }} onClick={() => (dirty ? setQuestion("leave") : leave())}>
+      <Button startIcon={<ArrowBackIcon />} size="small" sx={{ ml: -1, mb: 1 }} onClick={() => (edited ? setQuestion("leave") : leave())}>
         {t.common.back}
       </Button>
 
@@ -179,6 +190,12 @@ export default function ChordProEditor({ songId, arrangementId, name, backHref }
           {restored && (
             <Alert severity="info" sx={{ mb: 1.5 }} action={<Button size="small" color="inherit" onClick={discard}>{e.discard}</Button>}>
               {e.restored}
+            </Alert>
+          )}
+          {added && (
+            <Alert severity={start?.otherKey ? "warning" : "info"} sx={{ mb: 1.5 }}>
+              {e.detailsAdded(added.map((a) => `${e.detailNames[a.name]} ${a.value}`).join(", "))}
+              {addedKey && start?.otherKey && <> {e.checkKey(addedKey, start.otherKey)}</>}
             </Alert>
           )}
           {problem && (

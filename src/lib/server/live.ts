@@ -4,12 +4,13 @@
 
 import type { ChurchToolsClient } from '@churchtools/churchtools-client';
 import type { CookieJar } from 'tough-cookie';
+import type { ArrangementDetails } from '@/lib/chordProTypes';
 import type { LiveChordPro, LiveChordProStatus, LiveEvent, LiveSong } from '@/lib/liveTypes';
 import { getStatus } from './churchtools';
 import { downloadChurchToolsFile, resolveChurchToolsUrl } from './download';
 import { HttpError } from './http';
 import { canEditCategory, canUploadToStore, type SongPermissions } from './songs/access';
-import { categoryIdOf } from './songs/catalog';
+import { categoryIdOf, toArrangementDetails } from './songs/catalog';
 import { CHORDPRO_TIMEOUT_MS, decodeText, isChordPro, MAX_CHORDPRO_BYTES } from './songs/chordpro';
 
 type Raw = Record<string, unknown>;
@@ -64,19 +65,15 @@ export async function withSongs(client: ChurchToolsClient, events: Raw[]): Promi
 }
 
 interface CtFile { name: string; fileUrl: string }
-interface CtArrangement { id: number; name: string; isDefault: boolean; key: string | null; bpm: number | null; beat: string | null; files: CtFile[] }
+interface CtArrangement extends ArrangementDetails { id: number; name: string; isDefault: boolean; files: CtFile[] }
 interface CtSong { id: number; name: string; categoryId: number | null; arrangements: CtArrangement[] }
 
 function toArrangement(raw: Raw): CtArrangement {
-  // `tempo` is the current field, `bpm` its older (string) alias
-  const bpm = Number(String(raw.tempo ?? raw.bpm ?? '').replace(',', '.'));
   return {
     id: num(raw.id),
     name: str(raw.name),
     isDefault: raw.isDefault === true,
-    key: str(raw.keyOfArrangement ?? raw.key).trim() || null,
-    bpm: Number.isFinite(bpm) && bpm > 0 && bpm < 400 ? bpm : null,
-    beat: str(raw.beat).replace(/\s/g, '') || null,
+    ...toArrangementDetails(raw),
     files: asArray(raw.files).map((f) => ({ name: str(f.name), fileUrl: str(f.fileUrl) })),
   };
 }

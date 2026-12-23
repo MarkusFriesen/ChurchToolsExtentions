@@ -23,10 +23,20 @@ export interface ChordProList {
   fetchedAt: string | null;
 }
 
+/** What ChurchTools knows about an arrangement; null = not filled in there. */
+export interface ArrangementDetails {
+  key: string | null;
+  bpm: number | null;
+  /** Time signature, e.g. "4/4". */
+  beat: string | null;
+}
+
 /** A file opened in the editor. */
 export interface ChordProFile extends ChordProListItem {
   /** The text with "\n" line ends. */
   text: string;
+  /** Of the file's arrangement; the editor adds what the text does not state. */
+  details: ArrangementDetails;
   /** Hash of the file in ChurchTools; a save sends it back, so a change made there meanwhile is noticed. */
   version: string;
 }
