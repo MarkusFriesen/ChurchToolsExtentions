@@ -37,7 +37,7 @@ function Line({ line, chord }: { line: SongLine; chord: (c: string) => string })
     case "empty":
       return <div className={styles.empty} />;
     case "tab":
-      return <div className={styles.tab}>{line.text}</div>;
+      return <div className={styles.tab} data-scroll-x>{line.text}</div>;
     case "comment": {
       const cls = line.style === "box" ? styles.commentBox : line.style === "italic" ? styles.commentItalic : styles.comment;
       return <div><span className={cls}>{line.text}</span></div>;

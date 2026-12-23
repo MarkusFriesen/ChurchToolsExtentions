@@ -56,6 +56,9 @@ export const live = {
     songOf: (i: number, n: number) => `Song ${i}/${n}`,
     inSync: "In sync",
     inSyncWith: (n: number) => `In sync with ${n}`,
+    /** Name badges at the edge of the sheet, for screen readers: where the screens of the named people start / end. */
+    seenFrom: (names: string) => `From here: ${names}`,
+    seenTo: (names: string) => `Down to here: ${names}`,
     syncConnecting: "Sync: connecting …",
     time: (time: string) => `Time ${time}`,
     backToEvents: "Back to the events",
@@ -80,7 +83,7 @@ export const live = {
     larger: "Larger text",
     turnPages: "Turn pages together",
     syncPages: "Sync pages",
-    syncHint: "Everyone who has this event open and has this switched on sees the same spot: whoever turns the page turns it for everyone. The key stays per device.",
+    syncHint: "Everyone who has this event open and has this switched on sees the same spot: whoever turns the page turns it for everyone, as far as the smallest screen can follow. The next song comes once everyone is at the end. If others see less than you, small name badges at the right edge show where their screens start and end. The key stays per device.",
     connectedWith: (names: string) => `Connected to ${names}`,
     connectedAlone: "Connected – nobody else yet.",
     disconnected: "No connection – still trying.",

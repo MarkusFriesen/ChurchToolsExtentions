@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Alert from "@mui/material/Alert";
 import AppBar from "@mui/material/AppBar";
@@ -31,12 +31,16 @@ import { fetchLiveSetlist, NetworkError } from "@/lib/client/api";
 import { deletePref, getPref, keyPrefKey, loadSavedSetlist, saveSetlist, setPref } from "@/lib/client/liveStore";
 import { keyName } from "@/lib/chordpro/music";
 import { prepareSong, resolveKeys, type KeySettings, type PreparedSong } from "@/lib/chordpro/sheet";
-import type { LiveSetlist, LiveSong, LiveSyncMove, LiveSyncPosition } from "@/lib/liveTypes";
+import type { LiveSetlist, LiveSong, LiveSyncMove, LiveSyncPeer, LiveSyncPosition, LiveSyncView } from "@/lib/liveTypes";
+import {
+  expectedRange, fromWire, groupStep, lineAtTop, placeKey, placeTop, rangeAt, songLines, STOP_MARGIN, toWire, viewBounds, type SongPlace,
+} from "@/lib/client/syncPages";
 import { useLiveSync } from "@/lib/client/useLiveSync";
 import { colors } from "@/theme";
 import { useI18n } from "@/i18n/client";
 import type { Messages } from "@/i18n/messages";
 import { FitColumns } from "./FitColumns";
+import { ViewBounds } from "./ViewBounds";
 
 const TEXT_SIZES = [14, 16, 18, 20, 22, 25, 28, 32];
 const DEFAULT_TEXT_SIZE = 18;
@@ -73,9 +77,6 @@ type Loaded =
   | { state: "ready"; setlist: LiveSetlist; offline: boolean }
   /** `message` missing: offline, and the event is not saved on the device. */
   | { state: "error"; message?: string };
-
-/** Room left above a section that is scrolled to the top. */
-const STOP_MARGIN = 8;
 
 /**
  * Where a song scrolls on with one footswitch step (see step() in LiveSetlistView), or null at its end (start).
@@ -122,29 +123,12 @@ function nextScrollTop(slot: HTMLElement, dir: 1 | -1): number | null {
   return Math.max(0, target);
 }
 
-/** Index of the section (data-block) at the top of a song's screen: the last one that starts at or above it. */
-function blockAtTop(slot: HTMLElement): number {
-  if (slot.scrollTop <= 2) return 0;
-  const base = slot.getBoundingClientRect().top - slot.scrollTop;
-  let index = 0;
-  slot.querySelectorAll("[data-block]").forEach((b, k) => {
-    if (b.getBoundingClientRect().top - base <= slot.scrollTop + STOP_MARGIN + 2) index = k;
-  });
-  return index;
-}
-
-/** Scroll position that puts a section at the top of the song's screen (the start for the first one). */
-function blockScrollTop(slot: HTMLElement, block: number): number {
-  const max = slot.scrollHeight - slot.clientHeight;
-  if (block <= 0) return 0;
-  const el = slot.querySelectorAll("[data-block]")[block];
-  if (!el) return max;
-  const base = slot.getBoundingClientRect().top - slot.scrollTop;
-  return Math.max(0, Math.min(max, el.getBoundingClientRect().top - base - STOP_MARGIN));
-}
-
 /** How long after a tap, swipe or key a settled scroll still counts as this person's own page turn. */
 const OWN_MOVE_WINDOW_MS = 2500;
+/** A finger that moved this far sideways swiped (only where the browser does not handle swipes itself, see `held`). */
+const SWIPE_MIN_PX = 50;
+
+const sizeOf = (slot: HTMLElement) => `${slot.clientHeight}:${slot.scrollHeight}`;
 
 function songNotice(song: LiveSong, t: Messages["live"]["setlist"]) {
   if (song.chordProStatus === "ok") return undefined;
@@ -350,8 +334,10 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
    * Forward, the first section that does not fit on the screen completely moves to the top, so a verse or chorus is
    * never split across two screens if it fits on one. A section taller than the screen is moved on line by line
    * the same way. Backward, the screen before is shown so that it ends with the section above the current top.
+   * With others in sync on this song, the device that sees the least decides how far it goes (stepTogether).
    */
-  const step = useCallback((dir: 1 | -1) => {
+  function step(dir: 1 | -1) {
+    if (stepTogether(dir)) return;
     markOwnMove();
     const i = songIndexRef.current;
     const slot = slotRefs.current[i];
@@ -366,80 +352,244 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
     const song = i + dir;
     if (song < 0 || song >= songs.length) return;
     scrollToSong(song, true, dir > 0 ? "top" : "bottom");
-  }, [songs.length, scrollToSong]);
+  }
 
   // --- sync -----------------------------------------------------------------------------------------------
   //
   // With "Sync pages" on, a place this person moved to (footswitch, swipe, scroll, song list) goes to the
-  // others once the scrolling settled, and the others' places are taken over. A place is a song and the section at
-  // the top of the screen, so devices with other screen or text sizes land at the same spot. Places that came from
+  // others once the scrolling settled, and the others' places are taken over. A place is a song and the line at the
+  // top of the screen, so devices with other screen or text sizes land at the same spot. Places that came from
   // the others are not sent back (their scrolling has no own move), so devices never bounce each other around.
+  //
+  // Every device also reports which lines it sees. A page turn goes only as far as the smallest screen can follow, a
+  // larger one stays at its end meanwhile, and the next song comes once everybody has seen the end of this one. Where
+  // others see less, the sheet is marked (ViewBounds). The song list, dots and arrow buttons still jump at once.
 
-  const syncState = useRef({ ownMoveAt: 0, lastKey: "", timer: null as ReturnType<typeof setTimeout> | null });
+  const syncState = useRef({
+    ownMoveAt: 0,
+    /** Place of the group: the last one sent or followed to. */
+    lastKey: "",
+    timer: null as ReturnType<typeof setTimeout> | null,
+    /** Where a scroll that is still running will end. */
+    target: null as { song: number; top: number } | null,
+    /** The screen after the last scroll: a place is new only if the line at the top changed, not the screen or sheet size. */
+    rest: null as { song: number; line: number; size: string } | null,
+    /** What the others were last told this device sees. */
+    sentView: "",
+  });
+  /** What this device sees, as told to the others. */
+  const [ownView, setOwnView] = useState<LiveSyncView | null>(null);
   function markOwnMove() { syncState.current.ownMoveAt = Date.now(); }
-  const positionKey = (p: { index: number; block: number }) => `${p.index}:${p.block}`;
-
-  const applyMove = useCallback((move: LiveSyncMove) => {
-    const { pos } = move;
-    let i = songs.findIndex((s) => s.position === pos.position && s.songId === pos.songId);
-    if (i < 0) i = songs.findIndex((s) => s.songId === pos.songId);
-    if (i < 0 && pos.index < songs.length) i = pos.index;
-    if (i < 0) return;
-    syncState.current.ownMoveAt = 0;
-    syncState.current.lastKey = positionKey({ index: i, block: pos.block });
-    const slot = slotRefs.current[i];
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (i !== songIndexRef.current) {
-      if (slot) slot.scrollTop = blockScrollTop(slot, pos.block);
-      scrollToSong(i, true);
-    } else if (slot) {
-      slot.scrollTo({ top: blockScrollTop(slot, pos.block), behavior: reduce ? "auto" : "smooth" });
-    }
-  }, [songs, scrollToSong]);
 
   const sync = useLiveSync({
     eventId,
     enabled: syncOn && songs.length > 0 && viewport.w > 0,
-    onMove: applyMove,
+    onMove: followMove,
+    isCurrent: (view) => view.place === syncState.current.lastKey,
   });
-  const sendSync = sync.send;
+  const syncLive = syncOn && sync.status === "live";
 
-  /** After scrolling settled: sends the place if this person moved there. */
+  /** What this device sees of a song, at `top` or where it is (going to be) scrolled to. */
+  function viewOf(i: number, top?: number): LiveSyncView | null {
+    const song = songs[i];
+    const slot = slotRefs.current[i];
+    if (!song || !slot) return null;
+    const { target } = syncState.current;
+    const at = top ?? (target?.song === i ? target.top : slot.scrollTop);
+    return { position: song.position, songId: song.songId, ...rangeAt(slot, songLines(slot), at), place: syncState.current.lastKey };
+  }
+
+  /** Remembers what this device sees; true if the others do not know it yet. */
+  function noteView(view: LiveSyncView): boolean {
+    const key = JSON.stringify(view);
+    const changed = key !== syncState.current.sentView;
+    syncState.current.sentView = key;
+    if (changed) setOwnView(view);
+    return changed;
+  }
+
+  function reportView() {
+    const view = syncLive ? viewOf(songIndexRef.current) : null;
+    if (view && noteView(view)) sync.sendView(view);
+  }
+
+  /** The others follow to a place: until they report what they see there, assume it. */
+  function expectPeers(i: number, place: SongPlace, except?: string) {
+    const song = songs[i];
+    const slot = slotRefs.current[i];
+    if (!song || !slot) return;
+    const count = songLines(slot).els.length;
+    sync.updatePeers((peers) => peers.map((p) => (p.view && p.id !== except
+      ? { ...p, view: { position: song.position, songId: song.songId, ...expectedRange(p.view, count, place), place: syncState.current.lastKey } }
+      : p)));
+  }
+
+  /** Shows a place of a song (`key`: placeKey) on this device. Returns what it sees there, before the scrolling is done. */
+  function showPlace(i: number, place: SongPlace, key: string): LiveSyncView | null {
+    const slot = slotRefs.current[i];
+    if (!slot) return null;
+    const state = syncState.current;
+    const top = placeTop(slot, songLines(slot), place);
+    state.ownMoveAt = 0;
+    state.lastKey = key;
+    const view = viewOf(i, top);
+    state.target = { song: i, top };
+    if (i !== songIndexRef.current) {
+      songIndexRef.current = i;
+      slot.scrollTop = top;
+      scrollToSong(i, true);
+    } else {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      slot.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
+    }
+    scheduleSync();
+    return view;
+  }
+
+  /** Takes everybody to a place. */
+  function leadTo(i: number, place: SongPlace) {
+    const song = songs[i];
+    const slot = slotRefs.current[i];
+    if (!song || !slot) return;
+    const pos: LiveSyncPosition = { position: song.position, songId: song.songId, index: i, ...toWire(songLines(slot), place) };
+    const view = showPlace(i, place, placeKey(pos));
+    if (!view) return;
+    noteView(view);
+    expectPeers(i, place);
+    sync.sendMove(pos, view);
+  }
+
+  /** Another device turned the page (or, `initial`, this one just joined the group). */
+  function followMove({ pos, from }: LiveSyncMove, initial: boolean) {
+    let i = songs.findIndex((s) => s.position === pos.position && s.songId === pos.songId);
+    if (i < 0) i = songs.findIndex((s) => s.songId === pos.songId);
+    if (i < 0 && pos.index < songs.length) i = pos.index;
+    const slot = slotRefs.current[i];
+    if (!slot) return;
+    const place = fromWire(songLines(slot), pos);
+    const view = showPlace(i, place, placeKey(pos));
+    if (!initial) expectPeers(i, place, from);
+    if (!view) return;
+    // always, even if unchanged: the others only assume it
+    noteView(view);
+    sync.sendView(view);
+  }
+
+  /** The other devices that show the given song and report what they see. */
+  const peersAt = (peers: LiveSyncPeer[], song: LiveSong | undefined) =>
+    peers.flatMap(({ name, view }) => (view && view.position === song?.position && view.songId === song.songId ? [{ name, view }] : []));
+
+  /** One page turn for the whole group. False if there is no group on this song. */
+  function stepTogether(dir: 1 | -1): boolean {
+    const i = songIndexRef.current;
+    const slot = slotRefs.current[i];
+    const others = syncLive ? peersAt(sync.peersRef.current, songs[i]) : [];
+    const own = viewOf(i);
+    if (!slot || !own || !others.length) return false;
+    const line = groupStep([own, ...others.map((o) => o.view)], songLines(slot), dir);
+    if (line !== null) leadTo(i, { line });
+    else if (songs[i + dir]) leadTo(i + dir, dir > 0 ? { line: 0 } : "end");
+    return true;
+  }
+
+  /** After scrolling settled: sends the place if this person moved there, else only what is on the screen now. */
   function scheduleSync() {
     const state = syncState.current;
     if (state.timer) clearTimeout(state.timer);
     if (!syncOn) return;
     state.timer = setTimeout(() => {
       state.timer = null;
-      if (Date.now() - state.ownMoveAt > OWN_MOVE_WINDOW_MS) return;
-      const i = songIndexRef.current;
+      state.target = null;
+      const el = swiperRef.current;
+      if (!el || !el.clientWidth) return;
+      const i = Math.max(0, Math.min(songs.length - 1, Math.round(el.scrollLeft / el.clientWidth)));
+      songIndexRef.current = i;
       const song = songs[i];
       const slot = slotRefs.current[i];
       if (!song || !slot) return;
-      const pos: LiveSyncPosition = { position: song.position, songId: song.songId, index: i, block: blockAtTop(slot) };
-      const key = positionKey(pos);
-      if (key === state.lastKey) return;
+      const lines = songLines(slot);
+      const before = state.rest;
+      const rest = { song: i, line: lineAtTop(slot, lines), size: sizeOf(slot) };
+      state.rest = rest;
+      const moved = !before || before.song !== i || (before.size === rest.size && before.line !== rest.line);
+      const pos: LiveSyncPosition = { position: song.position, songId: song.songId, index: i, ...toWire(lines, { line: rest.line }) };
+      const key = placeKey(pos);
+      if (!moved || key === state.lastKey || Date.now() - state.ownMoveAt > OWN_MOVE_WINDOW_MS) {
+        reportView();
+        return;
+      }
       state.lastKey = key;
-      sendSync(pos);
+      const view = viewOf(i);
+      if (!view) return;
+      noteView(view);
+      expectPeers(i, { line: rest.line });
+      sync.sendMove(pos, view);
     }, 250);
   }
 
-  // footswitch / page turner: they send arrow keys, page up/down or space, depending on their mode
+  // what this device sees also changes without scrolling: rotation, text size, key, full screen, another song. A new
+  // connection tells the others in any case.
+  const onLayout = useEffectEvent(() => {
+    const i = songIndexRef.current;
+    const slot = slotRefs.current[i];
+    const { rest } = syncState.current;
+    if (slot && rest?.song === i) syncState.current.rest = { song: i, line: lineAtTop(slot, songLines(slot)), size: sizeOf(slot) };
+    reportView();
+  });
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (keyPicker || settingsAnchor || songMenu || testOpen) return;
-      if (e.altKey || e.ctrlKey || e.metaKey) return;
-      const target = e.target as HTMLElement | null;
-      const editable = target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable);
-      if (editable && target !== keySinkRef.current) return;
-      const dir = keyDirection(e);
-      if (!dir) return;
-      e.preventDefault();
-      step(dir);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [step, keyPicker, settingsAnchor, songMenu, testOpen]);
+    const slot = slotRefs.current[songIndex];
+    if (!syncLive || !slot) return;
+    syncState.current.sentView = "";
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    const observer = new ResizeObserver(() => {
+      clearTimeout(settle);
+      settle = setTimeout(onLayout, 150);
+    });
+    observer.observe(slot);
+    if (slot.firstElementChild) observer.observe(slot.firstElementChild);
+    return () => { observer.disconnect(); clearTimeout(settle); };
+  }, [syncLive, songIndex, songs]);
+
+  const othersHere = syncLive ? peersAt(sync.peers, songs[songIndex]) : [];
+  const ownHere = ownView && ownView.position === songs[songIndex]?.position && ownView.songId === songs[songIndex]?.songId ? ownView : null;
+  const bounds = ownHere && othersHere.length ? viewBounds(ownHere, othersHere) : null;
+  /** Somebody has not seen the end of the song yet: a swipe to the next song turns the page for the group instead. */
+  const held = !!ownHere && othersHere.length > 0 && [ownHere, ...othersHere.map((o) => o.view)].some((r) => !r.atEnd);
+
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const onSwipeStart = (e: React.TouchEvent) => {
+    const inTab = (e.target as HTMLElement).closest("[data-scroll-x]");
+    const { clientX: x, clientY: y } = e.touches[0];
+    swipe.current = held && e.touches.length === 1 && !(inTab && inTab.scrollWidth > inTab.clientWidth) ? { x, y } : null;
+  };
+  const onSwipeEnd = (e: React.TouchEvent) => {
+    const start = swipe.current;
+    swipe.current = null;
+    if (!start || e.touches.length) return;
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    if (dx < 0) step(1);
+    else if (songIndex > 0) scrollToSong(songIndex - 1, true);
+  };
+
+  // footswitch / page turner: they send arrow keys, page up/down or space, depending on their mode
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (keyPicker || settingsAnchor || songMenu || testOpen) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const target = e.target as HTMLElement | null;
+    const editable = target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable);
+    if (editable && target !== keySinkRef.current) return;
+    const dir = keyDirection(e);
+    if (!dir) return;
+    e.preventDefault();
+    step(dir);
+  });
+  useEffect(() => {
+    const listener = (e: KeyboardEvent) => onKey(e);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
 
   // the page needs the focus to receive the keys of a page turner. iPadOS only lets a tap move the focus into a
   // text field, so this may not take there; every tap in the song view (onRootClick) sets it again.
@@ -489,7 +639,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
   const subtitle = [
     songs.length ? t.songOf(songIndex + 1, songs.length) : null,
     !syncOn ? null
-      : sync.status === "live" ? (sync.others.length ? t.inSyncWith(sync.others.length) : t.inSync)
+      : sync.status === "live" ? (sync.peers.length ? t.inSyncWith(sync.peers.length) : t.inSync)
       : t.syncConnecting,
     tempo ? `${tempo} BPM` : null,
     time ? t.time(time) : null,
@@ -636,13 +786,15 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
         ref={swiperRef}
         onScroll={onScroll}
         onClick={onSheetClick}
+        onTouchStart={onSwipeStart}
+        onTouchEnd={onSwipeEnd}
         tabIndex={-1}
         sx={{
           outline: "none",
           flex: 1,
           minHeight: 0,
           display: "flex",
-          overflowX: "auto",
+          overflowX: held ? "hidden" : "auto",
           overflowY: "hidden",
           scrollSnapType: "x mandatory",
           overscrollBehaviorX: "contain",
@@ -675,7 +827,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
                 px: `${pad}px`,
               }}
             >
-              <Box sx={{ "--sheet-size": `${textSize}px` }}>
+              <Box sx={{ position: "relative", "--sheet-size": `${textSize}px` }}>
                 <FitColumns
                   textSize={textSize}
                   width={viewport.w - 2 * pad}
@@ -684,6 +836,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
                 >
                   <ChordSheet prepared={p} keys={keys} notice={songNotice(song, t)} />
                 </FitColumns>
+                {i === songIndex && bounds && <ViewBounds upper={bounds.upper} lower={bounds.lower} />}
               </Box>
             </Box>
           );
@@ -777,7 +930,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
         canGrow={textSize < TEXT_SIZES[TEXT_SIZES.length - 1]}
         onTextSize={changeTextSize}
         onTestFootswitch={() => { setSettingsAnchor(null); setTestOpen(true); }}
-        sync={{ on: syncOn, status: sync.status, others: sync.others, onChange: changeSync }}
+        sync={{ on: syncOn, status: sync.status, others: sync.peers.map((p) => p.name), onChange: changeSync }}
         onClose={closeAnd(() => setSettingsAnchor(null))}
       />
     </Box>

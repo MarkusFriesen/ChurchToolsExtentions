@@ -1,0 +1,31 @@
+.layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* the border is the limit itself: on top where a screen starts, at the bottom where it ends */
+.badge {
+  position: absolute;
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 5px;
+  background: rgb(30 177 198 / 0.1);
+  color: rgb(0 80 95 / 0.65);
+  font-size: 10px;
+  line-height: 14px;
+}
+
+.upper {
+  transform: translateX(-100%);
+  border-top: 1px solid rgb(30 177 198 / 0.5);
+  border-bottom-left-radius: 5px;
+}
+
+.lower {
+  transform: translate(-100%, -100%);
+  border-bottom: 1px solid rgb(30 177 198 / 0.5);
+  border-top-left-radius: 5px;
+}

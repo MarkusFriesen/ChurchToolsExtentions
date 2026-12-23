@@ -1,6 +1,6 @@
 import type { SessionUser } from '@/lib/types';
 import { HttpError, handleRoute, readJsonObject, renderText } from '@/lib/server/http';
-import { joinRoom, parseClientId, parsePosition, publishMove, SyncError, type SyncEventName } from '@/lib/server/liveSync';
+import { joinRoom, parseClientId, parsePosition, parseView, publishMove, publishView, SyncError, type SyncEventName } from '@/lib/server/liveSync';
 import { getSession } from '@/lib/server/session';
 import { getMessages } from '@/i18n/server';
 import { parseEventId } from '@/lib/server/validation';
@@ -26,7 +26,8 @@ function asHttp(err: unknown): never {
 
 /**
  * Live sync stream of an event (Server-Sent Events): `state` (the group's place, right after connecting), `move`
- * (another device turned the page) and `presence` (the devices following along). `?client=` is the device's id.
+ * (another device turned the page), `view` (what another device sees changed) and `presence` (the devices following along
+ * and what they see). `?client=` is the device's id.
  */
 export async function GET(request: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
   const { id } = await ctx.params;
@@ -91,7 +92,10 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   });
 }
 
-/** A device turned the page: `{ client, position, songId, index, block }`. The other devices follow. */
+/**
+ * A device turned the page: `{ client, position, songId, index, block, line?, end?, view? }`; the other devices
+ * follow. Or only what it sees changed: `{ client, view }`.
+ */
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
   const { id } = await ctx.params;
   return handleRoute(async () => {
@@ -99,7 +103,10 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     const eventId = parseEventId(id);
     const body = await readJsonObject(request);
     try {
-      publishMove(eventId, parseClientId(body.client), user.id, parsePosition(body));
+      const clientId = parseClientId(body.client);
+      const view = body.view === undefined ? undefined : parseView(body.view);
+      if (view && body.position === undefined) publishView(eventId, clientId, user.id, view);
+      else publishMove(eventId, clientId, user.id, parsePosition(body), view);
     } catch (err) {
       asHttp(err);
     }

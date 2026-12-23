@@ -1,13 +1,14 @@
 // Live sync: devices that have the same event open and switched on "Seite synchronisieren" follow each other's
 // page turns. Each event is a room in this process's memory: the devices listen on a Server-Sent Events stream
-// (GET /api/live/sync/[id]) and report their own page turns by POST, which the room passes on to the others.
+// (GET /api/live/sync/[id]) and report their own page turns and what they see by POST, which the room
+// passes on to the others.
 // Being in memory, it needs the app to run as one instance (one container), as it does.
 
-import type { LiveSyncMove, LiveSyncPosition, LiveSyncPresence } from '@/lib/liveTypes';
+import type { LiveSyncMove, LiveSyncPosition, LiveSyncPresence, LiveSyncView, LiveSyncViewChange } from '@/lib/liveTypes';
 import { messages } from '@/i18n/messages';
 import { renderText, type ServerText } from './http';
 
-export type SyncEventName = 'move' | 'state' | 'presence';
+export type SyncEventName = 'move' | 'state' | 'presence' | 'view';
 
 interface SyncClient {
   id: string;
@@ -16,6 +17,8 @@ interface SyncClient {
   send: (event: SyncEventName, data: unknown) => void;
   /** Time of the last accepted page turn (rate limit). */
   lastMoveAt: number;
+  /** What the device sees, once it has reported it. */
+  view?: LiveSyncView;
 }
 
 interface Room {
@@ -48,7 +51,7 @@ export class SyncError extends Error {
 }
 
 function presence(room: Room): LiveSyncPresence {
-  return { clients: [...room.clients.values()].map((c) => ({ id: c.id, name: c.name })) };
+  return { clients: [...room.clients.values()].map((c) => ({ id: c.id, name: c.name, view: c.view })) };
 }
 
 function broadcast(room: Room, event: SyncEventName, data: unknown, except?: string): void {
@@ -100,18 +103,31 @@ export function joinRoom(
   };
 }
 
-/** A device turned the page: becomes the group's place and goes to all other devices. */
-export function publishMove(eventId: number, clientId: string, userId: number, pos: LiveSyncPosition): void {
+/** The room and the entry of a device: only one that listens in this room, and only for its own user. */
+function member(eventId: number, clientId: string, userId: number): { room: Room; client: SyncClient } {
   const room = rooms.get(eventId);
   const client = room?.clients.get(clientId);
-  // only a device that listens in this room, and only for its own user
   if (!room || !client || client.userId !== userId) throw new SyncError(409, (m) => m.notConnected);
+  return { room, client };
+}
+
+/** A device turned the page: becomes the group's place and goes to all other devices, with what the device sees there. */
+export function publishMove(eventId: number, clientId: string, userId: number, pos: LiveSyncPosition, view?: LiveSyncView): void {
+  const { room, client } = member(eventId, clientId, userId);
   const now = Date.now();
   if (now - client.lastMoveAt < MIN_MOVE_INTERVAL_MS) return;
   client.lastMoveAt = now;
+  if (view) client.view = view;
   const move: LiveSyncMove = { pos, by: client.name, from: clientId };
   room.state = move;
-  broadcast(room, 'move', move, clientId);
+  broadcast(room, 'move', { ...move, view } satisfies LiveSyncMove, clientId);
+}
+
+/** What a device sees changed (it followed a page turn, was rotated, has another text size …). */
+export function publishView(eventId: number, clientId: string, userId: number, view: LiveSyncView): void {
+  const { room, client } = member(eventId, clientId, userId);
+  client.view = view;
+  broadcast(room, 'view', { id: clientId, view } satisfies LiveSyncViewChange, clientId);
 }
 
 const CLIENT_ID = /^[A-Za-z0-9-]{8,64}$/;
@@ -130,8 +146,25 @@ export function parsePosition(body: Record<string, unknown>): LiveSyncPosition {
   const songId = nonNegativeInt(body.songId, Number.MAX_SAFE_INTEGER);
   const index = nonNegativeInt(body.index, 500);
   const block = nonNegativeInt(body.block, 2000);
-  if (position === null || songId === null || index === null || block === null) {
+  const line = nonNegativeInt(body.line ?? 0, 20_000); // older app versions send no line
+  if (position === null || songId === null || index === null || block === null || line === null) {
     throw new SyncError(400, (m) => m.invalidPosition);
   }
-  return { position, songId, index, block };
+  return { position, songId, index, block, line, end: body.end === true };
+}
+
+const PLACE_KEY = /^[a-z0-9:]{0,64}$/;
+
+export function parseView(raw: unknown): LiveSyncView {
+  const view = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  const position = nonNegativeInt(view.position, 1_000_000);
+  const songId = nonNegativeInt(view.songId, Number.MAX_SAFE_INTEGER);
+  const first = nonNegativeInt(view.first, 20_000);
+  const last = nonNegativeInt(view.last, 20_000);
+  if (position === null || songId === null || first === null || last === null) {
+    throw new SyncError(400, (m) => m.invalidPosition);
+  }
+  const place = view.place ?? '';
+  if (typeof place !== 'string' || !PLACE_KEY.test(place)) throw new SyncError(400, (m) => m.invalidPosition);
+  return { position, songId, first, last, atStart: view.atStart === true, atEnd: view.atEnd === true, place };
 }

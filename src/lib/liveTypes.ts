@@ -57,6 +57,28 @@ export interface LiveSyncPosition {
   index: number;
   /** Index of the section (data-block) at the top of the screen; 0 = start of the song. */
   block: number;
+  /** Line of that section at the top of the screen; missing (older app versions) = its first. */
+  line?: number;
+  /** The end of the song, whatever is at the top of the screen then. */
+  end?: boolean;
+}
+
+/**
+ * What a device sees of a song, for the others whose screen shows more or less (Live sync). Lines are counted through
+ * the whole song (src/lib/client/syncPages.ts), so they are the same on every screen and text size.
+ */
+export interface LiveSyncView {
+  /** The song, as in LiveSyncPosition. */
+  position: number;
+  songId: number;
+  /** First and last line that is on the screen completely. */
+  first: number;
+  last: number;
+  /** Nothing of the song is left above / below the screen. */
+  atStart: boolean;
+  atEnd: boolean;
+  /** The group's place this device had followed to (placeKey in syncPages.ts): tells a late report from a current one. */
+  place?: string;
 }
 
 /** Sync stream event `move` (and `state` right after connecting): where the group is now and who moved there. */
@@ -66,9 +88,24 @@ export interface LiveSyncMove {
   by: string;
   /** Sync client id of the device that turned the page. */
   from: string;
+  /** What that device sees there. */
+  view?: LiveSyncView;
 }
 
 /** Sync stream event `presence`: the devices following along in this event. */
 export interface LiveSyncPresence {
-  clients: { id: string; name: string }[];
+  clients: LiveSyncPeer[];
+}
+
+/** A device following along. `view` is missing until it has reported what it sees (older app versions never do). */
+export interface LiveSyncPeer {
+  id: string;
+  name: string;
+  view?: LiveSyncView;
+}
+
+/** Sync stream event `view`: what another device sees now. */
+export interface LiveSyncViewChange {
+  id: string;
+  view: LiveSyncView;
 }

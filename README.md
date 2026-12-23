@@ -44,7 +44,9 @@ The heart of the app, and the start page once it is installed on a tablet.
   screen, so a verse is never split, and move on to the next song at the end. It works on iPadOS 18 too,
   and there is a built-in footswitch test.
 - **Turn pages together.** Switch on *Sync pages* and everyone who has the same event open
-  follows whoever turns the page: same song, same section, on every screen size. It is opt-in per device.
+  follows whoever turns the page: same song, same place. On screens of different sizes, the smallest sets the
+  pace, small name badges show where the others' screens end, and the next song waits until everyone is at the end.
+  It is opt-in per device.
 - **Uses the whole screen.** A tap hides the bars. On a wide screen, a long song is laid out in columns if
   it then fits on one screen.
 - **Works offline.** Installable as an app (PWA); opened events stay on the device for the rehearsal room
