@@ -11,6 +11,8 @@ export const live: typeof en = {
     weeks: (n: number) => `${n} ${n === 1 ? "Woche" : "Wochen"}`,
     filterLabel: (summary: string) => `Filter: ${summary}`,
     introOffline: "Keine Verbindung: hier sind die Events, die auf diesem Gerät gespeichert sind.",
+    introLoading: "Alle Events werden geladen. Die auf diesem Gerät gespeicherten kannst du schon öffnen.",
+    introSaved: "Hier sind die Events, die auf diesem Gerät gespeichert sind.",
     intro: "Wähle ein Event: seine Lieder erscheinen mit Akkorden, zum Durchwischen.",
     offline: "Offline. Geöffnete Events bleiben auf dem Gerät gespeichert.",
     emptyOffline: "Auf diesem Gerät ist noch kein Event gespeichert. Öffne ein Event, solange du online bist.",

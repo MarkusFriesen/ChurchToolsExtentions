@@ -502,6 +502,12 @@ async function handle(req, res) {
       return sendJson(res, 200, { data, meta: { count: total, pagination: { total, limit, current: page, lastPage } } });
     }
 
+    const single = path.match(/^\/api\/events\/(\d+)$/);
+    if (single && method === 'GET') {
+      const event = EVENTS_BY_ID.get(Number(single[1]));
+      return event ? sendJson(res, 200, { data: event }) : sendJson(res, 404, { message: 'Event not found' });
+    }
+
     // --- agenda export (SongBeamer) ---------------------------------------------
     const exp = path.match(/^\/api\/agendas\/(\d+)\/export$/);
     if (exp && method === 'POST') {

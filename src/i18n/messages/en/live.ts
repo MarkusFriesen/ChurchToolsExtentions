@@ -14,6 +14,10 @@ export const live = {
     weeks: (n: number) => `${n} ${n === 1 ? "week" : "weeks"}`,
     filterLabel: (summary: string) => `Filter: ${summary}`,
     introOffline: "No connection: here are the events saved on this device.",
+    /** The list is still loading; the saved events are shown meanwhile. */
+    introLoading: "Loading all events. The ones saved on this device are ready to open.",
+    /** The list could not be loaded (an error message says why). */
+    introSaved: "Here are the events saved on this device.",
     intro: "Choose an event: its songs appear with chords, to swipe through.",
     offline: "Offline. Opened events stay saved on the device.",
     emptyOffline: "No event is saved on this device yet. Open an event while you are online.",
