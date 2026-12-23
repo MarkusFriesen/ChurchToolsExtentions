@@ -20,6 +20,10 @@ export const chordEditor: typeof en = {
   unsaved: "Nicht gespeicherte Änderungen",
   saved: (name) => `„${name}“ in ChurchTools gespeichert.`,
   restored: "Deine nicht gespeicherten Änderungen wurden wiederhergestellt.",
+  detailNames: { key: "Tonart", tempo: "Tempo", time: "Taktart" },
+  detailsAdded: (details) => `Aus ChurchTools ergänzt, weil es in der Datei fehlte: ${details}. Speichere, um es in die Datei zu übernehmen.`,
+  checkKey: (added, other) =>
+    `Prüfe die Tonart: Die Akkorde scheinen in ${other} notiert zu sein. Wenn das stimmt, trage ${other} statt ${added} ein, sonst transponiert Live das Lied falsch.`,
   discard: "Verwerfen",
   keepEditing: "Weiter bearbeiten",
   loginExpired: "Deine Anmeldung ist abgelaufen, es wurde nichts gespeichert. Melde dich in einem neuen Tab wieder an und speichere dann hier noch einmal.",

@@ -20,6 +20,10 @@ export const chordEditor = {
   unsaved: "Unsaved changes",
   saved: (name: string) => `“${name}” saved to ChurchTools.`,
   restored: "Your unsaved changes were restored.",
+  detailNames: { key: "Key", tempo: "Tempo", time: "Time" },
+  detailsAdded: (details: string) => `Added from ChurchTools because the file did not state it: ${details}. Save to keep it in the file.`,
+  checkKey: (added: string, other: string) =>
+    `Check the key: the chords seem to be written in ${other}. If they are, enter ${other} instead of ${added}, otherwise Live transposes the song wrongly.`,
   discard: "Discard",
   keepEditing: "Keep editing",
   loginExpired: "Your login has expired, nothing was saved. Sign in again in a new tab, then save here once more.",

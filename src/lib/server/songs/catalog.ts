@@ -1,5 +1,6 @@
 import type { ChurchToolsClient } from '@churchtools/churchtools-client';
 import type { AxiosResponse } from 'axios';
+import type { ArrangementDetails } from '@/lib/chordProTypes';
 import { HttpError } from '../http';
 import type { RemoteFile } from './store';
 
@@ -19,6 +20,17 @@ const posInt = (v: unknown): number | null => {
 
 /** Unlike other ids, a category id may be 0: it must not get lost, the edit right is checked against it. */
 export const categoryIdOf = (v: unknown): number | null => (v === 0 || v === '0' ? 0 : posInt(v));
+
+/** Key, tempo and time of a raw arrangement. */
+export function toArrangementDetails(raw: Raw): ArrangementDetails {
+  // `tempo` is the current field, `bpm` its older (string) alias
+  const bpm = Number(String(raw.tempo ?? raw.bpm ?? '').replace(',', '.'));
+  return {
+    key: str(raw.keyOfArrangement ?? raw.key).trim() || null,
+    bpm: Number.isFinite(bpm) && bpm > 0 && bpm < 400 ? bpm : null,
+    beat: str(raw.beat).replace(/\s/g, '') || null,
+  };
+}
 
 /** The file id: top-level `id`, otherwise the `id` query parameter of the download URL. */
 function fileIdOf(file: Raw, fileUrl: string): number | null {
@@ -108,9 +120,15 @@ export async function fetchAllSongFiles(
   return { files, songs };
 }
 
-/** Fresh files of one song (`GET /api/songs/{id}`). */
-export async function fetchSongFiles(client: ChurchToolsClient, songId: number): Promise<RemoteFile[]> {
+/** One song as it is now (`GET /api/songs/{id}`): its files, and the details of its arrangements by id. */
+export async function fetchSong(client: ChurchToolsClient, songId: number): Promise<{ files: RemoteFile[]; details: Map<number, ArrangementDetails> }> {
   const song = await client.get<unknown>(`/songs/${songId}`);
   if (!isObject(song)) throw new HttpError(502, (m) => m.invalidSong);
-  return toRemoteFiles(song);
+  const details = new Map(asArray(song.arrangements).map((a) => [posInt(a.id) ?? 0, toArrangementDetails(a)]));
+  return { files: toRemoteFiles(song), details };
+}
+
+/** Fresh files of one song. */
+export async function fetchSongFiles(client: ChurchToolsClient, songId: number): Promise<RemoteFile[]> {
+  return (await fetchSong(client, songId)).files;
 }

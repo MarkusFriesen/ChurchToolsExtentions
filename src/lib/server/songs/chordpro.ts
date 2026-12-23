@@ -1,11 +1,11 @@
 import type { ChurchToolsClient } from '@churchtools/churchtools-client';
 import type { CookieJar } from 'tough-cookie';
-import type { ChordProFile, ChordProList, ChordProRef, ChordProSaveRequest } from '@/lib/chordProTypes';
+import type { ArrangementDetails, ChordProFile, ChordProList, ChordProRef, ChordProSaveRequest } from '@/lib/chordProTypes';
 import { describeError, getStatus } from '../churchtools';
 import { downloadChurchToolsFile, resolveChurchToolsUrl } from '../download';
 import { HttpError } from '../http';
 import { canEditCategory, type SongPermissions } from './access';
-import { fetchSongFiles } from './catalog';
+import { fetchSong, fetchSongFiles } from './catalog';
 import { arrangementFiles, replaceArrangementFile } from './files';
 import * as store from './store';
 import type { RemoteFile } from './store';
@@ -93,15 +93,20 @@ export async function listChordProFiles(q: string, permissions: SongPermissions)
 // --- open and save -------------------------------------------------------------------
 
 /** The file as it is in ChurchTools now; 403 unless the user may edit the song's category. */
-async function openCurrent(client: ChurchToolsClient, jar: CookieJar, ref: ChordProRef, permissions: SongPermissions): Promise<{ file: RemoteFile; bytes: Uint8Array }> {
-  let files: RemoteFile[];
+async function openCurrent(
+  client: ChurchToolsClient,
+  jar: CookieJar,
+  ref: ChordProRef,
+  permissions: SongPermissions,
+): Promise<{ file: RemoteFile; details: ArrangementDetails; bytes: Uint8Array }> {
+  let song: Awaited<ReturnType<typeof fetchSong>>;
   try {
-    files = await fetchSongFiles(client, ref.songId);
+    song = await fetchSong(client, ref.songId);
   } catch (err) {
     if (getStatus(err) === 404) throw new HttpError(404, (m) => m.songGone);
     throw err;
   }
-  const file = files.find((f) => f.arrangementId === ref.arrangementId && f.name === ref.name.trim());
+  const file = song.files.find((f) => f.arrangementId === ref.arrangementId && f.name === ref.name.trim());
   if (!file) throw new HttpError(404, (m) => m.fileGoneInChurchTools(ref.name));
   if (!canEditCategory(permissions, file.categoryId)) throw new HttpError(403, (m) => m.noCategoryEditRight);
   const { bytes } = await downloadChurchToolsFile(jar, resolveChurchToolsUrl(file.fileUrl), {
@@ -109,11 +114,11 @@ async function openCurrent(client: ChurchToolsClient, jar: CookieJar, ref: Chord
     maxBytes: MAX_CHORDPRO_BYTES,
     timeoutMs: CHORDPRO_TIMEOUT_MS,
   });
-  return { file, bytes };
+  return { file, details: song.details.get(file.arrangementId) ?? { key: null, bpm: null, beat: null }, bytes };
 }
 
 export async function loadChordProFile(client: ChurchToolsClient, jar: CookieJar, ref: ChordProRef, permissions: SongPermissions): Promise<ChordProFile> {
-  const { file, bytes } = await openCurrent(client, jar, ref, permissions);
+  const { file, details, bytes } = await openCurrent(client, jar, ref, permissions);
   return {
     songId: file.songId,
     songName: file.songName,
@@ -121,6 +126,7 @@ export async function loadChordProFile(client: ChurchToolsClient, jar: CookieJar
     arrangementName: file.arrangementName,
     name: file.name,
     text: toUnixLines(decodeText(bytes)),
+    details,
     version: store.sha256(bytes),
   };
 }

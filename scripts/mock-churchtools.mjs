@@ -220,6 +220,8 @@ function makeSong(song) {
       name: ARR_NAMES[local - 1],
       isDefault: local === 1,
       key: ['G', 'D', 'A'][local - 1],
+      bpm: '72',
+      beat: '4/4',
       files,
     });
   }
@@ -691,13 +693,14 @@ function chordProText(song, local) {
     ];
   }
   const capo = song.id === 4 && local === 1 ? 2 : 0;
+  // the planned file of "Amazing Grace" states no key, tempo and time: the editor adds them from the arrangement
+  const noDetails = song.id === 1 && local === song.planned;
   const lines = [
     `{title: ${song.name}}`,
     '{artist: Mock Autor, Zweiter Autor}',
-    `{key: ${n(0)}}`,
+    ...(noDetails ? [] : [`{key: ${n(0)}}`]),
     ...(capo ? [`{capo: ${capo}}`] : []),
-    '{tempo: 72}',
-    '{time: 4/4}',
+    ...(noDetails ? [] : ['{tempo: 72}', '{time: 4/4}']),
     `{copyright: ${2000 + song.id} Mock Music Publishing}`,
     `{ccli: ${7000000 + song.id}}`,
     '',
@@ -839,6 +842,8 @@ for (const s of ALL_SONGS) {
       name: a.name,
       isDefault: a.isDefault,
       keyOfArrangement: a.key,
+      bpm: a.bpm,
+      beat: a.beat,
       fileIds: a.files.map((f) => {
         syncFiles.set(f.meta.id, { id: f.meta.id, name: f.name, songId: raw.id, arrangementId: a.id, kind: 'original', createdDate: '2024-05-01T10:00:00Z', modifiedDate: '2024-05-01T10:00:00Z', version: 1 });
         return f.meta.id;
@@ -931,8 +936,8 @@ function syncSongJson(song) {
       name: a.name,
       isDefault: a.isDefault,
       keyOfArrangement: a.keyOfArrangement,
-      bpm: null,
-      beat: null,
+      bpm: a.bpm ?? null,
+      beat: a.beat ?? null,
       duration: null,
       note: null,
       links: [],

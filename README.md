@@ -57,6 +57,7 @@ The heart of the app, and the start page once it is installed on a tablet.
 Spotted a wrong chord? Users with edit rights in ChurchTools can correct the ChordPro file under
 **Settings → Chord sheets**, or from the settings menu of the song on screen. Chords, headings and comments
 have the colours of the chord sheet while you type, and saving puts the file back into ChurchTools.
+Key, tempo and time missing at the top of a file are filled in from the song's arrangement.
 
 ### 📄 Song PDFs in one file
 
