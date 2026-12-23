@@ -97,7 +97,7 @@ export const live: typeof en = {
     quoted: (name: string) => `„${name}“`,
     key: "Tonart",
     capo: "Capo",
-    capoShapes: (capo: number, key: string) => `${capo} · Griffe ${key} (wie in der Datei)`,
+    capoSounds: (capo: number, key: string) => `${capo} · klingt in ${key}`,
     tempo: "Tempo",
     time: "Takt",
     album: "Album",

@@ -40,9 +40,14 @@ export function prepareSong(text: string, ctKey: string | null): PreparedSong {
   return { song, writtenKey, fileKey, plannedKey, german };
 }
 
-/** Without a saved choice: the planned key from ChurchTools, else the key the file sounds in. */
+/** The key the song is sung in: the planned key from ChurchTools, else the key the file sounds in. */
+function songKeyOf(p: PreparedSong): Key | null {
+  return p.plannedKey ?? p.fileKey;
+}
+
+/** Without a saved choice: the key the song is sung in. */
 export function defaultSettings(p: PreparedSong): KeySettings | null {
-  const key = p.plannedKey ?? p.fileKey;
+  const key = songKeyOf(p);
   if (!key || !p.writtenKey) return null;
   return { key: key.root };
 }
@@ -52,13 +57,25 @@ export interface ResolvedKeys {
   key: Key;
   /** How far the chords in the file are moved. */
   semitones: number;
+  /** The key the song is sung in (planned key, else the file's). */
+  songKey: Key;
+  /** The capo that makes the chords as shown sound in `songKey` (song in F, shown in E: 1); 0 = none. */
+  capo: number;
 }
 
 export function resolveKeys(p: PreparedSong, settings: KeySettings | null): ResolvedKeys | null {
   const s = settings ?? defaultSettings(p);
-  if (!s || !p.writtenKey) return null;
+  const sung = songKeyOf(p);
+  if (!s || !sung || !p.writtenKey) return null;
   const key: Key = { root: mod12(s.key), minor: p.writtenKey.minor };
-  return { key, semitones: mod12(key.root - p.writtenKey.root) };
+  const songKey: Key = { root: sung.root, minor: p.writtenKey.minor };
+  return {
+    key,
+    semitones: mod12(key.root - p.writtenKey.root),
+    songKey,
+    // a capo only raises the pitch, so it is counted from the chosen key up to the song's
+    capo: mod12(songKey.root - key.root),
+  };
 }
 
 /** The chord as shown: moved into the chosen key. */

@@ -103,7 +103,7 @@ export const live = {
     quoted: (name: string) => `“${name}”`,
     key: "Key",
     capo: "Capo",
-    capoShapes: (capo: number, key: string) => `${capo} · ${key} shapes (as in the file)`,
+    capoSounds: (capo: number, key: string) => `${capo} · sounds in ${key}`,
     tempo: "Tempo",
     time: "Time",
     album: "Album",

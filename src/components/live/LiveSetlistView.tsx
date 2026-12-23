@@ -635,7 +635,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
     ? resolveKeys(currentPrepared, keyPrefs[keyPrefKey(current.songId, current.arrangementId)] ?? null)
     : null;
   const { tempo, time } = current ? songTempo(current, currentPrepared) : { tempo: "", time: "" };
-  const capo = currentKeys && currentPrepared?.writtenKey ? currentKeys.semitones : 0;
+  const capo = currentKeys?.capo ?? 0;
   const eventDate = setlist?.event.startDate ? new Date(setlist.event.startDate) : null;
   const subtitle = [
     songs.length ? t.songOf(songIndex + 1, songs.length) : null,
@@ -752,7 +752,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
                 <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>{t.keyButton}</Box>
                 {keyName(currentKeys.key, currentPrepared.german)}
                 {capo > 0 && (
-                  // the chords as written in the file, played with this capo, sound in the chosen key
+                  // the chords as shown, played with this capo, sound in the song's key
                   <Box component="span" sx={{ fontWeight: 400, ml: 0.75, color: colors.onSurfaceVariant }}>{t.capo(capo)}</Box>
                 )}
               </Button>

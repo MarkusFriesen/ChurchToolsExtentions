@@ -38,8 +38,8 @@ The heart of the app, and the start page once it is installed on a tablet.
 
 - **The service's songs, side by side.** Pick an event and swipe through its songs in agenda order. The
   sheets are rendered from the ChordPro files (`.cho`, `.chordpro`, `.crd` …) stored in ChurchTools.
-- **Any key, with capo.** Transpose with one tap. The app shows the capo that gives the new key with the
-  chords as they are written in the file, and remembers your choice per song.
+- **Any key, with capo.** Transpose with one tap. The app shows the capo that keeps the song in its
+  original key with the new chords (a song in F played in E: capo 1), and remembers your choice per song.
 - **Hands-free page turning.** Bluetooth footswitches and page turners (e.g. Lekato) scroll exactly one
   screen, so a verse is never split, and move on to the next song at the end. It works on iPadOS 18 too,
   and there is a built-in footswitch test.
