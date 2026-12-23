@@ -50,6 +50,11 @@ function filterSummary(f: EventFilter, t: Messages["live"]["events"], locale: Da
 const notOver = (e: { startDate: string; endDate: string }) =>
   Date.parse(e.endDate || e.startDate) > Date.now() - HIDE_AFTER_END_HOURS * 3600_000;
 
+function inFilter(e: { startDate: string }, f: EventFilter): boolean {
+  const start = new Date(e.startDate);
+  return f.days.includes(start.getDay()) && ymd(start) <= ymd(addDays(new Date(), f.weeks * 7));
+}
+
 function EventRow({ event, songs, saved }: { event: Omit<LiveEvent, "songs">; songs?: number; saved: boolean }) {
   const { t: { live: t }, dateLocale } = useI18n();
   const start = new Date(event.startDate);
@@ -143,13 +148,15 @@ export default function LiveEvents() {
   };
 
   const savedIds = new Set(saved.map((s) => s.event.id));
-  const list = offline
-    ? saved.filter((s) => s.songs > 0 && notOver(s.event))
-    : (events ?? [])
-      // hides a weekday at once while the list reloads
-      .filter((e) => !filter || filter.days.includes(new Date(e.startDate).getDay()))
-      .map(({ songs, ...event }) => ({ event, songs }));
   const loading = !offline && !error && (filter === null || events === null);
+  // Until ChurchTools has answered (poor connection, server error), the saved events are listed: they open anyway.
+  const showSaved = offline || events === null;
+  const available = showSaved
+    ? saved.filter((s) => s.songs > 0 && notOver(s.event))
+    : events.map(({ songs, ...event }) => ({ event, songs }));
+  // Offline there is no filter button, so everything saved is listed. Otherwise the filter applies here too: it hides
+  // a weekday at once while the list reloads, and no saved event shows up only to vanish when the list arrives.
+  const list = offline ? available : available.filter(({ event }) => filter !== null && inFilter(event, filter));
 
   return (
     <Box>
@@ -172,7 +179,9 @@ export default function LiveEvents() {
       <Typography color="text.secondary" sx={{ mb: 2 }}>
         {offline
           ? t.introOffline
-          : t.intro}
+          : showSaved && list.length > 0
+            ? (loading ? t.introLoading : t.introSaved)
+            : t.intro}
       </Typography>
 
       <UpdateReady />
@@ -185,7 +194,7 @@ export default function LiveEvents() {
       )}
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {loading && <LinearProgress sx={{ mb: 2 }} />}
-      {!loading && list.length === 0 && (
+      {!loading && !(error && showSaved) && list.length === 0 && (
         <Typography color="text.secondary" sx={{ py: 2 }}>
           {offline
             ? t.emptyOffline
