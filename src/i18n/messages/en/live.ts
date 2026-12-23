@@ -92,6 +92,7 @@ export const live = {
     footswitchHint: "Not turning pages? The test shows what the pedal sends to the app.",
     testFootswitch: "Test footswitch",
     song: "Song",
+    editChords: "Edit chord sheet",
     arrangement: "Arrangement",
     chordsFrom: "Chords from",
     /** An arrangement name in quotes. */

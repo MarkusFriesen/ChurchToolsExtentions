@@ -59,6 +59,7 @@ export const server: typeof en = {
   invalidFileName: "Ungültiger Dateiname",
   onlyExtensionsAllowed: (extensions) => `Nur Dateien mit den Endungen ${extensions} können hochgeladen werden`,
   fileEmpty: "Die Datei ist leer",
+  fileChangedMeanwhile: (name) => `"${name}" wurde in ChurchTools geändert, nachdem du die Datei geöffnet hast`,
   fileAlreadyInStore: (name) => `Die Datei "${name}" ist bereits im Speicher`,
   uploadTooLarge: (maxMb) => `Die Datei ist zu groß (max. ${maxMb} MB)`,
   invalidFormData: "Ungültige Formulardaten",

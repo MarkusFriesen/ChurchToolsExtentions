@@ -111,6 +111,20 @@ ChurchTools replaces the arrangement's file (`POST /api/files/song_arrangement/{
 The job sees only the songs the starting user may view. If someone with fewer categories synchronizes,
 files of the other categories stay in the store but show as *Local only* until a full sync.
 
+### Chord sheet editor
+
+`/settings/chords` lists the ChordPro files (`.cho`, `.chordpro`, `.chopro`, `.crd`) in ChurchTools and edits them. It is
+offered only to users with *edit songcategory* for the song's category: on the settings page, and for the song on
+screen in the settings menu of the Live song view (not while offline). The server checks the permission again when a file is
+opened and saved.
+
+- The list comes from the last ChurchTools listing (the one the synchronization uses); "Reload list" refreshes it.
+  Opening and saving always work on the current file in ChurchTools, not on the song store.
+- Saving asks for confirmation, uploads the file under its old name and then deletes the previous version. If the
+  file was changed in ChurchTools since it was opened, the editor asks before overwriting it.
+- Files are saved as UTF-8 and keep their line ends and byte order mark.
+- Unsaved text stays in the browser tab (`sessionStorage`), so it survives leaving the page or an expired login.
+
 ## Languages
 
 The UI is in English and German. Each page uses:
@@ -312,6 +326,9 @@ All errors are JSON `{ "error": "<message>" }`. A missing/expired session yields
 | `GET` | `/api/live/events/[id]` | – | `200` the event and its songs in agenda order, each with its ChordPro text |
 | `GET` | `/api/live/sync/[id]` | `?client=<device id>` | `200` `text/event-stream`: `state` (the group's place, after connecting), `move` (another device turned the page), `view` (what another device sees changed), `presence` (devices following along and what they see) |
 | `POST` | `/api/live/sync/[id]` | `{ client, position, songId, index, block, line?, end?, view? }`, or only `{ client, view }`; `view` = `{ position, songId, first, last, atStart, atEnd, place }` (first and last line on the screen, and the place of the group it belongs to) | `204`; the other devices of the event get a `move`, or a `view` (`409` if the device is not listening) |
+| `GET` | `/api/chordpro` | `?q=` | `200` `{ items, total, fetchedAt }`: the first 100 ChordPro files the user may edit, from the last ChurchTools listing |
+| `GET` | `/api/chordpro/file` | `?song=&arrangement=&name=` | `200` the file's text and `version`; `403` without *edit songcategory* for its category, `404` if it is gone |
+| `PUT` | `/api/chordpro/file` | `{ songId, arrangementId, name, text, version, overwrite? }` | `200` `{ version, warning }`; replaces the file in ChurchTools; `409` if it changed since `version` and `overwrite` is not set |
 | `GET` | `/api/health` | – | `200` `{ ok: true }` (no auth) |
 | `GET` | `/api/sync` | – | `200` overview: `{ store: { dir, fileCount, totalBytes }, settings, catalog: { fetchedAt, fileCount }, job, counts, permissions: { canUpload } }` (`job` = running or last job, `null` if never synchronized; `counts` per status, `null` while a job runs) |
 | `POST` | `/api/sync` | `{ kind?: "sync" \| "catalog" }` | `202` overview; starts the background job (`catalog` = only reload the ChurchTools listing); `409` if a job is running |
@@ -359,7 +376,8 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     │   ├── layout.tsx, providers.tsx  # root layout, MUI theme/cache providers
     │   ├── page.tsx                   # main page (calendar, events, songs)
     │   ├── login/                     # login page
-    │   ├── settings/                  # song synchronization: layout, page.tsx; files/page.tsx redirects to /settings
+    │   ├── settings/                  # song synchronization: layout, page.tsx; files/page.tsx redirects to /settings;
+    │   │                              # chords/page.tsx: chord sheet editor
     │   └── api/                       # route handlers (see API reference)
     │       ├── auth/{login,totp,logout,me}/route.ts
     │       ├── events/route.ts
@@ -368,9 +386,11 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     │       ├── songbeamer/export/route.ts
     │       ├── sync/route.ts, sync/{cancel,settings}/route.ts
     │       ├── sync/files/route.ts, sync/files/{pull,push,content,upload}/route.ts
+    │       ├── chordpro/route.ts, chordpro/file/route.ts
     │       └── health/route.ts
     ├── components/                    # React UI: Calendar, EventSelector, SongSelector,
     │   │                              # SongDownloader, LoginForm, AppHeader
+    │   ├── chordpro/                  # chord sheet editor: ChordProList, ChordProEditor, ChordProSource
     │   └── settings/                  # SyncPage, SyncStatus, FileGroups (virtualized, grouped by status),
     │                                  # SyncOptionsDialog, format helpers
     ├── i18n/                          # languages: config, server/client helpers, messages/{en,de}/<area>.ts
@@ -386,6 +406,7 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     │       │   ├── catalog.ts         #   reading /api/songs from ChurchTools
     │       │   ├── sync.ts            #   the background job
     │       │   ├── files.ts           #   file view (status, paging) and per-file actions
+    │       │   ├── chordpro.ts        #   ChordPro files: list, open and save for the editor
     │       │   └── access.ts          #   song permissions (view/edit songcategory), same-origin check for uploads
     │       ├── config.ts              # env validation (lazy)
     │       ├── session.ts             # iron-session setup

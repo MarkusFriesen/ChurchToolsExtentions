@@ -289,7 +289,7 @@ export async function pullFile(client: ChurchToolsClient, jar: CookieJar, name: 
 }
 
 /** `GET /api/files/song_arrangement/{id}`: the arrangement's files incl. their ids (the song listing has none). */
-async function arrangementFiles(client: ChurchToolsClient, arrangementId: number): Promise<{ id: number; name: string }[]> {
+export async function arrangementFiles(client: ChurchToolsClient, arrangementId: number): Promise<{ id: number; name: string }[]> {
   let raw: unknown;
   try {
     raw = await client.get<unknown>(`/files/song_arrangement/${arrangementId}`);
@@ -310,10 +310,46 @@ function uploadedIds(response: unknown): Set<number> {
 }
 
 /**
- * Uploads the local file to its ChurchTools arrangement and removes the previous version
- * there (ChurchTools has no "replace file" endpoint): `POST /api/files/song_arrangement/{id}`
- * with multipart `files[]`, then `DELETE /api/files/{oldId}`. All writes send the CSRF token.
+ * Uploads a file to a ChurchTools arrangement and removes its previous versions there (ChurchTools has no
+ * "replace file" endpoint): `POST /api/files/song_arrangement/{id}` with multipart `files[]`, then
+ * `DELETE /api/files/{oldId}`. All writes send the CSRF token.
  */
+export async function replaceArrangementFile(
+  client: ChurchToolsClient,
+  arrangementId: number,
+  fileName: string,
+  bytes: Uint8Array,
+  previousIds: number[],
+): Promise<{ newIds: Set<number>; deleteFailed: boolean }> {
+  client.setLoadCSRFForAPI(); // put/patch/deleteApi() only send the CSRF token with this flag
+  const form = new FormData();
+  form.append('files[]', new Blob([new Uint8Array(bytes)], { type: 'application/octet-stream' }), fileName);
+  let newIds: Set<number>;
+  try {
+    newIds = uploadedIds(await client.post(`/files/song_arrangement/${arrangementId}`, form, { timeout: UPLOAD_TIMEOUT_MS }));
+  } catch (err) {
+    if (getStatus(err) === 401) throw err;
+    if (getStatus(err) === 403) throw new HttpError(403, (m) => m.noFileEditPermission);
+    console.error(`[songs] upload failed: ${describeError(err)}`);
+    const detail = getCtErrorMessage(err);
+    throw new HttpError(502, (m) => m.uploadFailed(detail ?? null));
+  }
+
+  let deleteFailed = false;
+  for (const id of previousIds) {
+    if (newIds.has(id)) continue;
+    try {
+      await client.deleteApi(`/files/${id}`);
+    } catch (err) {
+      if (getStatus(err) === 401) throw err;
+      console.error(`[songs] delete of the previous file failed: ${describeError(err)}`);
+      deleteFailed = true;
+    }
+  }
+  return { newIds, deleteFailed };
+}
+
+/** Uploads the local file to its ChurchTools arrangement, replacing the version there. */
 export async function pushFile(client: ChurchToolsClient, name: string, permissions: SongPermissions): Promise<SongFileRow | null> {
   assertNoSyncRunning();
   const local = await store.statLocalFile(name);
@@ -328,31 +364,7 @@ export async function pushFile(client: ChurchToolsClient, name: string, permissi
   const previous = (await arrangementFiles(client, arrangementId)).filter((f) => sameName(store.toLocalName(f.name) ?? '', name));
   const bytes = await store.readSongFile(name);
 
-  client.setLoadCSRFForAPI(); // put/patch/deleteApi() only send the CSRF token with this flag
-  const form = new FormData();
-  form.append('files[]', new Blob([new Uint8Array(bytes)], { type: 'application/octet-stream' }), remoteName);
-  let newIds: Set<number>;
-  try {
-    newIds = uploadedIds(await client.post(`/files/song_arrangement/${arrangementId}`, form, { timeout: UPLOAD_TIMEOUT_MS }));
-  } catch (err) {
-    if (getStatus(err) === 401) throw err;
-    if (getStatus(err) === 403) throw new HttpError(403, (m) => m.noFileEditPermission);
-    console.error(`[songs] upload failed: ${describeError(err)}`);
-    const detail = getCtErrorMessage(err);
-    throw new HttpError(502, (m) => m.uploadFailed(detail ?? null));
-  }
-
-  let deleteFailed = false;
-  for (const old of previous) {
-    if (newIds.has(old.id)) continue;
-    try {
-      await client.deleteApi(`/files/${old.id}`);
-    } catch (err) {
-      if (getStatus(err) === 401) throw err;
-      console.error(`[songs] delete of the previous file failed: ${describeError(err)}`);
-      deleteFailed = true;
-    }
-  }
+  const { newIds, deleteFailed } = await replaceArrangementFile(client, arrangementId, remoteName, bytes, previous.map((f) => f.id));
 
   const { fresh } = await refreshSong(client, songId, arrangementId, name);
   const sameFile = (f: RemoteFile) => f.arrangementId === arrangementId && sameName(store.toLocalName(f.name) ?? '', name);

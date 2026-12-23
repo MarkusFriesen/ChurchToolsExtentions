@@ -89,6 +89,7 @@ export const live: typeof en = {
     footswitchHint: "Blättert nicht? Der Test zeigt, was das Pedal an die App sendet.",
     testFootswitch: "Fußschalter testen",
     song: "Lied",
+    editChords: "Akkordblatt bearbeiten",
     arrangement: "Arrangement",
     chordsFrom: "Akkorde aus",
     quoted: (name: string) => `„${name}“`,

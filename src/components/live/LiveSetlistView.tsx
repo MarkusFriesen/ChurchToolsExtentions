@@ -28,6 +28,7 @@ import FootswitchTest from "@/components/live/FootswitchTest";
 import KeyPicker from "@/components/live/KeyPicker";
 import SongSettings, { songTempo } from "@/components/live/SongSettings";
 import { fetchLiveSetlist, NetworkError } from "@/lib/client/api";
+import { chordEditorHref } from "@/lib/client/chordProApi";
 import { deletePref, getPref, keyPrefKey, loadSavedSetlist, saveSetlist, setPref } from "@/lib/client/liveStore";
 import { keyName } from "@/lib/chordpro/music";
 import { prepareSong, resolveKeys, type KeySettings, type PreparedSong } from "@/lib/chordpro/sheet";
@@ -647,6 +648,12 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
     eventDate && !Number.isNaN(eventDate.getTime()) ? format(eventDate, dateFormats.event, { locale: dateLocale }) : null,
   ].filter(Boolean).join(" · ");
 
+  // the editor works on the file in ChurchTools, so it needs a connection
+  const chordPro = current?.chordPro;
+  const editHref = current?.canEdit && chordPro?.arrangementId && loaded.state === "ready" && !loaded.offline
+    ? chordEditorHref({ songId: current.songId, arrangementId: chordPro.arrangementId, name: chordPro.file }, `/live?event=${eventId}`)
+    : null;
+
   const dialogSong = keyPicker ? songs[keyPicker.song] : null;
   const dialogPrepared = keyPicker ? prepared[keyPicker.song] : null;
   const dialogPref = dialogSong ? keyPrefs[keyPrefKey(dialogSong.songId, dialogSong.arrangementId)] ?? null : null;
@@ -931,6 +938,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
         onTextSize={changeTextSize}
         onTestFootswitch={() => { setSettingsAnchor(null); setTestOpen(true); }}
         sync={{ on: syncOn, status: sync.status, others: sync.peers.map((p) => p.name), onChange: changeSync }}
+        editHref={editHref}
         onClose={closeAnd(() => setSettingsAnchor(null))}
       />
     </Box>

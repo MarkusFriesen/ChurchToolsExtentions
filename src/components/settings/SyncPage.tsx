@@ -20,6 +20,7 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import ClearIcon from "@mui/icons-material/Clear";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import SearchIcon from "@mui/icons-material/Search";
 import TuneIcon from "@mui/icons-material/Tune";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
@@ -339,7 +340,23 @@ function LanguageSection() {
   );
 }
 
-/** /settings: the UI language and the song synchronization (status, exceptions grouped by status, options). */
+/** Way to the chord sheet editor, for users who may change files in ChurchTools. */
+function ChordSheetsSection() {
+  const t = useT();
+  return (
+    <Box component="section" aria-labelledby="chords-heading" sx={{ mb: 4 }}>
+      <Typography id="chords-heading" variant="h5" component="h2" sx={{ fontSize: { xs: "1.3rem", sm: "1.5rem" }, mb: 2 }}>
+        {t.chordEditor.title}
+      </Typography>
+      <Paper sx={{ p: { xs: 2, sm: 3 }, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, flexWrap: "wrap" }}>
+        <Typography color="text.secondary" sx={{ flex: "1 1 260px" }}>{t.chordEditor.intro}</Typography>
+        <Button component={Link} href="/settings/chords" variant="outlined" startIcon={<EditOutlinedIcon />}>{t.chordEditor.open}</Button>
+      </Paper>
+    </Box>
+  );
+}
+
+/** /settings: the UI language, the way to the chord sheet editor and the song synchronization (status, exceptions grouped by status, options). */
 export default function SyncPage() {
   const t = useT();
   const { overview, setOverview, error, refresh } = useSyncOverview();
@@ -349,6 +366,7 @@ export default function SyncPage() {
         {t.settings.page.backToSongs}
       </Button>
       <LanguageSection />
+      {overview?.permissions.canUpload && <ChordSheetsSection />}
       {overview ? (
         <Page overview={overview} setOverview={setOverview} refresh={refresh} />
       ) : error ? (

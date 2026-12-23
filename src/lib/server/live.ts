@@ -8,6 +8,8 @@ import type { LiveChordPro, LiveChordProStatus, LiveEvent, LiveSong } from '@/li
 import { getStatus } from './churchtools';
 import { downloadChurchToolsFile, resolveChurchToolsUrl } from './download';
 import { HttpError } from './http';
+import { canEditCategory, canUploadToStore, type SongPermissions } from './songs/access';
+import { CHORDPRO_TIMEOUT_MS, decodeText, isChordPro, MAX_CHORDPRO_BYTES } from './songs/chordpro';
 
 type Raw = Record<string, unknown>;
 const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -15,13 +17,6 @@ const asArray = (v: unknown): Raw[] => (Array.isArray(v) ? v.filter(isObject) : 
 const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : Number(v) || 0);
 
-/** File endings of ChordPro files. */
-export const CHORDPRO_EXTENSIONS = ['.cho', '.chordpro', '.chopro', '.crd'];
-const isChordPro = (name: string) => CHORDPRO_EXTENSIONS.some((ext) => name.toLowerCase().endsWith(ext));
-
-/** A ChordPro file is plain text: a few hundred KB is far more than any song needs. */
-const MAX_CHORDPRO_BYTES = 512 * 1024;
-const CHORDPRO_TIMEOUT_MS = 15_000;
 /** Agendas / files read at the same time. */
 const CONCURRENCY = 6;
 
@@ -69,7 +64,7 @@ export async function withSongs(client: ChurchToolsClient, events: Raw[]): Promi
 
 interface CtFile { name: string; fileUrl: string }
 interface CtArrangement { id: number; name: string; isDefault: boolean; key: string | null; bpm: number | null; beat: string | null; files: CtFile[] }
-interface CtSong { id: number; name: string; arrangements: CtArrangement[] }
+interface CtSong { id: number; name: string; categoryId: number | null; arrangements: CtArrangement[] }
 
 function toArrangement(raw: Raw): CtArrangement {
   // `tempo` is the current field, `bpm` its older (string) alias
@@ -84,17 +79,12 @@ function toArrangement(raw: Raw): CtArrangement {
     files: asArray(raw.files).map((f) => ({ name: str(f.name), fileUrl: str(f.fileUrl) })),
   };
 }
-const toSong = (raw: Raw): CtSong => ({ id: num(raw.id), name: str(raw.name), arrangements: asArray(raw.arrangements).map(toArrangement) });
-
-function decodeText(bytes: Uint8Array): string {
-  let text: string;
-  try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    text = new TextDecoder('windows-1252').decode(bytes);
-  }
-  return text.replace(/^﻿/, '');
-}
+const toSong = (raw: Raw): CtSong => ({
+  id: num(raw.id),
+  name: str(raw.name),
+  categoryId: isObject(raw.category) ? num(raw.category.id) || null : null,
+  arrangements: asArray(raw.arrangements).map(toArrangement),
+});
 
 interface LoadedChordPro { chordPro: LiveChordPro | null; status: LiveChordProStatus }
 
@@ -117,7 +107,7 @@ async function loadChordPro(jar: CookieJar, song: CtSong | undefined, planned: C
       });
       const text = decodeText(bytes);
       if (!text.trim()) continue;
-      return { chordPro: { file: file.name, arrangement: arr.name, otherArrangement: arr !== planned, text }, status: 'ok' };
+      return { chordPro: { file: file.name, arrangement: arr.name, arrangementId: arr.id, otherArrangement: arr !== planned, text }, status: 'ok' };
     } catch (err) {
       if (err instanceof HttpError && err.status === 401) throw err;
       console.error(`[live] could not load ${file.name}: ${err instanceof Error ? err.message : 'unknown error'}`);
@@ -126,8 +116,17 @@ async function loadChordPro(jar: CookieJar, song: CtSong | undefined, planned: C
   return { chordPro: null, status: 'failed' };
 }
 
-/** The event's songs in agenda order, each with its ChordPro text (if any). */
-export async function loadLiveSongs(client: ChurchToolsClient, jar: CookieJar, eventId: number): Promise<LiveSong[]> {
+/** Whether to offer the editor for a song. Without a category in the song list, the editor itself checks when it opens. */
+function mayEdit(permissions: SongPermissions | null, song: CtSong | undefined): boolean {
+  if (!permissions || !song) return false;
+  return song.categoryId === null ? canUploadToStore(permissions) : canEditCategory(permissions, song.categoryId);
+}
+
+/**
+ * The event's songs in agenda order, each with its ChordPro text (if any).
+ * `permissions`: the user's song permissions, null if they could not be read (nothing is editable then).
+ */
+export async function loadLiveSongs(client: ChurchToolsClient, jar: CookieJar, eventId: number, permissions: SongPermissions | null): Promise<LiveSong[]> {
   let agenda: unknown, songsRaw: unknown;
   try {
     [agenda, songsRaw] = await Promise.all([
@@ -159,6 +158,7 @@ export async function loadLiveSongs(client: ChurchToolsClient, jar: CookieJar, e
       beat: arr?.beat ?? null,
       chordPro,
       chordProStatus: status,
+      canEdit: mayEdit(permissions, song),
     } satisfies LiveSong;
   });
 }

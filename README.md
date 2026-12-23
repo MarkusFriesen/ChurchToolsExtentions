@@ -52,6 +52,12 @@ The heart of the app, and the start page once it is installed on a tablet.
 - **Works offline.** Installable as an app (PWA); opened events stay on the device for the rehearsal room
   without Wi-Fi.
 
+### ✏️ Edit chord sheets
+
+Spotted a wrong chord? Users with edit rights in ChurchTools can correct the ChordPro file under
+**Settings → Chord sheets**, or from the settings menu of the song on screen. Chords, headings and comments
+have the colours of the chord sheet while you type, and saving puts the file back into ChurchTools.
+
 ### 📄 Song PDFs in one file
 
 Choose a day in the calendar, pick the event, and download the PDFs of the **planned arrangements** of

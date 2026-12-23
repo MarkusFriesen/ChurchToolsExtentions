@@ -69,6 +69,7 @@ export const server = {
   invalidFileName: "Invalid file name",
   onlyExtensionsAllowed: (extensions: string) => `Only files with the extensions ${extensions} can be uploaded`,
   fileEmpty: "The file is empty",
+  fileChangedMeanwhile: (name: string) => `"${name}" was changed in ChurchTools after you opened it`,
   fileAlreadyInStore: (name: string) => `The file "${name}" is already in the store`,
   uploadTooLarge: (maxMb: number) => `The file is too large (max. ${maxMb} MB)`,
   invalidFormData: "Invalid form data",

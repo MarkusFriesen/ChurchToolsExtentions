@@ -10,5 +10,6 @@ export const header = {
     download: "Event Song Downloader",
     login: "Sign in – Event Song Downloader",
     settings: "Song synchronization – Event Song Downloader",
+    chordSheets: "Chord sheets – Event Song Downloader",
   },
 };

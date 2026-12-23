@@ -11,5 +11,6 @@ export const header: typeof en = {
     download: "Event Song Downloader",
     login: "Anmelden – Event Song Downloader",
     settings: "Liedersynchronisierung – Event Song Downloader",
+    chordSheets: "Akkordblätter – Event Song Downloader",
   },
 };
