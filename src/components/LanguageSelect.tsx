@@ -5,8 +5,14 @@ import TextField from "@mui/material/TextField";
 import { LOCALE_NAMES, LOCALES, type LocalePreference } from "@/i18n/config";
 import { browserLocale, useI18n } from "@/i18n/client";
 
+interface LanguageSelectProps {
+  fullWidth?: boolean;
+  /** Leaves out the explanation below the field (where it is shown another way). */
+  hideHint?: boolean;
+}
+
 /** The language switch of the settings: follow the browser, or a fixed language. */
-export default function LanguageSelect({ fullWidth = false }: { fullWidth?: boolean }) {
+export default function LanguageSelect({ fullWidth = false, hideHint = false }: LanguageSelectProps) {
   const { t, preference, setPreference } = useI18n();
   return (
     <TextField
@@ -15,7 +21,7 @@ export default function LanguageSelect({ fullWidth = false }: { fullWidth?: bool
       label={t.common.language}
       value={preference}
       onChange={(e) => setPreference(e.target.value as LocalePreference)}
-      helperText={t.common.languageHint}
+      helperText={hideHint ? undefined : t.common.languageHint}
       fullWidth={fullWidth}
       sx={{ minWidth: 220 }}
     >

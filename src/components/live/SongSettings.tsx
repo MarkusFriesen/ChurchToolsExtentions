@@ -17,6 +17,7 @@ import type { LiveSyncStatus } from "@/lib/client/useLiveSync";
 import type { PreparedSong, ResolvedKeys } from "@/lib/chordpro/sheet";
 import type { LiveSong } from "@/lib/liveTypes";
 import { colors } from "@/theme";
+import InfoTip from "@/components/InfoTip";
 import LanguageSelect from "@/components/LanguageSelect";
 import { useT } from "@/i18n/client";
 
@@ -57,8 +58,8 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 /**
- * The settings menu of the song view: the language, the text size and the details of the song on screen (title, authors,
- * arrangement, key and capo, tempo, copyright).
+ * The settings menu of the song view: the details of the song on screen (title, authors, arrangement, key and capo,
+ * tempo, copyright), then the language, the text size, the page sync and, last, the footswitch test.
  */
 export default function SongSettings({
   anchorEl, song, prepared, keys, textSize, canShrink, canGrow, onTextSize, onTestFootswitch, sync, editHref, onClose,
@@ -82,63 +83,8 @@ export default function SongSettings({
       transformOrigin={{ vertical: "top", horizontal: "right" }}
       slotProps={{ paper: { sx: { mt: 0.5, width: 340, maxWidth: "calc(100vw - 16px)", border: `1px solid ${colors.outlineVariant}` } } }}
     >
-      <Box sx={{ p: 2 }}>
-        <Typography variant="overline" color="text.secondary" component="h2">{t.common.language}</Typography>
-        <Box sx={{ mt: 1 }}>
-          <LanguageSelect fullWidth />
-        </Box>
-      </Box>
-
-      <Divider />
-      <Box sx={{ p: 2 }}>
-        <Typography variant="overline" color="text.secondary" component="h2">{st.textSize}</Typography>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-          <IconButton onClick={() => onTextSize(-1)} disabled={!canShrink} aria-label={st.smaller}>
-            <TextDecreaseIcon />
-          </IconButton>
-          <Typography sx={{ minWidth: 48, textAlign: "center", fontWeight: 600 }} aria-live="polite">{textSize} px</Typography>
-          <IconButton onClick={() => onTextSize(1)} disabled={!canGrow} aria-label={st.larger}>
-            <TextIncreaseIcon />
-          </IconButton>
-        </Box>
-      </Box>
-
-      <Divider />
-      <Box sx={{ p: 2 }}>
-        <Typography variant="overline" color="text.secondary" component="h2">{st.turnPages}</Typography>
-        <FormControlLabel
-          control={<Switch checked={sync.on} onChange={(e) => sync.onChange(e.target.checked)} />}
-          label={st.syncPages}
-          sx={{ ml: -0.5 }}
-        />
-        <Typography variant="body2" color="text.secondary">
-          {st.syncHint}
-        </Typography>
-        {sync.on && (
-          <Typography variant="body2" sx={{ mt: 0.75, fontWeight: 600 }} aria-live="polite">
-            {sync.status === "live"
-              ? sync.others.length
-                ? st.connectedWith(sync.others.join(", "))
-                : st.connectedAlone
-              : sync.status === "offline"
-                ? st.disconnected
-                : st.connecting}
-          </Typography>
-        )}
-      </Box>
-
-      <Divider />
-      <Box sx={{ p: 2 }}>
-        <Typography variant="overline" color="text.secondary" component="h2">{st.footswitch}</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-          {st.footswitchHint}
-        </Typography>
-        <Button variant="outlined" size="small" onClick={onTestFootswitch}>{st.testFootswitch}</Button>
-      </Box>
-
       {song && (
         <>
-          <Divider />
           <Box sx={{ p: 2 }}>
             <Typography variant="overline" color="text.secondary" component="h2">{st.song}</Typography>
             <Typography sx={{ fontWeight: 700, fontSize: "1.1rem", lineHeight: 1.25 }}>{meta?.title || song.title}</Typography>
@@ -163,8 +109,64 @@ export default function SongSettings({
               </Button>
             )}
           </Box>
+          <Divider />
         </>
       )}
+
+      <Box sx={{ p: 2 }}>
+        <Typography variant="overline" color="text.secondary" component="h2">{t.common.language}</Typography>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, mt: 1 }}>
+          <LanguageSelect fullWidth hideHint />
+          <InfoTip label={st.about(t.common.language)} text={t.common.languageHint} />
+        </Box>
+      </Box>
+
+      <Divider />
+      <Box sx={{ p: 2 }}>
+        <Typography variant="overline" color="text.secondary" component="h2">{st.textSize}</Typography>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <IconButton onClick={() => onTextSize(-1)} disabled={!canShrink} aria-label={st.smaller}>
+            <TextDecreaseIcon />
+          </IconButton>
+          <Typography sx={{ minWidth: 48, textAlign: "center", fontWeight: 600 }} aria-live="polite">{textSize} px</Typography>
+          <IconButton onClick={() => onTextSize(1)} disabled={!canGrow} aria-label={st.larger}>
+            <TextIncreaseIcon />
+          </IconButton>
+        </Box>
+      </Box>
+
+      <Divider />
+      <Box sx={{ p: 2 }}>
+        <Typography variant="overline" color="text.secondary" component="h2">{st.turnPages}</Typography>
+        <Box sx={{ display: "flex", alignItems: "center" }}>
+          <FormControlLabel
+            control={<Switch checked={sync.on} onChange={(e) => sync.onChange(e.target.checked)} />}
+            label={st.syncPages}
+            sx={{ ml: -0.5, mr: 0.5 }}
+          />
+          <InfoTip label={st.about(st.syncPages)} text={st.syncHint} />
+        </Box>
+        {sync.on && (
+          <Typography variant="body2" sx={{ mt: 0.75, fontWeight: 600 }} aria-live="polite">
+            {sync.status === "live"
+              ? sync.others.length
+                ? st.connectedWith(sync.others.join(", "))
+                : st.connectedAlone
+              : sync.status === "offline"
+                ? st.disconnected
+                : st.connecting}
+          </Typography>
+        )}
+      </Box>
+
+      <Divider />
+      <Box sx={{ p: 2 }}>
+        <Typography variant="overline" color="text.secondary" component="h2">{st.footswitch}</Typography>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+          <Button variant="outlined" size="small" onClick={onTestFootswitch}>{st.testFootswitch}</Button>
+          <InfoTip label={st.about(st.testFootswitch)} text={st.footswitchHint} />
+        </Box>
+      </Box>
     </Popover>
   );
 }

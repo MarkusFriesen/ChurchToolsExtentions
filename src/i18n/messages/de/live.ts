@@ -77,6 +77,7 @@ export const live: typeof en = {
     noChords: "keine Akkorde",
   },
   settings: {
+    about: (name: string) => `Info zu „${name}“`,
     textSize: "Schriftgröße",
     smaller: "Schrift kleiner",
     larger: "Schrift größer",

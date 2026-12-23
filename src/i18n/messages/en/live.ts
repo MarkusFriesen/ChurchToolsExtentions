@@ -82,6 +82,8 @@ export const live = {
     noChords: "no chords",
   },
   settings: {
+    /** Name of the info button next to a setting, for screen readers. */
+    about: (name: string) => `About “${name}”`,
     textSize: "Text size",
     smaller: "Smaller text",
     larger: "Larger text",
