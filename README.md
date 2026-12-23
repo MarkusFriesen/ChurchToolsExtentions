@@ -106,6 +106,7 @@ Open <http://localhost:3000> and log in:
 | `demo` | `demo` | regular user |
 | `totp` | `totp` | with 2FA, the code is `123456` |
 | `viewer` | `viewer` | may view but not edit songs |
+| `band1` … `band8` | same as the name | a band with the same permissions, to try several users at once |
 
 ## 🏠 Run it for your church
 

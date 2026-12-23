@@ -4,6 +4,7 @@ import { FILE_STATUSES, type FileStatus, type SongFileRow, type SongFilesPage, t
 import { describeError, getCtErrorMessage, getStatus } from '../churchtools';
 import { downloadChurchToolsFile, resolveChurchToolsUrl } from '../download';
 import { HttpError } from '../http';
+import { songFilesChanged } from '../serviceData';
 import { fetchSongFiles } from './catalog';
 import * as store from './store';
 import type { LocalFile, ManifestEntry, RemoteFile } from './store';
@@ -336,15 +337,19 @@ export async function replaceArrangementFile(
   }
 
   let deleteFailed = false;
-  for (const id of previousIds) {
-    if (newIds.has(id)) continue;
-    try {
-      await client.deleteApi(`/files/${id}`);
-    } catch (err) {
-      if (getStatus(err) === 401) throw err;
-      console.error(`[songs] delete of the previous file failed: ${describeError(err)}`);
-      deleteFailed = true;
+  try {
+    for (const id of previousIds) {
+      if (newIds.has(id)) continue;
+      try {
+        await client.deleteApi(`/files/${id}`);
+      } catch (err) {
+        if (getStatus(err) === 401) throw err;
+        console.error(`[songs] delete of the previous file failed: ${describeError(err)}`);
+        deleteFailed = true;
+      }
     }
+  } finally {
+    songFilesChanged(); // the new file is there in any case
   }
   return { newIds, deleteFailed };
 }

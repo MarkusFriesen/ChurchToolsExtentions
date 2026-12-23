@@ -8,6 +8,8 @@ export interface DuplicateFile {
 
 /** Texts the server sends: error messages of the API and the warnings / errors of the song synchronization. */
 export const server = {
+  churchToolsBusy: "ChurchTools is receiving too many requests right now. Please try again in a moment.",
+
   // --- ChurchTools file downloads ---
   invalidFileUrl: "Invalid file URL",
   fileUrlNotChurchTools: "The file URL must point to the ChurchTools instance",

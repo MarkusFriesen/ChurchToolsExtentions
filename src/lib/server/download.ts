@@ -1,5 +1,6 @@
 import type { CookieJar } from 'tough-cookie';
 import { getConfig } from './config';
+import { noteRateLimit } from './ctCache';
 import { HttpError } from './http';
 
 /**
@@ -180,6 +181,7 @@ export async function downloadChurchToolsFile(jar: CookieJar, start: URL, option
     }
     if (!response.ok) {
       await response.body?.cancel();
+      if (response.status === 429) noteRateLimit();
       throw new HttpError(502, (m) => m.fileLoadFailedStatus(name, response.status));
     }
 

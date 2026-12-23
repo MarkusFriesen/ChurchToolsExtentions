@@ -8,6 +8,8 @@
  * Env:
  *   MOCK_PORT        listen port (default 4000)
  *   MOCK_PUBLIC_URL  base url used in generated file urls (default http://localhost:4000)
+ *   MOCK_RATE_LIMIT  requests allowed per 10 seconds, all others get 429 (default 0 = no limit).
+ *                    GET /__mock/rate-limit?max=N changes it while running.
  *
  * Users (password == username):
  *   demo / demo    -> person 1 "Demo User", no 2FA
@@ -396,10 +398,25 @@ function readJson(req) {
 // ---------------------------------------------------------------------------
 // Routes
 // ---------------------------------------------------------------------------
+let rateLimit = Number(process.env.MOCK_RATE_LIMIT || 0);
+let recentRequests = [];
+function isOverRateLimit() {
+  const now = Date.now();
+  recentRequests = recentRequests.filter((t) => now - t < 10_000);
+  recentRequests.push(now);
+  return rateLimit > 0 && recentRequests.length > rateLimit;
+}
+
 async function handle(req, res) {
   const url = new URL(req.url, 'http://mock');
   const path = url.pathname.replace(/\/+$/, '') || '/';
   const method = req.method;
+  if (path === '/__mock/rate-limit') {
+    rateLimit = Number(url.searchParams.get('max') || 0);
+    recentRequests = [];
+    return sendJson(res, 200, { rateLimit });
+  }
+  if (!path.startsWith('/__mock/') && isOverRateLimit()) return sendJson(res, 429, { message: 'Too many requests' });
   if (await handleSyncRoutes(req, res, url, path, method)) return; // songs & files (sync), see below
 
   // --- public / non-api -----------------------------------------------------
@@ -493,10 +510,13 @@ async function handle(req, res) {
       const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit')) || 10));
       const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
       const backward = url.searchParams.get('direction') === 'backward';
+      // like ChurchTools: with `direction` the result is paged and `to` is ignored
+      const directional = url.searchParams.has('direction');
       let list = ALL_EVENTS.filter((e) => {
         const d = e.startDate.slice(0, 10);
-        return (!from || d >= from) && (!to || d <= to);
+        return (!from || d >= from) && (!to || directional || d <= to);
       });
+      if (url.searchParams.get('include') !== 'eventServices') list = list.map((e) => ({ ...e, eventServices: undefined }));
       if (backward) list = [...list].reverse();
       const total = list.length;
       const lastPage = Math.max(1, Math.ceil(total / limit));
@@ -796,6 +816,11 @@ const SYNC_CSRF_TOKEN = 'mock-csrf';
 // a user who may only view songs (no "edit songcategory"): viewer / viewer
 USERS.viewer = { password: 'viewer', personId: 3, totp: false };
 PERSONS[3] = { id: 3, firstName: 'Viewer', lastName: 'User', email: 'viewer@example.org' };
+// a band with the same permissions, to see how requests of several users are shared: band1 / band1 ... band8 / band8
+for (let i = 1; i <= 8; i++) {
+  USERS[`band${i}`] = { password: `band${i}`, personId: 10 + i, totp: false };
+  PERSONS[10 + i] = { id: 10 + i, firstName: `Band ${i}`, lastName: 'User', email: `band${i}@example.org` };
+}
 const syncCanEdit = (session) => session.personId !== 3;
 const syncIso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
 const syncSleep = (ms) => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());

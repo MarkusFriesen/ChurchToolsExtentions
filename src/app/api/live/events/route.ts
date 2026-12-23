@@ -1,8 +1,8 @@
 import type { LiveEvent } from '@/lib/liveTypes';
 import { withChurchTools } from '@/lib/server/auth';
-import { fetchAllEvents } from '@/lib/server/churchtools';
 import { HttpError, json } from '@/lib/server/http';
-import { toLiveEvent, withSongs } from '@/lib/server/live';
+import { preloadSetlists, toLiveEvent, withSongs } from '@/lib/server/live';
+import { readEvents } from '@/lib/server/serviceData';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -48,7 +48,7 @@ export async function GET(request: Request): Promise<Response> {
   const from = params.get('from');
   const to = params.get('to');
 
-  return withChurchTools(async ({ client }) => {
+  return withChurchTools(async (churchTools) => {
     const fromTime = parseDay(from, 'from');
     const toTime = parseDay(to, 'to');
     const days = parseDays(params.get('days'));
@@ -56,9 +56,13 @@ export async function GET(request: Request): Promise<Response> {
     if (fromTime > toTime) throw new HttpError(400, '"from" must not be after "to"');
     if ((toTime - fromTime) / DAY_MS > MAX_RANGE_DAYS) throw new HttpError(400, `The range must not exceed ${MAX_RANGE_DAYS} days`);
 
-    const events = await fetchAllEvents(client, from as string, to as string);
+    const events = await readEvents(churchTools, from as string, to as string);
     // filter by weekday before reading the agendas
     const onDays = events.filter((e) => days.has(weekdayOf(toLiveEvent(e).startDate)));
-    return json<LiveEvent[]>(await withSongs(client, onDays));
+    const list = await withSongs(churchTools, onDays);
+    const withSongsIds = new Set(list.map((e) => e.id));
+    // goes on in the background after the response
+    void preloadSetlists(churchTools, onDays.filter((e) => withSongsIds.has(toLiveEvent(e).id)));
+    return json<LiveEvent[]>(list);
   });
 }

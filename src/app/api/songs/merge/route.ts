@@ -27,9 +27,9 @@ function parseMergeRequest(body: Record<string, unknown>): MergeRequest {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  return withChurchTools(async ({ jar }) => {
+  return withChurchTools(async (churchTools) => {
     const { fileUrls, fileNames, fileName } = parseMergeRequest(await readJsonObject(request));
-    const bytes = await mergePdfs(jar, fileUrls, fileNames);
+    const bytes = await mergePdfs(churchTools, fileUrls, fileNames);
     return fileResponse(bytes, 'application/pdf', sanitizeFileName(fileName));
   });
 }

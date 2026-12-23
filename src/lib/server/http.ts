@@ -2,6 +2,7 @@ import { isAxiosError } from 'axios';
 import type { ApiError } from '@/lib/types';
 import { ConfigError } from './config';
 import { describeError, getCtErrorMessage, getStatus } from './churchtools';
+import { noteRateLimit } from './ctCache';
 import { messages, type Messages } from '@/i18n/messages';
 import { getMessages } from '@/i18n/server';
 
@@ -82,6 +83,10 @@ export async function handleRoute(fn: () => Promise<Response>): Promise<Response
     }
     // Only log a sanitized description: axios errors carry request config incl. credentials.
     console.error(`[api] ${describeError(err)}`);
+    if (getStatus(err) === 429) {
+      noteRateLimit();
+      return jsonError(429, await new HttpError(429, (m) => m.churchToolsBusy).localized());
+    }
     if (isAxiosError(err) || getStatus(err) !== undefined) {
       return jsonError(502, getCtErrorMessage(err) ?? 'ChurchTools request failed');
     }

@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import type { ChurchToolsClient } from '@churchtools/churchtools-client';
 import type { SessionUser } from '@/lib/types';
 import { fetchWhoAmI, getStatus } from '../churchtools';
+import { cached, markChanged } from '../ctCache';
 import { HttpError } from '../http';
 
 /**
@@ -13,8 +15,7 @@ import { HttpError } from '../http';
  * - "edit songcategory" for a category: upload its files to ChurchTools; any edit right: upload into the store
  */
 
-const ACCESS_TTL_MS = 5 * 60_000;
-const CACHE_KEY = Symbol.for('event-song-downloader.songAccess');
+export const ACCESS_TTL_MS = 5 * 60_000;
 
 export interface SongPermissions {
   /** Category ids the user may view (includes the editable ones). */
@@ -23,21 +24,19 @@ export interface SongPermissions {
   edit: number[];
 }
 
-interface CacheEntry {
-  until: number;
+interface Access {
   permissions: SongPermissions;
+  /** Equal for users with the same permissions for services, songs and calendars. */
+  fingerprint: string;
 }
 
-function cache(): Map<number, CacheEntry> {
-  const g = globalThis as unknown as Record<symbol, Map<number, CacheEntry> | undefined>;
-  return (g[CACHE_KEY] ??= new Map());
-}
+const cacheKey = (userId: number) => `permissions:${userId}:`;
 
 const ids = (value: unknown): number[] =>
   Array.isArray(value) ? value.filter((v): v is number => typeof v === 'number' && Number.isInteger(v)) : [];
 
-async function loadPermissions(client: ChurchToolsClient): Promise<SongPermissions> {
-  const raw = await client.get<{ churchservice?: Record<string, unknown> }>('/permissions/global');
+async function loadPermissions(client: ChurchToolsClient): Promise<Access> {
+  const raw = await client.get<{ churchservice?: Record<string, unknown>; churchcal?: unknown }>('/permissions/global');
   const service = raw?.churchservice ?? {};
   const edit = ids(service['edit songcategory']);
   const view = [...new Set([...ids(service['view songcategory']), ...edit])];
@@ -47,7 +46,23 @@ async function loadPermissions(client: ChurchToolsClient): Promise<SongPermissio
     const { id } = await fetchWhoAmI(client);
     if (typeof id !== 'number' || id <= 0) throw new HttpError(401, 'unauthenticated');
   }
-  return { view, edit };
+  const relevant = JSON.stringify([service, raw?.churchcal ?? null], (_, v: unknown) => (Array.isArray(v) ? [...v].sort() : v));
+  return { permissions: { view, edit }, fingerprint: createHash('sha256').update(relevant).digest('base64url') };
+}
+
+async function readAccess(client: ChurchToolsClient, user: SessionUser): Promise<Access> {
+  return (await cached(cacheKey(user.id), () => loadPermissions(client), { refreshMs: ACCESS_TTL_MS })).value;
+}
+
+/** Equal for users who have the same permissions for services, songs and calendars; null if they cannot be read. */
+export async function permissionFingerprint(client: ChurchToolsClient, user: SessionUser): Promise<string | null> {
+  try {
+    return (await readAccess(client, user)).fingerprint;
+  } catch (err) {
+    const status = getStatus(err);
+    if (status === 401 || status === 429) throw err;
+    return null;
+  }
 }
 
 /**
@@ -55,16 +70,13 @@ async function loadPermissions(client: ChurchToolsClient): Promise<SongPermissio
  * `fresh`: skip the cache, i.e. also verify that the ChurchTools session is still valid.
  */
 export async function requireSongAccess(client: ChurchToolsClient, user: SessionUser, { fresh = false } = {}): Promise<SongPermissions> {
-  const cached = cache().get(user.id);
-  let permissions = !fresh && cached && cached.until > Date.now() ? cached.permissions : undefined;
-  if (!permissions) {
-    try {
-      permissions = await loadPermissions(client);
-    } catch (err) {
-      if (getStatus(err) === 403) throw new HttpError(403, (m) => m.noSongViewPermission);
-      throw err; // 401 is handled by withChurchTools
-    }
-    cache().set(user.id, { until: Date.now() + ACCESS_TTL_MS, permissions });
+  if (fresh) forgetSongAccess(user.id);
+  let permissions: SongPermissions;
+  try {
+    ({ permissions } = await readAccess(client, user));
+  } catch (err) {
+    if (getStatus(err) === 403) throw new HttpError(403, (m) => m.noSongViewPermission);
+    throw err; // 401 is handled by withChurchTools
   }
   if (permissions.view.length === 0) throw new HttpError(403, (m) => m.noSongViewPermission);
   return permissions;
@@ -82,7 +94,7 @@ export const canUploadToStore = (p: SongPermissions): boolean => p.edit.length >
 
 /** Forces the next request of the user to check ChurchTools again (e.g. after a 401 in the sync job). */
 export function forgetSongAccess(userId: number): void {
-  cache().delete(userId);
+  markChanged(cacheKey(userId));
 }
 
 /**

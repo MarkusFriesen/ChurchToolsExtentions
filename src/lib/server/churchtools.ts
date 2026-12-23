@@ -99,13 +99,22 @@ interface EventsPage {
   meta?: { count?: number; pagination?: { lastPage?: number } };
 }
 
-/** Pages through /events manually (the client's getAllPages requires meta.pagination). */
+/** Midnight UTC of the day after `to`, plus the hours that day still lasts in time zones west of UTC. */
+const endOfRange = (to: string): number => Date.parse(`${to}T00:00:00Z`) + 36 * 3600_000;
+
+/**
+ * The events from `from` to `to`, with their service assignments. Pages through /events manually (the client's
+ * getAllPages requires meta.pagination). With `direction`, ChurchTools pages in order of the start but ignores `to`:
+ * the paging has to stop there, or it would read all future events.
+ */
 export async function fetchAllEvents(client: ChurchToolsClient, from: string, to: string): Promise<RawEvent[]> {
   const events: RawEvent[] = [];
+  const end = endOfRange(to);
+  const inRange = (e: RawEvent) => !(Date.parse(String(e.startDate)) >= end);
   for (let page = 1; page <= EVENTS_MAX_PAGES; page++) {
     const response = await client.get<AxiosResponse<EventsPage>>(
       '/events',
-      { from, to, page, limit: EVENTS_PAGE_SIZE, direction: 'forward' },
+      { from, to, page, limit: EVENTS_PAGE_SIZE, direction: 'forward', include: 'eventServices' },
       { rawResponse: true },
     );
     const body = response.data;
@@ -116,7 +125,7 @@ export async function fetchAllEvents(client: ChurchToolsClient, from: string, to
     const count = body?.meta?.count;
     if (lastPage !== undefined && lastPage <= page) break;
     if (count !== undefined && events.length >= count) break;
-    if (items.length < EVENTS_PAGE_SIZE) break;
+    if (items.length < EVENTS_PAGE_SIZE || !inRange(items[items.length - 1])) break;
   }
-  return events;
+  return events.filter(inRange);
 }
