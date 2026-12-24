@@ -52,8 +52,9 @@ export async function saveCatalog(files: RemoteFile[], fetchedAt: string): Promi
 /** Replaces the files of one song in the catalog (after a per-file action fetched it fresh). */
 export async function updateCatalogSong(songId: number, files: RemoteFile[]): Promise<void> {
   const catalog = await getCatalog();
+  if (!catalog.fetchedAt) return; // never loaded: one song alone would look like the complete list
   const others = catalog.files.filter((f) => f.songId !== songId);
-  await saveCatalog([...others, ...files], catalog.fetchedAt ?? new Date().toISOString());
+  await saveCatalog([...others, ...files], catalog.fetchedAt);
 }
 
 // --- last job ------------------------------------------------------------------------
