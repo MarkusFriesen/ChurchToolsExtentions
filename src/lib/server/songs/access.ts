@@ -46,7 +46,9 @@ async function loadPermissions(client: ChurchToolsClient): Promise<Access> {
     const { id } = await fetchWhoAmI(client);
     if (typeof id !== 'number' || id <= 0) throw new HttpError(401, 'unauthenticated');
   }
-  const relevant = JSON.stringify([service, raw?.churchcal ?? null], (_, v: unknown) => (Array.isArray(v) ? [...v].sort() : v));
+  const relevant = JSON.stringify([service, raw?.churchcal ?? null], (_, v: unknown) =>
+    Array.isArray(v) ? [...v].sort() : v,
+  );
   return { permissions: { view, edit }, fingerprint: createHash('sha256').update(relevant).digest('base64url') };
 }
 
@@ -69,7 +71,11 @@ export async function permissionFingerprint(client: ChurchToolsClient, user: Ses
  * Returns the user's song permissions; 403 if the user may not see any song category.
  * `fresh`: skip the cache, i.e. also verify that the ChurchTools session is still valid.
  */
-export async function requireSongAccess(client: ChurchToolsClient, user: SessionUser, { fresh = false } = {}): Promise<SongPermissions> {
+export async function requireSongAccess(
+  client: ChurchToolsClient,
+  user: SessionUser,
+  { fresh = false } = {},
+): Promise<SongPermissions> {
   if (fresh) forgetSongAccess(user.id);
   let permissions: SongPermissions;
   try {
@@ -95,24 +101,4 @@ export const canUploadToStore = (p: SongPermissions): boolean => p.edit.length >
 /** Forces the next request of the user to check ChurchTools again (e.g. after a 401 in the sync job). */
 export function forgetSongAccess(userId: number): void {
   markChanged(cacheKey(userId));
-}
-
-/**
- * CSRF protection for multipart requests (they cannot be limited to `application/json`):
- * the browser's `Origin` must be this app's host, and `Sec-Fetch-Site` (if sent) same-origin.
- */
-export function requireSameOrigin(request: Request): void {
-  const forbidden = () => new HttpError(403, (m) => m.foreignOrigin);
-  const site = request.headers.get('sec-fetch-site');
-  if (site && site !== 'same-origin') throw forbidden();
-  const origin = request.headers.get('origin');
-  const host = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim() || request.headers.get('host');
-  if (!origin || !host) throw forbidden();
-  let originHost: string;
-  try {
-    originHost = new URL(origin).host;
-  } catch {
-    throw forbidden();
-  }
-  if (originHost.toLowerCase() !== host.toLowerCase()) throw forbidden();
 }

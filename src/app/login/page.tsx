@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Box from "@mui/material/Box";
-import LoginForm from "@/components/LoginForm";
+import LoginCard from "@/components/login/LoginCard";
 import { getBranding, getLogo } from "@/lib/server/branding";
 import { getConfig } from "@/lib/server/config";
 import { getCurrentUser } from "@/lib/server/auth";
@@ -41,7 +41,12 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       }}
     >
       <I18nProvider initial={i18n}>
-        <LoginForm returnPath={returnPath} churchToolsUrl={churchToolsUrl} churchName={churchName} hasLogo={logo !== null} />
+        <LoginCard
+          returnPath={returnPath}
+          churchToolsUrl={churchToolsUrl}
+          churchName={churchName}
+          hasLogo={logo !== null}
+        />
       </I18nProvider>
     </Box>
   );

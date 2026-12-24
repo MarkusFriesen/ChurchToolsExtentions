@@ -1,4 +1,5 @@
 import type { LoginResponse } from '@/lib/types';
+import { beginAttempt, clientAddress } from '@/lib/server/attemptLimit';
 import { loadSessionUser } from '@/lib/server/auth';
 import { createChurchToolsClient, getCtErrorMessage, getStatus, serializeJar } from '@/lib/server/churchtools';
 import { HttpError, handleRoute, json, readJsonObject } from '@/lib/server/http';
@@ -6,6 +7,9 @@ import { getSession, setRemember } from '@/lib/server/session';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+/** Failed logins per address in ten minutes. A whole church can be behind one address. */
+const MAX_FAILED = 30;
 
 interface CtLoginResult {
   status?: string;
@@ -26,17 +30,22 @@ export async function POST(request: Request): Promise<Response> {
     const rememberMe = body.rememberMe === true;
 
     const { client, jar } = createChurchToolsClient();
+    const notFailed = beginAttempt(`login:${clientAddress(request)}`, MAX_FAILED);
     let result: CtLoginResult;
     try {
       result = await client.post<CtLoginResult>('/login', { username, password, rememberMe });
     } catch (err) {
       const status = getStatus(err);
+      // only a refused password counts
+      if (status === undefined || status === 429 || status >= 500) notFailed();
       if (status === 429) throw new HttpError(429, 'Too many login attempts, please try again later');
       if (status !== undefined && status >= 400 && status < 500) {
         throw new HttpError(401, getCtErrorMessage(err) ?? 'Login failed');
       }
       throw err;
     }
+
+    if (result?.status === 'success' || result?.status === 'totp') notFailed();
 
     const session = await getSession();
     // never carry over state from an older session

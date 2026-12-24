@@ -22,6 +22,7 @@ import { useEventSongs } from "@/hooks/useEventSongs";
 import { exportSongBeamer, mergeSongs, saveFile } from "@/lib/client/api";
 import { colors } from "@/theme";
 import { useT } from "@/i18n/client";
+import { errorMessage } from "@/lib/errorMessage";
 
 interface Selection {
   eventId: number;
@@ -96,7 +97,7 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
       });
       saveFile(blob, `${agenda.name}.pdf`);
     } catch (err) {
-      setDownloadError(err instanceof Error ? err.message : String(err));
+      setDownloadError(errorMessage(err));
     } finally {
       setDownloading(false);
     }
@@ -112,7 +113,7 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
       const blob = await exportSongBeamer({ eventIds: [eventId], fileName });
       saveFile(blob, fileName);
     } catch (err) {
-      setDownloadError(err instanceof Error ? err.message : String(err));
+      setDownloadError(errorMessage(err));
     } finally {
       setExporting(false);
     }

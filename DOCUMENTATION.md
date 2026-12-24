@@ -161,7 +161,7 @@ Configuration is done via environment variables. They are validated on first use
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `CHURCHTOOLS_URL` | yes | – | Base URL of your ChurchTools instance, no trailing slash, e.g. `https://mychurch.church.tools`. `http://` is allowed (used by the mock). |
-| `SESSION_SECRET` | yes | – | At least 32 characters; encrypts the session cookie. |
+| `SESSION_SECRET` | yes | – | At least 32 characters, not the example value; encrypts the session cookie. |
 | `COOKIE_SECURE` | no | `true` | Send the session cookie only over HTTPS. Set to `false` **only** for plain-http local testing. |
 | `SESSION_TTL_DAYS` | no | `14` | How long a login stays valid when "Eingeloggt bleiben" is checked. |
 | `SESSION_TTL_HOURS_SHORT` | no | `12` | Max. lifetime (hours) of a login without "Eingeloggt bleiben" (browser-session cookie). |
@@ -385,14 +385,18 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
 - **Per-request ChurchTools client**: a new client and cookie jar is created for every request from the user's own session. Cookies are never shared between users.
 - **Shared cache**: agendas, songs and song files are shared only between users for whom ChurchTools gives the same answer (see [Cache](#cache-for-services-and-files)). It is kept in memory only.
 - **SSRF protection**: `/api/songs/merge` (and the export URL ChurchTools returns to `/api/songbeamer/export`) only accepts URLs on the same origin as `CHURCHTOOLS_URL` (relative URLs are resolved against it; credentials in URLs are rejected). Redirects are followed manually (max. 3) and must stay on that origin.
-- **Limits**: max. 60 files per merge, max. 50 MB per file, 30 s timeout per file download, events range max. 62 days; SongBeamer export: max. 10 events, 50 MB and 60 s per export, 200 MB unpacked when several exports are bundled.
+- **Limits**: max. 60 files per merge, max. 50 MB per file, 30 s timeout per file download, events range max. 62 days; SongBeamer export: max. 10 events, 50 MB and 60 s per export, 200 MB unpacked when several exports are bundled; 200 MB of PDFs per merge. Request bodies are read with a limit: 256 KB for JSON (2 MB when saving a chord sheet), 20 MB for an upload.
+- **Failed logins**: after 30 refused passwords from one address, or 10 wrong two-factor codes for one person, within ten minutes, further attempts get `429`. Successful logins do not count. The address is the last one in `X-Forwarded-For`, so this limit needs a reverse proxy that sets it (Traefik does). The counts are in memory and start again with the app; `deploy/docker-compose.yml` adds a rate limit in Traefik on top.
+- **Session secret**: the app does not start sessions with the example `SESSION_SECRET` from `.env.example`; whoever knows the secret could forge a login.
+- **Page sync**: only users who can open the event in ChurchTools can join its group, and a device's id can be used again only by the same user.
+- **Return address after the login**: `/login?next=` only accepts paths of this app.
 - **Direct connections (page sync)**: encrypted WebRTC data channels, set up through the server between logged-in users who have the same event open. No STUN/TURN or other third-party server is contacted, and only page positions are sent, never songs.
-- **CSRF**: mutating routes require `Content-Type: application/json` (a cross-site HTML form cannot send it), and the session cookie is `sameSite=lax` and `httpOnly`. The only multipart route (`/api/sync/files/upload`) instead requires an `Origin` header matching the app's host (and `Sec-Fetch-Site: same-origin` if the browser sends it).
+- **CSRF**: mutating routes require `Content-Type: application/json` (a cross-site HTML form cannot send it), and the session cookie is `sameSite=lax` and `httpOnly`. The multipart route (`/api/sync/files/upload`) and the logout instead require an `Origin` header matching the app's host (and `Sec-Fetch-Site: same-origin` if the browser sends it).
 - **No temp files**: PDFs are downloaded into memory, merged, and returned directly.
-- **Song store**: it is shared by all users of the app. Every `/api/sync` route reads the user's song permissions from ChurchTools (cached for 5 minutes per user), hides files of categories the user may not view and allows uploads only with *edit songcategory*; uploads to ChurchTools also run with the user's own session, so ChurchTools checks them again. File names are validated against path traversal (no separators, no leading dot, must resolve inside `SONGS_DIR`); uploads into the store are limited to the configured extensions and 20 MB. Files are written atomically (temp file + rename).
+- **Song store**: it is shared by all users of the app. Every `/api/sync` route reads the user's song permissions from ChurchTools (cached for 5 minutes per user), hides files of categories the user may not view and allows uploads only with *edit songcategory*; uploads to ChurchTools also run with the user's own session, so ChurchTools checks them again. File names are validated against path traversal (no separators, no leading dot, must resolve inside `SONGS_DIR`); if a file name has moved on to another song in ChurchTools, the stored file still counts for the category it came from; uploads into the store are limited to the configured extensions and 20 MB. Files are written atomically (temp file + rename).
 - **Background job**: the sync job keeps an in-memory copy of the starting user's ChurchTools cookies only while it runs; nothing of it is written to disk.
 - **No credentials in logs or storage**: the password is used once for the ChurchTools login; only the ChurchTools session cookie is kept, inside the encrypted session cookie. Error logging is sanitized because HTTP client errors can contain request data.
-- **Security headers**: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`; the `X-Powered-By` header is disabled.
+- **Security headers**: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy` (no camera, microphone, location, payment, USB), `Strict-Transport-Security` (180 days) and a `Content-Security-Policy` that allows only this app's own files and connections; the `X-Powered-By` header is disabled. Inline scripts and styles have to stay allowed, because Next.js writes them into the static pages. The image optimizer of Next.js is switched off.
 - The container runs as a non-root user.
 
 ## Project structure
@@ -403,57 +407,64 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
 ├── docker-compose.mock.yml            # app + mock ChurchTools, no setup needed
 ├── .env.example                       # all environment variables
 ├── next.config.ts                     # standalone output, security headers
+├── eslint.config.mjs                 # also the size rules: 300 lines per file, 120 characters per line,
+│                                      # one component per file
 ├── scripts/
-│   └── mock-churchtools.mjs           # fake ChurchTools server (users, events, agendas, PDFs, songs & files)
+│   ├── mock-churchtools.mjs           # fake ChurchTools server: start file
+│   ├── mock/                          # its data (users, events, agendas, songs, PDFs) and routes/
+│   └── build-sw.mjs, sw.src.js        # service worker of the installed app
 └── src/
-    ├── app/
+    ├── app/                           # pages and route handlers; they only parse, check and call src/lib/server
     │   ├── layout.tsx, providers.tsx  # root layout, MUI theme/cache providers
     │   ├── page.tsx                   # main page (calendar, events, songs)
-    │   ├── login/                     # login page
-    │   ├── settings/                  # song synchronization: layout, page.tsx; files/page.tsx redirects to /settings;
-    │   │                              # chords/page.tsx: chord sheet editor
+    │   ├── live/, login/, settings/   # Live, login, settings (chords/page.tsx: chord sheet editor)
     │   └── api/                       # route handlers (see API reference)
-    │       ├── auth/{login,totp,logout,me}/route.ts
-    │       ├── events/route.ts
-    │       ├── events/[id]/{agenda,songs}/route.ts
-    │       ├── songs/merge/route.ts
-    │       ├── songbeamer/export/route.ts
-    │       ├── sync/route.ts, sync/{cancel,settings}/route.ts
-    │       ├── sync/files/route.ts, sync/files/{pull,push,content,upload}/route.ts
-    │       ├── chordpro/route.ts, chordpro/file/route.ts
-    │       └── health/route.ts
-    ├── components/                    # React UI: Calendar, EventSelector, SongSelector,
-    │   │                              # SongDownloader, LoginForm, AppHeader
-    │   ├── chordpro/                  # chord sheet editor: ChordProList, ChordProEditor, ChordProSource
-    │   └── settings/                  # SyncPage, SyncStatus, FileGroups (virtualized, grouped by status),
-    │                                  # SyncOptionsDialog, format helpers
+    ├── components/                    # React UI, one component per file; the ones of the main page are here
+    │   ├── login/                     # LoginCard, LoginForm and its fields
+    │   ├── live/                      # LiveApp, LiveContent
+    │   │   ├── events/                #   list of events and its filter
+    │   │   ├── setlist/               #   the open event: bars, song slides, key picker, footswitch test
+    │   │   ├── sheet/                 #   one chord sheet: sections, lines, columns, marks of the other devices
+    │   │   ├── settings/              #   menu of the song view: details, text size, page sync
+    │   │   └── pwa/                   #   hints to install and to update the app
+    │   ├── settings/                  # SyncPage, ConfirmDialog, Toast
+    │   │   ├── sections/, status/     #   parts of the page, state of the synchronization
+    │   │   ├── files/                 #   file list (virtualized, grouped by status)
+    │   │   └── options/               #   options dialog
+    │   └── chordpro/                  # chord sheet editor
+    ├── hooks/                         # state and behavior of the components, one hook per file
+    │   ├── live/                      #   page turning, gestures, keys, text size, page sync
+    │   └── settings/                  #   sync job, file groups (server-side paging), file actions
     ├── i18n/                          # languages: config, server/client helpers, messages/{en,de}/<area>.ts
-    ├── hooks/                         # useMonthEvents, useEventSongs, useDayAgendas, useSyncOverview (polling),
-    │                                  # useGroupedSongFiles (server-side paging per status group)
     ├── lib/
-    │   ├── types.ts                   # types shared by client and server
-    │   ├── syncTypes.ts               # types of the song synchronization
-    │   ├── client/                    # fetch wrapper for the API (api.ts, syncApi.ts), date helpers; page sync:
-    │   │                              # useLiveSync, liveSyncConnection (order, server), directPeers (WebRTC)
+    │   ├── types.ts, syncTypes.ts …   # types shared by client and server
+    │   ├── chordpro/                  # ChordPro: parsing, transposing
+    │   ├── client/                    # browser only: API calls (api.ts, syncApi.ts), dates, page turning
+    │   │   └── liveSync/              #   page sync: connection (order), serverStream, serverOutbox,
+    │   │                              #   directPeers (WebRTC), pages and positions
     │   └── server/                    # server only
     │       ├── songs/                 # song synchronization:
-    │       │   ├── store.ts           #   SONGS_DIR, manifest/catalog/settings JSON, safe names, atomic writes
+    │       │   ├── store/             #   SONGS_DIR, manifest/catalog/settings JSON, safe names, atomic writes
+    │       │   ├── sync/              #   the background job: plan, download, report
     │       │   ├── catalog.ts         #   reading /api/songs from ChurchTools
-    │       │   ├── sync.ts            #   the background job
-    │       │   ├── files.ts           #   file view (status, paging) and per-file actions
+    │       │   ├── fileView.ts        #   file list (status, paging)
+    │       │   ├── fileActions.ts     #   download, load, upload of one file
+    │       │   ├── remoteFiles.ts     #   finds listed files by name, their category
     │       │   ├── chordpro.ts        #   ChordPro files: list, open and save for the editor
-    │       │   └── access.ts          #   song permissions (view/edit songcategory), same-origin check for uploads
+    │       │   └── access.ts          #   song permissions (view/edit songcategory)
     │       ├── config.ts              # env validation (lazy)
     │       ├── session.ts             # iron-session setup
     │       ├── auth.ts                # getCurrentUser, withChurchTools (per-request client + 401 handling)
+    │       ├── attemptLimit.ts        # limit of failed logins
     │       ├── churchtools.ts         # client/cookie-jar creation, event paging, error helpers
     │       ├── ctCache.ts             # in-memory cache for ChurchTools answers (refresh, 429, size limit)
     │       ├── serviceData.ts         # events, agendas, songs and files through the cache; who shares what
+    │       ├── liveSync.ts            # page sync: the rooms
     │       ├── mappers.ts             # ChurchTools payloads -> shared types
     │       ├── download.ts            # URL validation, cookie-aware downloads, file names, attachment responses
     │       ├── pdf.ts                 # PDF check and merge
     │       ├── songbeamer.ts          # SongBeamer agenda export and bundling of several exports
-    │       ├── http.ts                # JSON helpers, error-to-response mapping, JSON content-type check
+    │       ├── http.ts                # JSON helpers, error-to-response mapping, CSRF checks, body limits
     │       └── validation.ts          # input validation
     └── theme.ts                       # MUI theme
 ```
@@ -474,7 +485,7 @@ and **through the server**. Whichever arrives first counts; page turns are numbe
 
 - **Page sync says *Over the internet* although all devices are in the same Wi-Fi** (German: *Über das Internet*): the Wi-Fi keeps its devices apart. Switch off "client isolation" / "AP isolation" on the access point, or do not use the guest network. Devices in different networks or VLANs do not connect directly either.
 - **Login works, but downloading fails with `The file "..." is not a valid PDF (session expired?)`** (German: `Die Datei "..." ist kein gültiges PDF (Sitzung abgelaufen?)`): ChurchTools returned something other than a PDF, typically a login page. Log out and in again. If it persists, the user probably lacks permission to view the song files in ChurchTools.
-- **`Server is not configured correctly`**: `CHURCHTOOLS_URL` and/or `SESSION_SECRET` is missing or invalid (the secret needs at least 32 characters). The exact reason is in the container log (`docker logs`).
+- **`Server is not configured correctly`**: `CHURCHTOOLS_URL` and/or `SESSION_SECRET` is missing or invalid (the secret needs at least 32 characters and must not be the example value). The exact reason is in the container log (`docker logs`).
 - **Login seems to succeed but you are sent back to the login page (plain http)**: the session cookie is `secure` by default and the browser drops it on http. Set `COOKIE_SECURE=false` for local testing, or serve the app over HTTPS.
 - **2FA**: after the password step the UI asks for the code. Wrong or expired codes return `401`; the pending login lives in the session cookie, so if it was lost, enter username and password again. Users with 2FA must enter a 6-8 digit code from their authenticator app.
 - **SongBeamer export fails with `403`/`ChurchTools request failed`**: the user is probably not allowed to export the agenda in ChurchTools (the same export is in the agenda's menu in ChurchTools). Events without an agenda cannot be exported.

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { fetchAgenda, fetchSongs } from "@/lib/client/api";
 import type { Agenda, ArrangementFile, Song } from "@/lib/types";
+import { errorMessage } from "@/lib/errorMessage";
 
 /** One row in the song list; `file` is null when the planned song has no PDF. */
 export interface SongRow {
@@ -81,7 +82,7 @@ export function useEventSongs(eventId: number | null) {
           eventId,
           agenda: null,
           songs: NO_SONGS,
-          error: err instanceof Error ? err.message : String(err),
+          error: errorMessage(err),
         });
       });
 

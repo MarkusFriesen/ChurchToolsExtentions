@@ -21,7 +21,8 @@ export interface CompletedText {
 }
 
 /** Directives that make up the header; new lines go below the last of them. */
-const HEADER = /^(title|subtitle|artist|composer|lyricist|arranger|copyright|ccli\w*|key|capo|tempo|time|duration|album|year|meta)$/;
+const HEADER =
+  /^(title|subtitle|artist|composer|lyricist|arranger|copyright|ccli\w*|key|capo|tempo|time|duration|album|year|meta)$/;
 
 /** The first line of the song itself: a section, a heading or a line with chords. */
 function startsSong(line: string): boolean {
@@ -89,7 +90,8 @@ export function addMissingDetails(source: string, details: ArrangementDetails): 
   lines.splice(insertAt, 0, ...inserted);
 
   const newKey = parseKey(added.find((a) => a.name === 'key')?.value);
-  const doubtful = newKey && before.writtenKey && before.writtenKey.root !== newKey.root && firstChord?.root !== newKey.root;
+  const doubtful =
+    newKey && before.writtenKey && before.writtenKey.root !== newKey.root && firstChord?.root !== newKey.root;
   const otherKey = doubtful && before.writtenKey ? keyName(before.writtenKey) : null;
   return { text: lines.join('\n'), added, otherKey };
 }

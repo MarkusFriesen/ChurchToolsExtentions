@@ -3,6 +3,7 @@ import type { ApiError } from '@/lib/types';
 import { ConfigError } from './config';
 import { describeError, getCtErrorMessage, getStatus } from './churchtools';
 import { noteRateLimit } from './ctCache';
+import { readLimited } from './readLimited';
 import { messages, type Messages } from '@/i18n/messages';
 import { getMessages } from '@/i18n/server';
 
@@ -56,12 +57,40 @@ export function requireJson(request: Request): void {
   }
 }
 
-/** Parses the body as a JSON object (requires the JSON content type). */
-export async function readJsonObject(request: Request): Promise<Record<string, unknown>> {
+/**
+ * CSRF protection for multipart requests (they cannot be limited to `application/json`):
+ * the browser's `Origin` must be this app's host, and `Sec-Fetch-Site` (if sent) same-origin.
+ */
+export function requireSameOrigin(request: Request): void {
+  const forbidden = () => new HttpError(403, (m) => m.foreignOrigin);
+  const site = request.headers.get('sec-fetch-site');
+  if (site && site !== 'same-origin') throw forbidden();
+  const origin = request.headers.get('origin');
+  const host = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim() || request.headers.get('host');
+  if (!origin || !host) throw forbidden();
+  let originHost: string;
+  try {
+    originHost = new URL(origin).host;
+  } catch {
+    throw forbidden();
+  }
+  if (originHost.toLowerCase() !== host.toLowerCase()) throw forbidden();
+}
+
+/** Enough for every request of the app except saving a chord sheet. */
+const MAX_JSON_BYTES = 256 * 1024;
+
+/** Parses the body as a JSON object (requires the JSON content type); 413 if it is larger than `maxBytes`. */
+export async function readJsonObject(
+  request: Request,
+  maxBytes = MAX_JSON_BYTES,
+): Promise<Record<string, unknown>> {
   requireJson(request);
+  const bytes = await readLimited(request, maxBytes);
+  if (!bytes) throw new HttpError(413, 'Request body is too large');
   let body: unknown;
   try {
-    body = await request.json();
+    body = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     throw new HttpError(400, 'Invalid JSON body');
   }

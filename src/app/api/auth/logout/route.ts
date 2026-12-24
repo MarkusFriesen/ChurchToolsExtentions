@@ -1,12 +1,13 @@
 import { createChurchToolsClient } from '@/lib/server/churchtools';
-import { handleRoute } from '@/lib/server/http';
+import { handleRoute, requireSameOrigin } from '@/lib/server/http';
 import { getSession } from '@/lib/server/session';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function POST(): Promise<Response> {
+export async function POST(request: Request): Promise<Response> {
   return handleRoute(async () => {
+    requireSameOrigin(request); // another site must not log the user out
     const session = await getSession();
     const serializedJar = session.jar;
     session.destroy();

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { fetchEvents } from "@/lib/client/api";
 import { paddedMonthRange, parseMonthKey } from "@/lib/client/dates";
 import type { CtEvent } from "@/lib/types";
+import { errorMessage } from "@/lib/errorMessage";
 
 interface MonthResult {
   key: string;
@@ -32,7 +33,7 @@ export function useMonthEvents(key: string | null) {
         setResult({
           key,
           events: NO_EVENTS,
-          error: err instanceof Error ? err.message : String(err),
+          error: errorMessage(err),
         });
       });
 

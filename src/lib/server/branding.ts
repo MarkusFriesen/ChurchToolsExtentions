@@ -1,4 +1,5 @@
 import { getBrandingConfig, type BrandingConfig } from './config';
+import { readLimited } from './readLimited';
 
 export interface ChurchBranding {
   churchName: string;
@@ -98,33 +99,6 @@ export async function getBranding(): Promise<ChurchBranding> {
   }
   brandingCache = { key, value, expires: now + ttl };
   return value;
-}
-
-/** Reads a response body with a hard size limit. Returns null if the limit is exceeded. */
-async function readLimited(res: Response, maxBytes: number): Promise<Uint8Array | null> {
-  const declared = Number(res.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > maxBytes) return null;
-  if (!res.body) return new Uint8Array(0);
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel().catch(() => undefined);
-      return null;
-    }
-    chunks.push(value);
-  }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) {
-    out.set(c, offset);
-    offset += c.byteLength;
-  }
-  return out;
 }
 
 async function downloadLogo(startUrl: string, allowedOrigin: string | null): Promise<ChurchLogo | null> {

@@ -2,7 +2,7 @@
 // page turns. Each event is a room in this process's memory: the devices listen on a Server-Sent Events stream
 // (GET /api/live/sync/[id]) and report their own page turns and what they see by POST, which the room
 // passes on to the others. Devices in the same network also connect to each other directly and then hear of a page turn
-// before it gets here (src/lib/client/directPeers.ts); the room passes on what they need to connect.
+// before it gets here (src/lib/client/liveSync/directPeers.ts); the room passes on what they need to connect.
 // Being in memory, it needs the app to run as one instance (one container), as it does.
 
 import type { LiveSyncMove, LiveSyncPosition, LiveSyncPresence, LiveSyncSignal, LiveSyncView, LiveSyncViewChange } from '@/lib/liveTypes';
@@ -45,7 +45,10 @@ const MIN_MOVE_INTERVAL_MS = 80;
 const store = globalThis as typeof globalThis & { __liveSyncRooms?: Map<number, Room> };
 const rooms: Map<number, Room> = (store.__liveSyncRooms ??= new Map());
 
-/** A rejected sync request; the route answers it as an HttpError with the same status and text. Its `message` is English. */
+/**
+ * A rejected sync request; the route answers it as an HttpError with the same status and text. Its `message` is
+ * English.
+ */
 export class SyncError extends Error {
   constructor(
     readonly status: number,
@@ -56,7 +59,10 @@ export class SyncError extends Error {
 }
 
 function presence(room: Room): LiveSyncPresence {
-  return { clients: [...room.clients.values()].map((c) => ({ id: c.id, name: c.name, view: c.view, direct: c.direct })), seq: room.seq };
+  return {
+    clients: [...room.clients.values()].map((c) => ({ id: c.id, name: c.name, view: c.view, direct: c.direct })),
+    seq: room.seq,
+  };
 }
 
 function broadcast(room: Room, event: SyncEventName, data: unknown, except?: string): void {
@@ -76,6 +82,9 @@ export function joinRoom(
   client: { id: string; userId: number; name: string; direct: boolean; seq: number; send: SyncClient['send'] },
 ): () => void {
   let room = rooms.get(eventId);
+  const existing = room?.clients.get(client.id);
+  // the others in the room know the id: only the device's own user may connect again with it
+  if (existing && existing.userId !== client.userId) throw new SyncError(403, (m) => m.invalidDeviceId);
   if (!room) {
     if (rooms.size >= MAX_ROOMS) throw new SyncError(503, (m) => m.tooManyRooms);
     room = { clients: new Map(), state: null, seq: 0, expiry: null };
@@ -85,7 +94,6 @@ export function joinRoom(
     clearTimeout(room.expiry);
     room.expiry = null;
   }
-  const existing = room.clients.get(client.id);
   if (!existing && room.clients.size >= MAX_CLIENTS_PER_ROOM) throw new SyncError(503, (m) => m.tooManyDevices);
 
   const { seq, ...device } = client;
@@ -121,8 +129,8 @@ function member(eventId: number, clientId: string, userId: number): { room: Room
 
 /**
  * A device turned the page: becomes the group's place and goes to all other devices, with what the device sees there.
- * `seq` is the number of the page turn; one that is not newer than the group's place (it came late) is ignored. Older app
- * versions send none and are always the newest.
+ * `seq` is the number of the page turn; one that is not newer than the group's place (it came late) is ignored. Older
+ * app versions send none and are always the newest.
  */
 export function publishMove(
   eventId: number, clientId: string, userId: number, pos: LiveSyncPosition, view?: LiveSyncView, seq?: number,

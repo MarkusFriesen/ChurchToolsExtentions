@@ -11,7 +11,9 @@ import { getStatus } from './churchtools';
  */
 
 export const REFRESH_MS = 15_000;
-/** The last known state is not used any more after this time. Entries nobody read for so long are dropped, except files. */
+/**
+ * The last known state is not used any more after this time. Entries nobody read for so long are dropped, except files.
+ */
 const MAX_STALE_MS = 60 * 60_000;
 /** After a 429, what is already known is not refreshed for this long. */
 const RATE_LIMIT_PAUSE_MS = 30_000;
@@ -114,16 +116,27 @@ export interface Cached<T> {
  * The value of `key`, from the cache or with `fetchValue`. A 403 / 404 of ChurchTools is kept like a value and thrown
  * for every reader. The value is shared between requests: never modify it.
  */
-export async function cached<T>(key: string, fetchValue: () => Promise<T>, { userId, refreshMs = REFRESH_MS }: CacheOptions = {}): Promise<Cached<T>> {
+export async function cached<T>(
+  key: string,
+  fetchValue: () => Promise<T>,
+  { userId, refreshMs = REFRESH_MS }: CacheOptions = {},
+): Promise<Cached<T>> {
   const { entries } = state();
   for (;;) {
     let entry = entries.get(key);
-    if (!entry) entries.set(key, (entry = { result: null, checkedAt: 0, usedAt: 0, bytes: 0, loading: null, readers: new Map() }));
+    if (!entry)
+      entries.set(
+        key,
+        (entry = { result: null, checkedAt: 0, usedAt: 0, bytes: 0, loading: null, readers: new Map() }),
+      );
     const now = Date.now();
     entry.usedAt = now;
 
     let result = entry.result;
-    const usable = result !== null && entry.checkedAt > 0 && (now - entry.checkedAt < refreshMs || (isRateLimited() && now - result.at < MAX_STALE_MS));
+    const usable =
+      result !== null &&
+      entry.checkedAt > 0 &&
+      (now - entry.checkedAt < refreshMs || (isRateLimited() && now - result.at < MAX_STALE_MS));
     if (!usable) {
       if (entry.loading) {
         try {
@@ -176,6 +189,9 @@ export function peek<T>(prefix: string, maxAgeMs: number): T[] {
 export function readBy<T>(prefix: string, userId: number, maxAgeMs: number): T[] {
   const now = Date.now();
   return [...state().entries]
-    .filter(([key, e]) => key.startsWith(prefix) && e.result && !e.result.refusal && now - (e.readers.get(userId) ?? 0) < maxAgeMs)
+    .filter(
+      ([key, e]) =>
+        key.startsWith(prefix) && e.result && !e.result.refusal && now - (e.readers.get(userId) ?? 0) < maxAgeMs,
+    )
     .map(([, e]) => e.result?.value as T);
 }

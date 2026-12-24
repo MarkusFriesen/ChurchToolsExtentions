@@ -5,7 +5,11 @@ import { readErrorMessage, request, requestJson } from "@/lib/client/api";
 
 /** Address of the editor for a file; `from` is where "Back" leads (default: the list of chord sheets). */
 export function chordEditorHref(ref: ChordProRef, from?: string): string {
-  const query = new URLSearchParams({ song: String(ref.songId), arrangement: String(ref.arrangementId), name: ref.name });
+  const query = new URLSearchParams({
+    song: String(ref.songId),
+    arrangement: String(ref.arrangementId),
+    name: ref.name,
+  });
   if (from) query.set("from", from);
   return `/settings/chords?${query}`;
 }
@@ -15,7 +19,11 @@ export function fetchChordProList(q: string, signal?: AbortSignal): Promise<Chor
 }
 
 export function fetchChordProFile(ref: ChordProRef, signal?: AbortSignal): Promise<ChordProFile> {
-  const query = new URLSearchParams({ song: String(ref.songId), arrangement: String(ref.arrangementId), name: ref.name });
+  const query = new URLSearchParams({
+    song: String(ref.songId),
+    arrangement: String(ref.arrangementId),
+    name: ref.name,
+  });
   return requestJson<ChordProFile>(`/api/chordpro/file?${query}`, undefined, { signal });
 }
 

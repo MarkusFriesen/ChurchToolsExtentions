@@ -3,7 +3,7 @@ import { withChurchTools } from '@/lib/server/auth';
 import { serializeJar } from '@/lib/server/churchtools';
 import { HttpError, json, readJsonObject } from '@/lib/server/http';
 import { requireSongAccess } from '@/lib/server/songs/access';
-import { getOverview } from '@/lib/server/songs/files';
+import { getOverview } from '@/lib/server/songs/fileView';
 import { startSync } from '@/lib/server/songs/sync';
 
 export const runtime = 'nodejs';
@@ -23,7 +23,8 @@ export async function POST(request: Request): Promise<Response> {
     const body = await readJsonObject(request);
     const kind = body.kind ?? 'sync';
     if (kind !== 'sync' && kind !== 'catalog') throw new HttpError(400, (m) => m.invalidSyncKind);
-    const permissions = await requireSongAccess(client, user, { fresh: true }); // an expired login fails here (-> login page)
+    // an expired login fails here (-> login page)
+    const permissions = await requireSongAccess(client, user, { fresh: true });
     // the job gets a snapshot of the user's ChurchTools cookies (no password is involved)
     startSync(kind, serializeJar(jar), user);
     return json<SyncOverview>(await getOverview(permissions), 202);

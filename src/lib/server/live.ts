@@ -9,15 +9,12 @@ import { describeError, getStatus } from './churchtools';
 import { isRateLimited, type Cached } from './ctCache';
 import { downloadChurchToolsFile, resolveChurchToolsUrl } from './download';
 import { HttpError } from './http';
+import { asArray, isObject, str, type Raw } from './raw';
 import { audienceKey, fileVersion, readAgenda, readAgendaSongs, readSongFile } from './serviceData';
 import { canEditCategory, canUploadToStore, type SongPermissions } from './songs/access';
 import { categoryIdOf, toArrangementDetails } from './songs/catalog';
 import { CHORDPRO_TIMEOUT_MS, decodeText, isChordPro, MAX_CHORDPRO_BYTES } from './songs/chordpro';
 
-type Raw = Record<string, unknown>;
-const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
-const asArray = (v: unknown): Raw[] => (Array.isArray(v) ? v.filter(isObject) : []);
-const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : Number(v) || 0);
 
 /** Agendas / files read at the same time. */
@@ -92,7 +89,8 @@ async function downloadChordPro(jar: ChurchToolsContext['jar'], file: CtFile): P
     maxBytes: MAX_CHORDPRO_BYTES,
     timeoutMs: CHORDPRO_TIMEOUT_MS,
   });
-  if (/^\s*<(!doctype|html)/i.test(decodeText(bytes.subarray(0, 100)))) throw new HttpError(502, (m) => m.fileLoadFailed(file.name));
+  if (/^\s*<(!doctype|html)/i.test(decodeText(bytes.subarray(0, 100))))
+    throw new HttpError(502, (m) => m.fileLoadFailed(file.name));
   return bytes;
 }
 
@@ -103,7 +101,9 @@ interface LoadedChordPro { chordPro: LiveChordPro | null; status: LiveChordProSt
  * then any other arrangement's. Errors other than an expired session are reported as 'failed', not thrown.
  */
 async function loadChordPro(jar: ChurchToolsContext['jar'], song: CtSong | undefined, planned: CtArrangement | undefined): Promise<LoadedChordPro> {
-  const others = (song?.arrangements ?? []).filter((a) => a !== planned).sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
+  const others = (song?.arrangements ?? [])
+    .filter((a) => a !== planned)
+    .sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
   const candidates = [planned, ...others].flatMap((arr) =>
     (arr?.files ?? []).filter((f) => isChordPro(f.name)).map((file) => ({ file, arr: arr as CtArrangement })),
   );
@@ -121,7 +121,9 @@ async function loadChordPro(jar: ChurchToolsContext['jar'], song: CtSong | undef
   return { chordPro: null, status: 'failed' };
 }
 
-/** Whether to offer the editor for a song. Without a category in the song list, the editor itself checks when it opens. */
+/**
+ * Whether to offer the editor for a song. Without a category in the song list, the editor itself checks when it opens.
+ */
 function mayEdit(permissions: SongPermissions | null, song: CtSong | undefined): boolean {
   if (!permissions || !song) return false;
   return song.categoryId === null ? canUploadToStore(permissions) : canEditCategory(permissions, song.categoryId);

@@ -48,7 +48,9 @@ export const loadSavedSetlist = (eventId: number) => idbGet<LiveSetlist>('setlis
 export async function saveSetlist(setlist: LiveSetlist): Promise<void> {
   // The server sends the songs even if it could not read the event itself (no name, no dates). Without a date the
   // saved event would drop out of the event list, so the details saved earlier are kept then.
-  const event = setlist.event.startDate ? setlist.event : (await loadSavedSetlist(setlist.event.id))?.event ?? setlist.event;
+  const event = setlist.event.startDate
+    ? setlist.event
+    : ((await loadSavedSetlist(setlist.event.id))?.event ?? setlist.event);
   await idbPut('setlists', { ...setlist, event }, event.id).catch(() => undefined);
 }
 

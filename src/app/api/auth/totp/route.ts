@@ -1,4 +1,5 @@
 import type { LoginResponse } from '@/lib/types';
+import { beginAttempt } from '@/lib/server/attemptLimit';
 import { loadSessionUser } from '@/lib/server/auth';
 import { createChurchToolsClient, getCtErrorMessage, getStatus, serializeJar } from '@/lib/server/churchtools';
 import { HttpError, handleRoute, json, readJsonObject } from '@/lib/server/http';
@@ -6,6 +7,9 @@ import { getSession, setRemember } from '@/lib/server/session';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+/** Wrong codes per person in ten minutes; the login in progress is in a cookie and could be used again and again. */
+const MAX_FAILED = 10;
 
 export async function POST(request: Request): Promise<Response> {
   return handleRoute(async () => {
@@ -17,10 +21,13 @@ export async function POST(request: Request): Promise<Response> {
     if (!session.pendingTotp || !session.jar) throw new HttpError(400, 'No two-factor login in progress');
 
     const { client, jar } = createChurchToolsClient(session.jar);
+    const notFailed = beginAttempt(`totp:${session.pendingTotp.personId}`, MAX_FAILED);
     try {
       await client.post('/login/totp', { code, personId: session.pendingTotp.personId });
+      notFailed();
     } catch (err) {
       const status = getStatus(err);
+      if (status === undefined || status === 429 || status >= 500) notFailed();
       if (status === 429) throw new HttpError(429, 'Too many attempts, please try again later');
       if (status !== undefined && status >= 400 && status < 500) {
         throw new HttpError(401, getCtErrorMessage(err) ?? 'Invalid code');

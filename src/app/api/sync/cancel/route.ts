@@ -2,7 +2,7 @@ import type { SyncOverview } from '@/lib/syncTypes';
 import { withChurchTools } from '@/lib/server/auth';
 import { json, readJsonObject } from '@/lib/server/http';
 import { requireSongAccess } from '@/lib/server/songs/access';
-import { getOverview } from '@/lib/server/songs/files';
+import { getOverview } from '@/lib/server/songs/fileView';
 import { cancelSync } from '@/lib/server/songs/sync';
 
 export const runtime = 'nodejs';

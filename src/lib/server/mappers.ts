@@ -1,10 +1,6 @@
 import type { Agenda, AgendaItem, Arrangement, ArrangementFile, CtEvent, Song } from '@/lib/types';
+import { asArray, isObject, str, type Raw } from './raw';
 
-type Raw = Record<string, unknown>;
-
-const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
-const asArray = (v: unknown): Raw[] => (Array.isArray(v) ? v.filter(isObject) : []);
-const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
 const optStr = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 

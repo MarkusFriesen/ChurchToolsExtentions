@@ -63,7 +63,10 @@ export function keyName(key: Key, german = false): string {
   return key.minor ? `${g}m` : g;
 }
 
-export const transposeKey = (key: Key, semitones: number): Key => ({ root: mod12(key.root + semitones), minor: key.minor });
+export const transposeKey = (key: Key, semitones: number): Key => ({
+  root: mod12(key.root + semitones),
+  minor: key.minor,
+});
 
 
 /** A chord split into root, the rest ("m7", "sus4") and an optional bass note ("/F#"). */

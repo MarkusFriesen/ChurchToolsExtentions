@@ -20,6 +20,9 @@ export interface AppConfig {
   sessionTtlShortSeconds: number;
 }
 
+/** Start of the example value in .env.example. It is public: whoever knows the secret can forge sessions. */
+const EXAMPLE_SECRET = 'change-me';
+
 let cached: AppConfig | undefined;
 
 function readChurchToolsUrl(): { url: string; origin: string } {
@@ -105,6 +108,10 @@ export function getConfig(): AppConfig {
   const { url, origin } = readChurchToolsUrl();
   const sessionSecret = process.env.SESSION_SECRET ?? '';
   if (sessionSecret.length < 32) throw new ConfigError('Environment variable SESSION_SECRET is required and must be at least 32 characters long.');
+
+  if (sessionSecret.startsWith(EXAMPLE_SECRET)) {
+    throw new ConfigError('SESSION_SECRET is still the example value. Generate your own, see .env.example.');
+  }
 
   cached = {
     churchToolsUrl: url,

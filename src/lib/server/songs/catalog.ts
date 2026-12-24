@@ -2,6 +2,7 @@ import type { ChurchToolsClient } from '@churchtools/churchtools-client';
 import type { AxiosResponse } from 'axios';
 import type { ArrangementDetails } from '@/lib/chordProTypes';
 import { HttpError } from '../http';
+import { asArray, isObject, str, type Raw } from '../raw';
 import type { RemoteFile } from './store';
 
 /** Reading songs and their arrangement files from ChurchTools (`/api/songs`). */
@@ -9,10 +10,6 @@ import type { RemoteFile } from './store';
 const SONGS_PAGE_SIZE = 100;
 const SONGS_MAX_PAGES = 1000;
 
-type Raw = Record<string, unknown>;
-const isObject = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
-const asArray = (v: unknown): Raw[] => (Array.isArray(v) ? v.filter(isObject) : []);
-const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const posInt = (v: unknown): number | null => {
   const n = typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v;
   return typeof n === 'number' && Number.isInteger(n) && n > 0 ? n : null;
@@ -121,7 +118,10 @@ export async function fetchAllSongFiles(
 }
 
 /** One song as it is now (`GET /api/songs/{id}`): its files, and the details of its arrangements by id. */
-export async function fetchSong(client: ChurchToolsClient, songId: number): Promise<{ files: RemoteFile[]; details: Map<number, ArrangementDetails> }> {
+export async function fetchSong(
+  client: ChurchToolsClient,
+  songId: number,
+): Promise<{ files: RemoteFile[]; details: Map<number, ArrangementDetails> }> {
   const song = await client.get<unknown>(`/songs/${songId}`);
   if (!isObject(song)) throw new HttpError(502, (m) => m.invalidSong);
   const details = new Map(asArray(song.arrangements).map((a) => [posInt(a.id) ?? 0, toArrangementDetails(a)]));

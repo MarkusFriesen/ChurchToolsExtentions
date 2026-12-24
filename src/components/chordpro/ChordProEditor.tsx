@@ -23,6 +23,7 @@ import { addMissingDetails, type CompletedText } from "@/lib/chordpro/details";
 import { useT } from "@/i18n/client";
 import { colors } from "@/theme";
 import ChordProSource from "./ChordProSource";
+import { errorMessage } from "@/lib/errorMessage";
 
 /** Unsaved text, kept in the tab: it survives leaving the page (header links, browser back, login). */
 interface Draft {
@@ -91,7 +92,7 @@ export default function ChordProEditor({ songId, arrangementId, name, backHref }
         setRestored(useDraft);
       })
       .catch((err: unknown) => {
-        if (!controller.signal.aborted) setLoadError(err instanceof Error ? err.message : String(err));
+        if (!controller.signal.aborted) setLoadError(errorMessage(err));
       });
     return () => controller.abort();
   }, [songId, arrangementId, name, key]);
@@ -116,7 +117,14 @@ export default function ChordProEditor({ songId, arrangementId, name, backHref }
     setSaving(true);
     setProblem(null);
     try {
-      const result = await saveChordProFile({ songId, arrangementId, name: file.name, text, version: baseVersion, overwrite });
+      const result = await saveChordProFile({
+        songId,
+        arrangementId,
+        name: file.name,
+        text,
+        version: baseVersion,
+        overwrite,
+      });
       setFile({ ...file, text, version: result.version });
       setStart({ text, added: [], otherKey: null });
       setBaseVersion(result.version);
@@ -126,7 +134,7 @@ export default function ChordProEditor({ songId, arrangementId, name, backHref }
     } catch (err) {
       if (err instanceof ChangedMeanwhileError) setQuestion("overwrite");
       else if (err instanceof LoginExpiredError) setProblem({ kind: "login" });
-      else setProblem({ kind: "error", text: err instanceof Error ? err.message : String(err) });
+      else setProblem({ kind: "error", text: errorMessage(err) });
     } finally {
       setSaving(false);
     }

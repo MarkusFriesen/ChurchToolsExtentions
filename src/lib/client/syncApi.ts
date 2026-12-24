@@ -31,7 +31,12 @@ export interface FileQuery {
   status: FileStatus | "all";
 }
 
-export function fetchSongFiles(query: FileQuery, offset: number, limit: number, signal?: AbortSignal): Promise<SongFilesPage> {
+export function fetchSongFiles(
+  query: FileQuery,
+  offset: number,
+  limit: number,
+  signal?: AbortSignal,
+): Promise<SongFilesPage> {
   const params = new URLSearchParams({ offset: String(offset), limit: String(limit) });
   if (query.q) params.set("q", query.q);
   if (query.status !== "all") params.set("status", query.status);

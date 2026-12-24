@@ -3,7 +3,7 @@ import type { SongFilesPage } from '@/lib/syncTypes';
 import { withChurchTools } from '@/lib/server/auth';
 import { json } from '@/lib/server/http';
 import { requireSongAccess } from '@/lib/server/songs/access';
-import { parseFileQuery, querySongFiles } from '@/lib/server/songs/files';
+import { parseFileQuery, querySongFiles } from '@/lib/server/songs/fileView';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

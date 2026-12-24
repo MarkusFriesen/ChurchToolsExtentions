@@ -31,10 +31,18 @@ interface ExportResponse {
 }
 
 const isZip = (bytes: Uint8Array): boolean =>
-  bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && (bytes[2] === 0x03 || bytes[2] === 0x05) && (bytes[3] === 0x04 || bytes[3] === 0x06);
+  bytes.length >= 4 &&
+  bytes[0] === 0x50 &&
+  bytes[1] === 0x4b &&
+  (bytes[2] === 0x03 || bytes[2] === 0x05) &&
+  (bytes[3] === 0x04 || bytes[3] === 0x06);
 
 /** Exports the agenda of one event as SongBeamer ZIP, downloaded with the user's session. */
-export async function exportEvent(client: ChurchToolsClient, jar: CookieJar, eventId: number): Promise<SongBeamerExport> {
+export async function exportEvent(
+  client: ChurchToolsClient,
+  jar: CookieJar,
+  eventId: number,
+): Promise<SongBeamerExport> {
   let agendaId: number;
   let agendaName: string;
   try {

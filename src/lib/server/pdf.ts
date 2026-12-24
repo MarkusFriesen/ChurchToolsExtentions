@@ -5,6 +5,8 @@ import { displayName, downloadChurchToolsFile, resolveChurchToolsUrl, sanitizeFi
 import { knownFileVersion, readSongFile } from './serviceData';
 
 export const MAX_FILES = 60;
+/** All files of one PDF together; merging keeps them in memory. */
+const MAX_TOTAL_BYTES = 200 * 1024 * 1024;
 const DEFAULT_FILE_NAME = 'songs.pdf';
 
 export function sanitizeFileName(input: unknown): string {
@@ -26,16 +28,21 @@ async function downloadPdf(jar: ChurchToolsContext['jar'], url: URL, name: strin
 
 // --- merge -----------------------------------------------------------------------
 
-/** Validates the URLs, reads the files one by one (from the cache, or with the user's session) and merges them in order. */
+/**
+ * Validates the URLs, reads the files one by one (from the cache, or with the user's session) and merges them in order.
+ */
 export async function mergePdfs({ jar, user }: Pick<ChurchToolsContext, 'jar' | 'user'>, fileUrls: string[], fileNames?: string[]): Promise<Uint8Array> {
   const urls = fileUrls.map(resolveChurchToolsUrl);
   const merged = await PDFDocument.create();
+  let total = 0;
 
   for (const [index, url] of urls.entries()) {
     const name = labelFor(url, fileNames?.[index]);
     const download = () => downloadPdf(jar, url, name);
     const version = knownFileVersion(user.id, fileUrls[index]);
     const bytes = version === null ? await download() : await readSongFile(fileUrls[index], version, download);
+    total += bytes.byteLength;
+    if (total > MAX_TOTAL_BYTES) throw new HttpError(422, (m) => m.mergeTooLarge(MAX_TOTAL_BYTES / (1024 * 1024)));
     try {
       const source = await PDFDocument.load(bytes, { ignoreEncryption: true });
       const pages = await merged.copyPages(source, source.getPageIndices());

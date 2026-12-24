@@ -2,7 +2,7 @@ import { withChurchTools } from '@/lib/server/auth';
 import { fileResponse } from '@/lib/server/download';
 import { readJsonObject } from '@/lib/server/http';
 import { requireSongAccess } from '@/lib/server/songs/access';
-import { assertCanDownload } from '@/lib/server/songs/files';
+import { assertCanDownload } from '@/lib/server/songs/fileActions';
 import { parseLocalName, readSongFile } from '@/lib/server/songs/store';
 
 export const runtime = 'nodejs';

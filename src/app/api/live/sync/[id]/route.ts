@@ -1,18 +1,31 @@
 import type { SessionUser } from '@/lib/types';
 import { HttpError, handleRoute, readJsonObject, renderText } from '@/lib/server/http';
 import {
-  joinRoom, parseClientId, parsePosition, parseSeq, parseSignal, parseView, passSignal, publishMove, publishView, SyncError, type SyncEventName,
+  joinRoom,
+  parseClientId,
+  parsePosition,
+  parseSeq,
+  parseSignal,
+  parseView,
+  passSignal,
+  publishMove,
+  publishView,
+  SyncError,
+  type SyncEventName,
 } from '@/lib/server/liveSync';
+import { withChurchTools } from '@/lib/server/auth';
+import { requireEventAccess } from '@/lib/server/serviceData';
 import { getSession } from '@/lib/server/session';
 import { getMessages } from '@/i18n/server';
 import { parseEventId } from '@/lib/server/validation';
+import { errorMessage } from '@/lib/errorMessage';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /**
  * Keeps proxies from closing a quiet stream, and shows the device that it is alive: one that hears nothing for
- * 15 s (SILENT_MS in src/lib/client/liveSyncConnection.ts) connects again.
+ * 15 s (SILENT_MS in src/lib/client/liveSync/connection.ts) connects again.
  */
 const PING_MS = 5_000;
 /** Safari holds back the first bytes of a stream until about 1 KB arrived: a comment of 2 KB opens it at once. */
@@ -31,14 +44,15 @@ function asHttp(err: unknown): never {
 
 /**
  * Live sync stream of an event (Server-Sent Events): `state` (the group's place, right after connecting), `move`
- * (another device turned the page), `view` (what another device sees changed) and `presence` (the devices following along
- * and what they see), `signal` (another device wants to connect directly) and `ping`. `?client=` is the device's id,
- * `&seq=` the highest number of a page turn it knows, `&direct=1` that it can connect to others directly.
+ * (another device turned the page), `view` (what another device sees changed) and `presence` (the devices following
+ * along and what they see), `signal` (another device wants to connect directly) and `ping`. `?client=` is the device's
+ * id, `&seq=` the highest number of a page turn it knows, `&direct=1` that it can connect to others directly.
+ * Only for users who can open the event. POST needs no check of its own: it only works for a device in the room.
  */
 export async function GET(request: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
   const { id } = await ctx.params;
-  return handleRoute(async () => {
-    const user = await requireUser();
+  return withChurchTools(async (churchTools) => {
+    const { user } = churchTools;
     const eventId = parseEventId(id);
     const texts = (await getMessages()).server; // start() below runs outside of the request scope
     const params = new URL(request.url).searchParams;
@@ -50,6 +64,8 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
     } catch (err) {
       asHttp(err);
     }
+
+    await requireEventAccess(churchTools, eventId);
 
     const encoder = new TextEncoder();
     let leave: (() => void) | null = null;
@@ -75,7 +91,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
         try {
           leave = joinRoom(eventId, { id: clientId, userId: user.id, name: user.firstName || texts.someone, direct: params.get('direct') === '1', seq, send });
         } catch (err) {
-          const error = err instanceof SyncError ? renderText(err.text, texts) : err instanceof Error ? err.message : String(err);
+          const error = err instanceof SyncError ? renderText(err.text, texts) : errorMessage(err);
           send('presence', { clients: [], error });
           close();
           return;
@@ -103,7 +119,8 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
 
 /**
  * A device turned the page: `{ client, position, songId, index, block, line?, end?, view?, seq? }`; the other devices
- * follow. Or only what it sees changed: `{ client, view }`. Or something for one other device: `{ client, to, signal }`.
+ * follow. Or only what it sees changed: `{ client, view }`. Or something for one other device: `{ client, to, signal
+ * }`.
  */
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
   const { id } = await ctx.params;
@@ -114,7 +131,8 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     try {
       const clientId = parseClientId(body.client);
       const view = body.view === undefined ? undefined : parseView(body.view);
-      if (body.signal !== undefined) passSignal(eventId, clientId, user.id, parseClientId(body.to), parseSignal(body.signal));
+      if (body.signal !== undefined)
+        passSignal(eventId, clientId, user.id, parseClientId(body.to), parseSignal(body.signal));
       else if (view && body.position === undefined) publishView(eventId, clientId, user.id, view);
       else publishMove(eventId, clientId, user.id, parsePosition(body), view, parseSeq(body.seq));
     } catch (err) {

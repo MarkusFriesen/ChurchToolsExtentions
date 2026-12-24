@@ -2,6 +2,7 @@ import type { CookieJar } from 'tough-cookie';
 import { getConfig } from './config';
 import { noteRateLimit } from './ctCache';
 import { HttpError } from './http';
+import { readLimited } from './readLimited';
 
 /**
  * Shared helpers for downloading files from the configured ChurchTools instance with the
@@ -98,32 +99,6 @@ export interface DownloadedFile {
 
 const formatMb = (bytes: number): string => `${Math.round(bytes / (1024 * 1024))} MB`;
 
-async function readLimited(response: Response, name: string, maxBytes: number): Promise<Uint8Array> {
-  const tooLarge = () => new HttpError(422, (m) => m.fileTooLarge(name, formatMb(maxBytes)));
-  const declared = Number(response.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > maxBytes) throw tooLarge();
-  if (!response.body) {
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (bytes.byteLength > maxBytes) throw tooLarge();
-    return bytes;
-  }
-
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  const reader = response.body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > maxBytes) {
-      await reader.cancel();
-      throw tooLarge();
-    }
-    chunks.push(value);
-  }
-  return Buffer.concat(chunks, size);
-}
-
 async function storeCookies(jar: CookieJar, response: Response, url: URL): Promise<void> {
   for (const cookie of response.headers.getSetCookie()) {
     await jar.setCookie(cookie, url.href, { ignoreError: true });
@@ -138,7 +113,11 @@ const looksLikeLogin = (url: URL): boolean => /login/i.test(url.pathname + url.s
  * a 401 is reported as `HttpError(401, 'unauthenticated')`. The URL must already be validated
  * with {@link resolveChurchToolsUrl}.
  */
-export async function downloadChurchToolsFile(jar: CookieJar, start: URL, options: DownloadOptions): Promise<DownloadedFile> {
+export async function downloadChurchToolsFile(
+  jar: CookieJar,
+  start: URL,
+  options: DownloadOptions,
+): Promise<DownloadedFile> {
   const { name, accept = '*/*', maxBytes = DEFAULT_MAX_FILE_BYTES, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
   const signal = AbortSignal.timeout(timeoutMs);
   let url = start;
@@ -186,12 +165,14 @@ export async function downloadChurchToolsFile(jar: CookieJar, start: URL, option
     }
 
     const contentType = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    let bytes: Uint8Array | null;
     try {
-      return { bytes: await readLimited(response, name, maxBytes), contentType };
-    } catch (err) {
-      if (err instanceof HttpError) throw err;
+      bytes = await readLimited(response, maxBytes);
+    } catch {
       throw new HttpError(502, (m) => m.fileLoadFailedOrSlow(name));
     }
+    if (!bytes) throw new HttpError(422, (m) => m.fileTooLarge(name, formatMb(maxBytes)));
+    return { bytes, contentType };
   }
   throw new HttpError(502, (m) => m.fileTooManyRedirects(name));
 }

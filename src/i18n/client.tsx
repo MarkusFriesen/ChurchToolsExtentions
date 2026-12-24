@@ -105,7 +105,11 @@ export function I18nProvider({ initial, children }: { initial?: LocaleInfo; chil
 
   return (
     <I18nContext.Provider value={value}>
-      <LocalizationProvider dateAdapter={AdapterDateFns} adapterLocale={value.dateLocale} localeText={PICKER_TEXTS[info.locale]}>
+      <LocalizationProvider
+        dateAdapter={AdapterDateFns}
+        adapterLocale={value.dateLocale}
+        localeText={PICKER_TEXTS[info.locale]}
+      >
         {children}
       </LocalizationProvider>
     </I18nContext.Provider>

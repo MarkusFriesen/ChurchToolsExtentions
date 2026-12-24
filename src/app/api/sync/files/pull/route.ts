@@ -2,7 +2,7 @@ import type { SongFileRow } from '@/lib/syncTypes';
 import { withChurchTools } from '@/lib/server/auth';
 import { json, readJsonObject } from '@/lib/server/http';
 import { requireSongAccess } from '@/lib/server/songs/access';
-import { pullFile } from '@/lib/server/songs/files';
+import { pullFile } from '@/lib/server/songs/fileActions';
 import { parseLocalName } from '@/lib/server/songs/store';
 
 export const runtime = 'nodejs';

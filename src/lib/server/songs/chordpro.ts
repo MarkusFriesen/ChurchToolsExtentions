@@ -6,7 +6,7 @@ import { downloadChurchToolsFile, resolveChurchToolsUrl } from '../download';
 import { HttpError } from '../http';
 import { canEditCategory, type SongPermissions } from './access';
 import { fetchSong, fetchSongFiles } from './catalog';
-import { arrangementFiles, replaceArrangementFile } from './files';
+import { arrangementFiles, replaceArrangementFile } from './arrangementFiles';
 import * as store from './store';
 import type { RemoteFile } from './store';
 
@@ -17,7 +17,8 @@ import type { RemoteFile } from './store';
 
 /** File endings of ChordPro files. */
 const CHORDPRO_EXTENSIONS = ['.cho', '.chordpro', '.chopro', '.crd'];
-export const isChordPro = (name: string): boolean => CHORDPRO_EXTENSIONS.some((ext) => name.toLowerCase().endsWith(ext));
+export const isChordPro = (name: string): boolean =>
+  CHORDPRO_EXTENSIONS.some((ext) => name.toLowerCase().endsWith(ext));
 
 /** A ChordPro file is plain text: a few hundred KB is far more than any song needs. */
 export const MAX_CHORDPRO_BYTES = 512 * 1024;
@@ -82,9 +83,19 @@ export async function listChordProFiles(q: string, permissions: SongPermissions)
     const haystack = `${f.songName} ${f.arrangementName} ${f.name}`.toLowerCase();
     return terms.every((t) => haystack.includes(t));
   });
-  matches.sort((a, b) => collator.compare(a.songName, b.songName) || collator.compare(a.arrangementName, b.arrangementName));
+  matches.sort(
+    (a, b) => collator.compare(a.songName, b.songName) || collator.compare(a.arrangementName, b.arrangementName),
+  );
   return {
-    items: matches.slice(0, LIST_LIMIT).map(({ songId, songName, arrangementId, arrangementName, name }) => ({ songId, songName, arrangementId, arrangementName, name })),
+    items: matches
+      .slice(0, LIST_LIMIT)
+      .map(({ songId, songName, arrangementId, arrangementName, name }) => ({
+        songId,
+        songName,
+        arrangementId,
+        arrangementName,
+        name,
+      })),
     total: matches.length,
     fetchedAt: catalog.fetchedAt,
   };
@@ -117,7 +128,12 @@ async function openCurrent(
   return { file, details: song.details.get(file.arrangementId) ?? { key: null, bpm: null, beat: null }, bytes };
 }
 
-export async function loadChordProFile(client: ChurchToolsClient, jar: CookieJar, ref: ChordProRef, permissions: SongPermissions): Promise<ChordProFile> {
+export async function loadChordProFile(
+  client: ChurchToolsClient,
+  jar: CookieJar,
+  ref: ChordProRef,
+  permissions: SongPermissions,
+): Promise<ChordProFile> {
   const { file, details, bytes } = await openCurrent(client, jar, ref, permissions);
   return {
     songId: file.songId,
@@ -133,7 +149,9 @@ export async function loadChordProFile(client: ChurchToolsClient, jar: CookieJar
 
 /** The ids of the version being replaced: only that file, even if the arrangement has others with the same name. */
 async function idsToReplace(client: ChurchToolsClient, file: RemoteFile): Promise<number[]> {
-  const sameName = (await arrangementFiles(client, file.arrangementId)).filter((f) => f.name.trim() === file.name).map((f) => f.id);
+  const sameName = (await arrangementFiles(client, file.arrangementId))
+    .filter((f) => f.name.trim() === file.name)
+    .map((f) => f.id);
   return file.fileId !== null && sameName.includes(file.fileId) ? [file.fileId] : sameName;
 }
 
@@ -148,11 +166,19 @@ export async function saveChordProFile(
   permissions: SongPermissions,
 ): Promise<{ version: string; oldVersionLeft: boolean }> {
   const { file, bytes: current } = await openCurrent(client, jar, req, permissions);
-  if (!req.overwrite && store.sha256(current) !== req.version) throw new HttpError(409, (m) => m.fileChangedMeanwhile(file.name));
+  if (!req.overwrite && store.sha256(current) !== req.version)
+    throw new HttpError(409, (m) => m.fileChangedMeanwhile(file.name));
 
   const bytes = encodeLike(current, req.text);
-  if (bytes.byteLength > MAX_CHORDPRO_BYTES) throw new HttpError(413, (m) => m.uploadTooLarge(MAX_CHORDPRO_BYTES / (1024 * 1024)));
-  const { deleteFailed } = await replaceArrangementFile(client, file.arrangementId, file.name, bytes, await idsToReplace(client, file));
+  if (bytes.byteLength > MAX_CHORDPRO_BYTES)
+    throw new HttpError(413, (m) => m.uploadTooLarge(MAX_CHORDPRO_BYTES / (1024 * 1024)));
+  const { deleteFailed } = await replaceArrangementFile(
+    client,
+    file.arrangementId,
+    file.name,
+    bytes,
+    await idsToReplace(client, file),
+  );
 
   // the file is saved: a failure to refresh the listing is not a failure of the save
   try {

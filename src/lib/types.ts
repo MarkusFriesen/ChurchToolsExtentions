@@ -1,7 +1,14 @@
 export interface SessionUser { id: number; firstName: string; lastName: string; }
 export interface CtEvent { id: number; name: string; description?: string | null; startDate: string; endDate: string; }
 export interface AgendaItemSong { songId: number; arrangementId: number; title?: string; arrangement?: string; }
-export interface AgendaItem { id: number; position: number; type: string; title: string; note?: string | null; song?: AgendaItemSong | null; }
+export interface AgendaItem {
+  id: number;
+  position: number;
+  type: string;
+  title: string;
+  note?: string | null;
+  song?: AgendaItemSong | null;
+}
 export interface Agenda { id: number; name: string; series?: string | null; items: AgendaItem[]; }
 export interface ArrangementFile { name: string; filename: string; fileUrl: string; }
 export interface Arrangement { id: number; name: string; files: ArrangementFile[]; }

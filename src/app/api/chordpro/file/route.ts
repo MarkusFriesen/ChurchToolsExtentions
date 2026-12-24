@@ -3,10 +3,19 @@ import { getMessages } from '@/i18n/server';
 import { withChurchTools } from '@/lib/server/auth';
 import { json, readJsonObject } from '@/lib/server/http';
 import { requireSongAccess } from '@/lib/server/songs/access';
-import { loadChordProFile, parseChordProRef, parseChordProSave, saveChordProFile } from '@/lib/server/songs/chordpro';
+import {
+  loadChordProFile,
+  MAX_CHORDPRO_BYTES,
+  parseChordProRef,
+  parseChordProSave,
+  saveChordProFile,
+} from '@/lib/server/songs/chordpro';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+/** JSON escapes make the text longer; the file itself is checked in `saveChordProFile`. */
+const MAX_SAVE_BYTES = 4 * MAX_CHORDPRO_BYTES;
 
 /** Opens a ChordPro file for editing: `?song=&arrangement=&name=`. */
 export async function GET(request: Request): Promise<Response> {
@@ -20,8 +29,16 @@ export async function GET(request: Request): Promise<Response> {
 /** Saves the edited file to ChurchTools, replacing the one there: `ChordProSaveRequest`. */
 export async function PUT(request: Request): Promise<Response> {
   return withChurchTools(async ({ client, jar, user }) => {
-    const save = parseChordProSave(await readJsonObject(request));
-    const { version, oldVersionLeft } = await saveChordProFile(client, jar, save, await requireSongAccess(client, user));
-    return json<ChordProSaveResult>({ version, warning: oldVersionLeft ? (await getMessages()).server.oldVersionNotDeleted : null });
+    const save = parseChordProSave(await readJsonObject(request, MAX_SAVE_BYTES));
+    const { version, oldVersionLeft } = await saveChordProFile(
+      client,
+      jar,
+      save,
+      await requireSongAccess(client, user),
+    );
+    return json<ChordProSaveResult>({
+      version,
+      warning: oldVersionLeft ? (await getMessages()).server.oldVersionNotDeleted : null,
+    });
   });
 }

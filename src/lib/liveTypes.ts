@@ -69,7 +69,7 @@ export interface LiveSyncPosition {
 
 /**
  * What a device sees of a song, for the others whose screen shows more or less (Live sync). Lines are counted through
- * the whole song (src/lib/client/syncPages.ts), so they are the same on every screen and text size.
+ * the whole song (src/lib/client/liveSync/pages.ts), so they are the same on every screen and text size.
  */
 export interface LiveSyncView {
   /** The song, as in LiveSyncPosition. */
@@ -81,7 +81,10 @@ export interface LiveSyncView {
   /** Nothing of the song is left above / below the screen. */
   atStart: boolean;
   atEnd: boolean;
-  /** The group's place this device had followed to (placeKey in syncPages.ts): tells a late report from a current one. */
+  /**
+   * The group's place this device had followed to (placeKey in liveSync/pages.ts): tells a late report from a current
+   * one.
+   */
   place?: string;
 }
 
@@ -95,8 +98,8 @@ export interface LiveSyncMove {
   /** What that device sees there. */
   view?: LiveSyncView;
   /**
-   * Number of the page turn. It can arrive on two ways (directly and through the server) and late; only one with a higher
-   * number than the current place counts, between equal numbers the one with the higher `from`.
+   * Number of the page turn. It can arrive on two ways (directly and through the server) and late; only one with a
+   * higher number than the current place counts, between equal numbers the one with the higher `from`.
    */
   seq?: number;
 }
@@ -108,7 +111,9 @@ export interface LiveSyncPresence {
   seq?: number;
 }
 
-/** Sync stream event `signal`: what another device needs to connect directly (src/lib/client/directPeers.ts). */
+/**
+ * Sync stream event `signal`: what another device needs to connect directly (src/lib/client/liveSync/directPeers.ts).
+ */
 export interface LiveSyncSignal {
   from: string;
   signal: unknown;

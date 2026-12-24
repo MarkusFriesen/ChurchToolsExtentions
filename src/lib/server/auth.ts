@@ -7,7 +7,9 @@ import { createChurchToolsClient, fetchWhoAmI, getStatus, serializeJar } from '.
 import { HttpError, handleRoute } from './http';
 import { getSession, type SessionData } from './session';
 
-/** Current user from the session cookie, or null (also when the server is misconfigured). Safe for server components. */
+/**
+ * Current user from the session cookie, or null (also when the server is misconfigured). Safe for server components.
+ */
 export async function getCurrentUser(): Promise<SessionUser | null> {
   try {
     const session = await getSession();

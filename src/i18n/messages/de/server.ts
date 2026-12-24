@@ -32,6 +32,9 @@ export const server: typeof en = {
   // --- live sync between devices ---
   tooManyRooms: "Zu viele synchronisierte Events",
   tooManyDevices: "Zu viele Geräte in diesem Event",
+  noEventAccess: "Du hast in ChurchTools keinen Zugriff auf dieses Event",
+  tooManyAttempts: "Zu viele Fehlversuche. Bitte versuche es in zehn Minuten noch einmal.",
+  mergeTooLarge: (maxMb) => `Die Dateien sind zu groß für ein PDF (max. ${maxMb} MB)`,
   notConnected: "Nicht mit diesem Event verbunden",
   invalidDeviceId: "Ungültige Geräte-ID",
   invalidPosition: "Ungültige Position",
