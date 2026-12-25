@@ -134,6 +134,21 @@ export function getHubPairingCode(): string | null {
   return code;
 }
 
+/**
+ * Origins of the ClickTrack pages that may send cues to the hub from its own computer without a secret
+ * (HUB_CUE_ORIGINS, separated by commas); empty: none. Read on each call.
+ */
+export function getHubCueOrigins(): string[] {
+  const entries = (process.env.HUB_CUE_ORIGINS ?? '').split(',').map((entry) => entry.trim()).filter(Boolean);
+  return entries.map((entry) => {
+    const url = URL.canParse(entry) ? new URL(entry) : null;
+    if (!url || !/^https?:$/.test(url.protocol) || url.pathname !== '/' || url.search || url.hash) {
+      throw new ConfigError('HUB_CUE_ORIGINS must list origins like https://click.example.org, separated by commas.');
+    }
+    return url.origin;
+  });
+}
+
 /** Reads and validates the environment on first use (never at import/build time). */
 export function getConfig(): AppConfig {
   if (cached) return cached;

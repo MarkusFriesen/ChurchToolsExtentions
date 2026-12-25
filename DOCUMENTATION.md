@@ -172,6 +172,7 @@ Configuration is done via environment variables. They are validated on first use
 | `HUB_MODE` | no | – | `offline`: run as the [offline hub](#offline-hub). `CHURCHTOOLS_URL` and `COOKIE_SECURE` are then ignored; `SESSION_SECRET` is still required. |
 | `HUB_DATA_DIR` | no | `./data/hub` next to `server.js` | Folder of the events prepared for the offline hub. If it is not writable (as in the Docker image, unless a volume is mounted), "Download for offline" is not offered. |
 | `HUB_PAIRING_CODE` | no | new at each start | Fixed code for joining the offline hub: 6 to 32 letters and digits; capital letters, spaces and hyphens do not matter. |
+| `HUB_CUE_ORIGINS` | no | – | Hub mode only: origins of the ClickTrack app, separated by commas, e.g. `https://click.example.org`. Its page may then send cues from a browser on the hub computer without the secret. Not set: off. |
 | `HOSTNAME` | no | `0.0.0.0` | Address the server listens on; `0.0.0.0` = reachable from other devices. |
 | `PORT` | no | `3000` | Port the server listens on inside the container. |
 
@@ -366,7 +367,8 @@ All errors are JSON `{ "error": "<message>" }`. A missing/expired session yields
 | `GET` | `/api/live/offline` | – | `200` `{ canPrepare, copies: [{ id, savedAt, failed }] }`: the events saved on the server for the offline hub (`failed`: chord sheets that could not be loaded) |
 | `POST` | `/api/live/events/[id]/offline` | `{}` | `200` `{ id, savedAt, failed }`; saves the event with its chord sheets on the server for the offline hub; `403` no access, `404` no songs |
 | `GET` | `/hub/join` | `?code=&next=` | hub mode only: `303` to `next` (default `/live`) with a session cookie, or to `/login` if the code is wrong |
-| `POST` | `/api/live/cue/[id]` | for ClickTrack's server, with `Authorization: Bearer <CLICKTRACK_CUE_SECRET>` instead of a login: `{ songId, arrangementId, position, play, seq, start?, sections?, now?, next?, stop? }` (`LiveCue` in `src/lib/liveTypes.ts`; max. 16 KB) | `204`; the devices in the event's group get a `cue`, if there are any (`401` wrong secret, `404` if the variable is not set) |
+| `POST` | `/api/live/cue/[id]` | for ClickTrack's server, with `Authorization: Bearer <CLICKTRACK_CUE_SECRET>` instead of a login: `{ songId, arrangementId, position, play, seq, start?, sections?, now?, next?, stop? }` (`LiveCue` in `src/lib/liveTypes.ts`; max. 16 KB) | `204`; the devices in the event's group get a `cue`, if there are any (`401` wrong secret, `404` if the variable is not set). In hub mode also without the secret, with CORS, for a page of `HUB_CUE_ORIGINS` in a browser on the hub computer: `403` for any other origin or device, `404` if the event is not prepared |
+| `GET` | `/api/hub/status` | hub mode only, for a page of `HUB_CUE_ORIGINS` in a browser on the hub computer | `200` `{ ok: true, events: [<ids of the prepared events>] }`; `403` for any other origin or device |
 | `GET` | `/api/chordpro` | `?q=` | `200` `{ items, total, fetchedAt }`: the first 100 ChordPro files the user may edit, from the last ChurchTools listing |
 | `GET` | `/api/chordpro/file` | `?song=&arrangement=&name=` | `200` the file's text and `version`; `403` without *edit songcategory* for its category, `404` if it is gone |
 | `PUT` | `/api/chordpro/file` | `{ songId, arrangementId, name, text, version, overwrite? }` | `200` `{ version, warning }`; replaces the file in ChurchTools; `409` if it changed since `version` and `overwrite` is not set |
@@ -399,7 +401,7 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
 - **Session secret**: the app does not start sessions with the example `SESSION_SECRET` from `.env.example`; whoever knows the secret could forge a login.
 - **Page sync**: only users who can open the event in ChurchTools can join its group, and a device's id can be used again only by the same user.
 - **Offline hub**: only with `HUB_MODE=offline`; ChurchTools logins do not count there, the pairing code does (compared in constant time, 20 wrong ones per device in ten minutes). See [Offline hub](#offline-hub).
-- **Page cues (ClickTrack)**: the only route that needs no login. It exists only if `CLICKTRACK_CUE_SECRET` is set, compares the secret in constant time, checks every field, and can do nothing but scroll chord sheets: it returns no data and starts no group. ClickTrack itself checks that whoever sends a cue can open the event.
+- **Page cues (ClickTrack)**: the only route that needs no login. It exists only if `CLICKTRACK_CUE_SECRET` is set (or `HUB_CUE_ORIGINS` in hub mode, which lets in pages of these origins from the hub computer itself), compares the secret in constant time, checks every field, and can do nothing but scroll chord sheets: it returns no data and starts no group. ClickTrack itself checks that whoever sends a cue can open the event.
 - **Return address after the login**: `/login?next=` only accepts paths of this app.
 - **Direct connections (page sync)**: encrypted WebRTC data channels, set up through the server between logged-in users who have the same event open. No STUN/TURN or other third-party server is contacted, and only page positions are sent, never songs.
 - **CSRF**: mutating routes require `Content-Type: application/json` (a cross-site HTML form cannot send it), and the session cookie is `sameSite=lax` and `httpOnly`. The multipart route (`/api/sync/files/upload`) and the logout instead require an `Origin` header matching the app's host (and `Sec-Fetch-Site: same-origin` if the browser sends it).
@@ -578,7 +580,12 @@ Good to know:
 - **Security**: the hub page and the code are shown only to a browser on the computer itself (by the address of the
   connection, not by `X-Forwarded-For`), so do not put a reverse proxy in front of it. Plain http can be read by others
   in the same Wi-Fi. To make all devices join again, change `SESSION_SECRET`.
-- **Page cues** work as before if the sender of the cues reaches the hub without internet, too.
+- **Page cues** need no internet either: set `HUB_CUE_ORIGINS` to the address of ClickTrack (e.g.
+  `https://click.example.org`) and open ClickTrack in a browser on the hub computer. Its page then sends the cues
+  straight to `http://localhost`. The hub page shows whether this is on and when the last cue arrived. Use Chrome or
+  Edge, and allow access to the local network if the browser asks; Safari may block calls from an https page to
+  `http://localhost`. The way through ClickTrack's server with `CLICKTRACK_CUE_SECRET` works only if that server
+  reaches the hub.
 
 ## Troubleshooting
 

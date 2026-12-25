@@ -7,12 +7,14 @@ import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
 import AppHeader from "@/components/AppHeader";
 import AutoRefresh from "@/components/hub/AutoRefresh";
+import CueInput from "@/components/hub/CueInput";
 import PreparedEvents from "@/components/hub/PreparedEvents";
 import QrCode from "@/components/hub/QrCode";
 import { I18nProvider } from "@/i18n/client";
 import { getLocaleInfo, getMessages } from "@/i18n/server";
 import { getCurrentUser } from "@/lib/server/auth";
-import { isHubMode } from "@/lib/server/config";
+import { getCueSecret, getHubCueOrigins, isHubMode } from "@/lib/server/config";
+import { lastCueAt } from "@/lib/server/hub/clickTrack";
 import { joinUrl, lanAddresses } from "@/lib/server/hub/network";
 import { pairingCode } from "@/lib/server/hub/pairing";
 import { isLoopback } from "@/lib/server/hub/peer";
@@ -73,6 +75,12 @@ export default async function HubPage() {
             </Box>
           </Box>
         )}
+        <CueInput
+          origins={getHubCueOrigins()}
+          server={getCueSecret() !== null}
+          lastAt={lastCueAt()}
+          locale={i18n.locale}
+        />
         <Typography variant="h6" component="h3" sx={{ mb: 1 }}>{t.events}</Typography>
         <PreparedEvents events={events} locale={i18n.locale} />
       </Container>

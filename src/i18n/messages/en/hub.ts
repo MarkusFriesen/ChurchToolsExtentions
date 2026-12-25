@@ -19,6 +19,14 @@ export const hub = {
     noEvents: "No upcoming event is prepared. Start the app without hub mode while online, sign in and choose “Download for offline” next to the event in Live.",
     savedAt: (when: string) => `Saved ${when}`,
     devices: (n: number) => `${n} ${n === 1 ? "device" : "devices"} following`,
+    cues: {
+      title: "Click cues",
+      on: (senders: string) => `ClickTrack may turn the pages: ${senders}`,
+      server: "ClickTrack’s server (with the secret)",
+      off: "Off. To let ClickTrack on this computer turn the pages, set HUB_CUE_ORIGINS to its address.",
+      last: (time: string) => `Last cue at ${time}`,
+      none: "No cue has arrived since the start.",
+    },
   },
   prepare: {
     download: "Download for offline",

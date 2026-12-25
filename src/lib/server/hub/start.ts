@@ -1,4 +1,4 @@
-import { getConfig, isHubMode } from '../config';
+import { getConfig, getCueSecret, getHubCueOrigins, isHubMode } from '../config';
 import { joinUrl, lanAddresses } from './network';
 import { pairingCode } from './pairing';
 import { watchPeers } from './peer';
@@ -14,6 +14,8 @@ export function startHub(): void {
   let code: string;
   try {
     getConfig();
+    getCueSecret();
+    getHubCueOrigins();
     code = pairingCode();
   } catch (err) {
     // better now than when the band is waiting

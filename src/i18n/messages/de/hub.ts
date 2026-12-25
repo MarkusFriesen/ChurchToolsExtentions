@@ -20,6 +20,14 @@ export const hub: typeof en = {
     noEvents: "Es ist kein kommendes Event vorbereitet. Starte die App mit Internet ohne Hub-Modus, melde dich an und wähle in Live beim Event „Für offline herunterladen“.",
     savedAt: (when) => `Gespeichert ${when}`,
     devices: (n) => `${n} ${n === 1 ? "Gerät folgt" : "Geräte folgen"}`,
+    cues: {
+      title: "Klick-Signale",
+      on: (senders) => `ClickTrack darf die Seiten umblättern: ${senders}`,
+      server: "Server von ClickTrack (mit dem Secret)",
+      off: "Aus. Damit ClickTrack auf diesem Computer die Seiten umblättern kann, trage seine Adresse in HUB_CUE_ORIGINS ein.",
+      last: (time) => `Letztes Signal um ${time}`,
+      none: "Seit dem Start ist kein Signal angekommen.",
+    },
   },
   prepare: {
     download: "Für offline herunterladen",
