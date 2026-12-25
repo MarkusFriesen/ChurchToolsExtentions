@@ -5,11 +5,13 @@
 // before it gets here (src/lib/client/liveSync/directPeers.ts); the room passes on what they need to connect.
 // Being in memory, it needs the app to run as one instance (one container), as it does.
 
-import type { LiveSyncMove, LiveSyncPosition, LiveSyncPresence, LiveSyncSignal, LiveSyncView, LiveSyncViewChange } from '@/lib/liveTypes';
+import type {
+  LiveCue, LiveSyncMove, LiveSyncPosition, LiveSyncPresence, LiveSyncSignal, LiveSyncView, LiveSyncViewChange,
+} from '@/lib/liveTypes';
 import { messages } from '@/i18n/messages';
 import { renderText, type ServerText } from './http';
 
-export type SyncEventName = 'move' | 'state' | 'presence' | 'view' | 'signal' | 'ping';
+export type SyncEventName = 'move' | 'state' | 'presence' | 'view' | 'signal' | 'cue' | 'ping';
 
 interface SyncClient {
   id: string;
@@ -164,6 +166,12 @@ export function publishView(eventId: number, clientId: string, userId: number, v
   const { room, client } = member(eventId, clientId, userId);
   client.view = view;
   broadcast(room, 'view', { id: clientId, view } satisfies LiveSyncViewChange, clientId);
+}
+
+/** A cue of the click track goes to all devices of the event; if none is listening, nothing happens. */
+export function publishCue(eventId: number, cue: LiveCue): void {
+  const room = rooms.get(eventId);
+  if (room) broadcast(room, 'cue', cue);
 }
 
 /** Passes on what a device needs to connect to another one directly. A device that has left is skipped. */

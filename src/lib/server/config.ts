@@ -101,6 +101,17 @@ export function getSongsDir(): string {
   return path.resolve(/*turbopackIgnore: true*/ raw || path.join(process.cwd(), 'data', 'songs'));
 }
 
+/**
+ * Secret with which ClickTrack's server may send page cues (CLICKTRACK_CUE_SECRET); null: not set, there are none.
+ * Independent of the other variables, read on each call.
+ */
+export function getCueSecret(): string | null {
+  const secret = process.env.CLICKTRACK_CUE_SECRET?.trim();
+  if (!secret) return null;
+  if (secret.length < 32) throw new ConfigError('CLICKTRACK_CUE_SECRET must be at least 32 characters long.');
+  return secret;
+}
+
 /** Reads and validates the environment on first use (never at import/build time). */
 export function getConfig(): AppConfig {
   if (cached) return cached;

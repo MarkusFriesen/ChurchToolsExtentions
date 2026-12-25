@@ -81,6 +81,23 @@ export const live = {
     nextSong: "Next song",
     noChords: "no chords",
   },
+  /** Notice when the click track (ClickTrack) has sections that the chord sheet does not have. */
+  cue: {
+    noneMatch: "The click’s sections do not match this chord sheet. Pages are not turned for this song.",
+    someMissing: (names: string) => `Not in this chord sheet: ${names}. Pages are not turned there.`,
+    sections: {
+      intro: "Intro",
+      verse: "Verse",
+      prechorus: "Pre-Chorus",
+      chorus: "Chorus",
+      bridge: "Bridge",
+      instrumental: "Instrumental",
+      interlude: "Interlude",
+      tag: "Tag",
+      outro: "Outro",
+      ending: "Ending",
+    },
+  },
   settings: {
     /** Name of the info button next to a setting, for screen readers. */
     about: (name: string) => `About “${name}”`,
@@ -89,7 +106,7 @@ export const live = {
     larger: "Larger text",
     turnPages: "Turn pages together",
     syncPages: "Sync pages",
-    syncHint: "Everyone who has this event open and has this switched on sees the same spot: whoever turns the page turns it for everyone, as far as the smallest screen can follow. The next song comes once everyone is at the end. If others see less than you, small name badges at the right edge show where their screens start and end. The key stays per device.",
+    syncHint: "Everyone who has this event open and has this switched on sees the same spot: whoever turns the page turns it for everyone, as far as the smallest screen can follow. The next song comes once everyone is at the end. If others see less than you, small name badges at the right edge show where their screens start and end. The key stays per device. If somebody plays the event’s click track in ClickTrack and turns pages there, the next section comes onto the screen by itself, just before it starts.",
     connectedWith: (names: string) => `Connected to ${names}`,
     connectedAlone: "Connected – nobody else yet.",
     directAll: "Directly over the Wi-Fi",

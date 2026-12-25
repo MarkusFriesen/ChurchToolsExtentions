@@ -45,7 +45,8 @@ function asHttp(err: unknown): never {
 /**
  * Live sync stream of an event (Server-Sent Events): `state` (the group's place, right after connecting), `move`
  * (another device turned the page), `view` (what another device sees changed) and `presence` (the devices following
- * along and what they see), `signal` (another device wants to connect directly) and `ping`. `?client=` is the device's
+ * along and what they see), `signal` (another device wants to connect directly), `cue` (from
+ * ClickTrack, see ../../cue) and `ping`. `?client=` is the device's
  * id, `&seq=` the highest number of a page turn it knows, `&direct=1` that it can connect to others directly.
  * Only for users who can open the event. POST needs no check of its own: it only works for a device in the room.
  */

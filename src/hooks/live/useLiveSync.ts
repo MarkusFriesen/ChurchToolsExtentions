@@ -4,7 +4,7 @@
 // pages" is on.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { LiveSyncMove, LiveSyncPeer, LiveSyncPosition, LiveSyncView } from "@/lib/liveTypes";
+import type { LiveCue, LiveSyncMove, LiveSyncPeer, LiveSyncPosition, LiveSyncView } from "@/lib/liveTypes";
 import { LiveSyncConnection } from "@/lib/client/liveSync/connection";
 import type { LiveSyncState } from "@/lib/client/liveSync/state";
 
@@ -13,6 +13,8 @@ interface Options {
   enabled: boolean;
   /** Another device moved (or, right after connecting, where the group is). */
   onMove: (move: LiveSyncMove, initial: boolean) => void;
+  /** The click track says which section comes next. */
+  onCue: (cue: LiveCue) => void;
   /** Whether a report is about the group's current place; a late one about an earlier place is dropped. */
   isCurrent: (view: LiveSyncView) => boolean;
 }
@@ -25,7 +27,7 @@ function newClientId(): string {
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
-export function useLiveSync({ eventId, enabled, onMove, isCurrent }: Options) {
+export function useLiveSync({ eventId, enabled, onMove, onCue, isCurrent }: Options) {
   const [state, setState] = useState<LiveSyncState>(OFF);
   /** The other devices following along. */
   const [peers, setPeers] = useState<LiveSyncPeer[]>([]);
@@ -38,6 +40,8 @@ export function useLiveSync({ eventId, enabled, onMove, isCurrent }: Options) {
   const connection = useRef<LiveSyncConnection | null>(null);
   const onMoveRef = useRef(onMove);
   useEffect(() => { onMoveRef.current = onMove; }, [onMove]);
+  const onCueRef = useRef(onCue);
+  useEffect(() => { onCueRef.current = onCue; }, [onCue]);
   const isCurrentRef = useRef(isCurrent);
   useEffect(() => { isCurrentRef.current = isCurrent; }, [isCurrent]);
 
@@ -52,6 +56,7 @@ export function useLiveSync({ eventId, enabled, onMove, isCurrent }: Options) {
       view: ({ id, view }) => {
         if (isCurrentRef.current(view)) updatePeers((all) => all.map((p) => (p.id === id ? { ...p, view } : p)));
       },
+      cue: (cue) => onCueRef.current(cue),
       peers: (list) => updatePeers((all) => list.map((c) => {
         const known = all.find((k) => k.id === c.id)?.view;
         return known && !(c.view && isCurrentRef.current(c.view)) ? { ...c, view: known } : c;

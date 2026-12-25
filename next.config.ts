@@ -22,6 +22,9 @@ const contentSecurityPolicy = [
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  // development only: lets tablets and phones in the home network (http://192.168.2.x:<port>) load the dev server's
+  // scripts, which Next.js otherwise blocks for any address but localhost
+  allowedDevOrigins: ["192.168.2.*"],
   serverExternalPackages: [
     "@churchtools/churchtools-client",
     "axios",

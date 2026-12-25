@@ -11,15 +11,19 @@
 // Every device also reports which lines it sees. A page turn goes only as far as the smallest screen can follow, a
 // larger one stays at its end meanwhile, and the next song comes once everybody has seen the end of this one. Where
 // others see less, the sheet is marked (ViewBounds). The song list, dots and arrow buttons still jump at once.
+// The click track (useClickCues) scrolls each device for itself: that is not a page turn, only what it sees changes.
 
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { LiveSong, LiveSyncMove, LiveSyncView } from "@/lib/liveTypes";
 import {
-  expectedRange, fromWire, groupStep, lineAtTop, placeKey, placeTop, rangeAt, songLines, viewBounds, type SongPlace,
+  fromWire, groupStep, lineAtTop, placeKey, placeTop, rangeAt, screenAt, songLines, type SongPlace,
 } from "@/lib/client/liveSync/pages";
-import { findSong, isViewOf, peersAt, positionOf } from "@/lib/client/liveSync/positions";
+import { compareViews, expectViews, findSong, peersAt, positionOf } from "@/lib/client/liveSync/positions";
 import { scrollBehavior } from "@/lib/client/scrollStep";
+import { useClickCues } from "./useClickCues";
 import { useLiveSync } from "./useLiveSync";
+import { useSheetLayout } from "./useSheetLayout";
+import type { SongSheet } from "./useSongKeys";
 import type { SongStrip } from "./useSongStrip";
 
 /** How long after a tap, swipe or key a settled scroll still counts as this person's own page turn. */
@@ -29,15 +33,13 @@ const OWN_MOVE_WINDOW_MS = 2500;
  */
 const SETTLE_MS = 120;
 const SETTLE_TARGET_MS = 250;
-const LAYOUT_SETTLE_MS = 150;
-
-const sizeOf = (slot: HTMLElement) => `${slot.clientHeight}:${slot.scrollHeight}`;
 
 interface Options {
   eventId: number;
   /** "Sync pages" is switched on. */
   on: boolean;
   songs: LiveSong[];
+  sheets: SongSheet[];
   strip: SongStrip;
   /** Changes when the setlist is loaded. */
   ready: string;
@@ -45,7 +47,7 @@ interface Options {
 
 export type GroupSync = ReturnType<typeof useGroupSync>;
 
-export function useGroupSync({ eventId, on, songs, strip, ready }: Options) {
+export function useGroupSync({ eventId, on, songs, sheets, strip, ready }: Options) {
   const {
     swiperRef, slotRefs, touchRef, songIndexRef, songIndex, setSongIndex, songAt, scrollToSong, applyHold, setHold,
     setSliding,
@@ -58,24 +60,39 @@ export function useGroupSync({ eventId, on, songs, strip, ready }: Options) {
     timer: null as ReturnType<typeof setTimeout> | null,
     /** Where a scroll that is still running will end. */
     target: null as { song: number; top: number } | null,
+    /** The click track moved this device, and the scrolling has not settled yet. */
+    alone: false,
     /** The screen after the last scroll: a place is new only if the line at the top changed, not the size. */
-    rest: null as { song: number; line: number; size: string } | null,
+    rest: null as ReturnType<typeof screenAt> | null,
     /** What the others were last told this device sees. */
     sentView: "",
   });
   /** What this device sees, as told to the others. */
   const [ownView, setOwnView] = useState<LiveSyncView | null>(null);
 
+  const click = useClickCues({ on, songs, sheets, strip, onScrollTo: goAlone });
   const sync = useLiveSync({
     eventId,
     enabled: on && songs.length > 0 && strip.viewport.w > 0,
     onMove: followMove,
+    onCue: click.follow,
     isCurrent: (view) => view.place === stateRef.current.lastKey,
   });
   const live = on && sync.status === "live";
 
   /** This person touches, scrolls or presses a key: what scrolls now is their page turn. */
-  function markOwnMove() { stateRef.current.ownMoveAt = Date.now(); }
+  function markOwnMove() {
+    const state = stateRef.current;
+    const i = songIndexRef.current;
+    const slot = slotRefs.current[i];
+    if (state.alone && slot) {
+      // how far the click track had come is not their page turn, only what they scroll from here
+      if (click.interrupt()) state.target = null;
+      state.rest = screenAt(i, slot);
+    }
+    state.alone = false;
+    state.ownMoveAt = Date.now();
+  }
 
   /** This person's swipe decides, wherever the strip was on its way to. */
   function dropTarget() { stateRef.current.target = null; }
@@ -86,8 +103,7 @@ export function useGroupSync({ eventId, on, songs, strip, ready }: Options) {
     const slot = slotRefs.current[i];
     if (!song || !slot) return null;
     const { target, lastKey } = stateRef.current;
-    const at = top ?? (target?.song === i ? target.top : slot.scrollTop);
-    const range = rangeAt(slot, songLines(slot), at);
+    const range = rangeAt(slot, songLines(slot), top ?? (target?.song === i ? target.top : slot.scrollTop));
     return { position: song.position, songId: song.songId, ...range, place: lastKey };
   }
 
@@ -111,12 +127,15 @@ export function useGroupSync({ eventId, on, songs, strip, ready }: Options) {
     const slot = slotRefs.current[i];
     if (!song || !slot) return;
     const count = songLines(slot).els.length;
-    const { position, songId } = song;
-    sync.updatePeers((peers) => peers.map((p) => {
-      if (!p.view || p.id === except) return p;
-      const range = expectedRange(p.view, count, place);
-      return { ...p, view: { position, songId, ...range, place: stateRef.current.lastKey } };
-    }));
+    sync.updatePeers((peers) => expectViews(peers, song, count, place, stateRef.current.lastKey, except));
+  }
+
+  /** Brings a song onto the screen, scrolled down to `top`; false if it is there already. */
+  function openSong(i: number, top: number, smooth = true): boolean {
+    if (i === songIndexRef.current) return false;
+    songIndexRef.current = i;
+    scrollToSong(i, smooth, top);
+    return true;
   }
 
   /**
@@ -127,18 +146,21 @@ export function useGroupSync({ eventId, on, songs, strip, ready }: Options) {
     if (!slot) return null;
     const state = stateRef.current;
     const top = placeTop(slot, songLines(slot), place);
+    click.interrupt();
     state.ownMoveAt = 0;
     state.lastKey = key;
     const view = viewOf(i, top);
     state.target = { song: i, top };
-    if (i !== songIndexRef.current) {
-      songIndexRef.current = i;
-      scrollToSong(i, smooth, top);
-    } else {
-      slot.scrollTo({ top, behavior: scrollBehavior() });
-    }
+    if (!openSong(i, top, smooth)) slot.scrollTo({ top, behavior: scrollBehavior() });
     scheduleSync();
     return view;
+  }
+
+  /** The click track scrolls this device, to `top` of a song: nobody follows, they only hear what it sees then. */
+  function goAlone(i: number, top: number) {
+    Object.assign(stateRef.current, { ownMoveAt: 0, alone: true, target: { song: i, top } });
+    openSong(i, top);
+    scheduleSync();
   }
 
   /** Takes everybody to a place. The others hear of it at once, not only when this device has scrolled there. */
@@ -232,6 +254,7 @@ export function useGroupSync({ eventId, on, songs, strip, ready }: Options) {
     // a finger holds the strip between two songs: goes on when it lets go
     if (between && touchRef.current && (!touchRef.current.panning || "onscrollend" in window)) return;
     state.target = null;
+    state.alone = false;
     // whatever stopped the strip on its way, it never stays between two songs
     if (between) el.scrollTo({ left: i * el.clientWidth, behavior: "instant" });
     setSliding(false);
@@ -243,7 +266,7 @@ export function useGroupSync({ eventId, on, songs, strip, ready }: Options) {
     if (!song || !slot) return;
     const lines = songLines(slot);
     const before = state.rest;
-    const rest = { song: i, line: lineAtTop(slot, lines), size: sizeOf(slot) };
+    const rest = screenAt(i, slot);
     state.rest = rest;
     const moved = !before || before.song !== i || (before.size === rest.size && before.line !== rest.line);
     const key = placeKey(positionOf(song, i, lines, { line: rest.line }));
@@ -251,37 +274,18 @@ export function useGroupSync({ eventId, on, songs, strip, ready }: Options) {
     else sendPlace(i, rest.line);
   }
 
-  // what this device sees also changes without scrolling: rotation, text size, key, full screen, another song. A new
-  // connection tells the others in any case.
-  const onLayout = useEffectEvent(() => {
-    const i = songIndexRef.current;
-    const slot = slotRefs.current[i];
-    const state = stateRef.current;
-    if (slot && state.rest?.song === i) {
-      state.rest = { song: i, line: lineAtTop(slot, songLines(slot)), size: sizeOf(slot) };
-    }
-    reportView();
+  useSheetLayout({
+    slotRefs, songIndex, songs, live, connection: sync.connection,
+    onNew: () => { stateRef.current.sentView = ""; },
+    onLayout: () => {
+      const i = songIndexRef.current;
+      const slot = slotRefs.current[i];
+      if (slot && stateRef.current.rest?.song === i) stateRef.current.rest = screenAt(i, slot);
+      reportView();
+    },
   });
-  useEffect(() => {
-    const slot = slotRefs.current[songIndex];
-    if (!live || !slot) return;
-    stateRef.current.sentView = "";
-    let settle: ReturnType<typeof setTimeout> | undefined;
-    const observer = new ResizeObserver(() => {
-      clearTimeout(settle);
-      settle = setTimeout(onLayout, LAYOUT_SETTLE_MS);
-    });
-    observer.observe(slot);
-    if (slot.firstElementChild) observer.observe(slot.firstElementChild);
-    return () => { observer.disconnect(); clearTimeout(settle); };
-  }, [live, sync.connection, songIndex, songs, slotRefs]);
 
-  const others = live ? peersAt(sync.peers, songs[songIndex]) : [];
-  const own = ownView && isViewOf(ownView, songs[songIndex]) ? ownView : null;
-  const together = !!own && others.length > 0;
-  /** Somebody has not seen the end of the song yet: a swipe to the next song turns the page for the group instead. */
-  const held = together && [own, ...others.map((o) => o.view)].some((view) => !view.atEnd);
-
+  const { held, bounds } = compareViews(ownView, live ? sync.peers : [], songs[songIndex]);
   useLayoutEffect(() => { setHold(held); }, [held, setHold, ready]);
 
   return {
@@ -289,8 +293,7 @@ export function useGroupSync({ eventId, on, songs, strip, ready }: Options) {
     direct: sync.direct,
     peers: sync.peers,
     /** Where others see less of the song on screen. */
-    bounds: together ? viewBounds(own, others) : null,
-    held,
+    bounds, held, click,
     markOwnMove, dropTarget, jumpTo, stepTogether, leadSwipe, scheduleSync,
   };
 }

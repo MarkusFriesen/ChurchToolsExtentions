@@ -77,6 +77,10 @@ export function lineAtTop(slot: HTMLElement, { els }: SongLines): number {
   return line;
 }
 
+/** The screen when nothing scrolls. `size` tells a new line at the top after a scroll from one after a resize. */
+export const screenAt = (song: number, slot: HTMLElement) =>
+  ({ song, line: lineAtTop(slot, songLines(slot)), size: `${slot.clientHeight}:${slot.scrollHeight}` });
+
 /** A place as it is sent to the others: section and line, which older versions of the app understand as well. */
 export function toWire({ at }: SongLines, place: SongPlace): Pick<LiveSyncPosition, "block" | "line" | "end"> {
   if (place === "end") return { block: at[at.length - 1]?.block ?? 0, line: 0, end: true };

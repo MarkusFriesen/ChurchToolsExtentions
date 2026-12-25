@@ -1,6 +1,6 @@
 // The server's event stream of one event (Live sync), see src/app/api/live/sync/[id]/route.ts.
 
-import type { LiveSyncMove, LiveSyncPresence, LiveSyncSignal, LiveSyncViewChange } from "@/lib/liveTypes";
+import type { LiveCue, LiveSyncMove, LiveSyncPresence, LiveSyncSignal, LiveSyncViewChange } from "@/lib/liveTypes";
 
 /** What the server sends, by the name of the message. */
 interface ServerMessages {
@@ -12,6 +12,8 @@ interface ServerMessages {
   view: LiveSyncViewChange;
   presence: LiveSyncPresence & { error?: string };
   signal: LiveSyncSignal;
+  /** Where the click track is (ClickTrack). */
+  cue: LiveCue;
 }
 
 type Handlers = { [K in keyof ServerMessages]: (data: ServerMessages[K]) => void };

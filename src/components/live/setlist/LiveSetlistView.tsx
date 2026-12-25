@@ -13,6 +13,7 @@ import { useStripGestures } from "@/hooks/live/useStripGestures";
 import { useTextSize } from "@/hooks/live/useTextSize";
 import { chordEditorHref } from "@/lib/client/chordProApi";
 import { nextScrollTop, scrollBehavior } from "@/lib/client/scrollStep";
+import CueNotice from "./CueNotice";
 import FootswitchTest from "./FootswitchTest";
 import KeyPicker from "./KeyPicker";
 import KeySink from "./KeySink";
@@ -56,7 +57,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
 
   const strip = useSongStrip(eventId, songs.length, loaded.state);
   const { swiperRef, slotRefs, songIndexRef, songIndex, viewport, scrollToSong } = strip;
-  const group = useGroupSync({ eventId, on: syncOn, songs, strip, ready: loaded.state });
+  const group = useGroupSync({ eventId, on: syncOn, songs, sheets, strip, ready: loaded.state });
   const gestures = useStripGestures(strip, group, songs.length > 0, step);
   const { keySinkRef, focusKeys, onRootClick } = usePageTurner({
     ready: loaded.state === "ready",
@@ -148,6 +149,8 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
       {songs.length > 0 && (
         <SongNav songs={songs} songIndex={songIndex} hidden={fullScreen} onJump={group.jumpTo} />
       )}
+
+      <CueNotice mismatch={group.click.mismatch} onClose={group.click.dismissMismatch} />
 
       <SongMenu
         anchorEl={anchorOf("songs")}
