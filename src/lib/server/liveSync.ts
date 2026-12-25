@@ -10,6 +10,7 @@ import type {
 } from '@/lib/liveTypes';
 import { messages } from '@/i18n/messages';
 import { renderText, type ServerText } from './http';
+import { rememberCue, replayCue, type LastCue } from './lastCue';
 
 export type SyncEventName = 'move' | 'state' | 'presence' | 'view' | 'signal' | 'cue' | 'ping';
 
@@ -32,6 +33,8 @@ interface Room {
   state: LiveSyncMove | null;
   /** Highest number of a page turn that a device has mentioned (LiveSyncMove.seq). */
   seq: number;
+  /** Where the click track is, for devices that join later. */
+  cue?: LastCue | null;
   /** Removes the room some time after the last device left. */
   expiry: ReturnType<typeof setTimeout> | null;
 }
@@ -105,6 +108,8 @@ export function joinRoom(
   room.clients.set(client.id, entry);
   if (room.state) entry.send('state', room.state);
   broadcast(room, 'presence', presence(room));
+  const cue = replayCue(room.cue ?? null);
+  if (cue) entry.send('cue', cue);
 
   const joined = room;
   return () => {
@@ -168,10 +173,15 @@ export function publishView(eventId: number, clientId: string, userId: number, v
   broadcast(room, 'view', { id: clientId, view } satisfies LiveSyncViewChange, clientId);
 }
 
-/** A cue of the click track goes to all devices of the event; if none is listening, nothing happens. */
+/**
+ * A cue of the click track goes to all devices of the event, and to the ones that connect while it is current. Without
+ * a room (no device had the event open lately) nothing happens.
+ */
 export function publishCue(eventId: number, cue: LiveCue): void {
   const room = rooms.get(eventId);
-  if (room) broadcast(room, 'cue', cue);
+  if (!room) return;
+  room.cue = rememberCue(room.cue ?? null, cue);
+  broadcast(room, 'cue', cue);
 }
 
 /** Passes on what a device needs to connect to another one directly. A device that has left is skipped. */

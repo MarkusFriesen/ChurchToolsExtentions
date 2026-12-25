@@ -111,14 +111,16 @@ export function useClickCues({ on, songs, sheets, strip, onScrollTo }: Options) 
   }
 
   function follow(cue: LiveCue) {
-    if (!isNews(cue)) return;
     const state = run.current;
+    // the server repeats the start for a device that connects again: only one that missed it opens the song
+    const newRun = cue.play !== state.play;
+    if (!isNews(cue)) return;
     const { now, next } = cue;
     clearTimeout(state.timer);
     if (cue.stop) return;
     const i = findSong(songs, { ...cue, index: songs.length });
     if (i < 0) return;
-    if (cue.start) open(i, cue);
+    if (cue.start && newRun) open(i, cue);
     // this person looks at another song
     else if (i !== songIndexRef.current) return;
 
