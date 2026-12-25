@@ -169,6 +169,10 @@ Configuration is done via environment variables. They are validated on first use
 | `CHURCH_LOGO_URL` | no | ChurchTools logo | Absolute http(s) URL of a logo image (max. 2 MB) shown on the login screen. Default: the instance logo `<CHURCHTOOLS_URL>/logo`. Served via `/api/branding/logo`. |
 | `SONGS_DIR` | no | `./data/songs` (Docker image: `/data/songs`) | Folder of the song store used by the synchronization. Must be writable by the app. The compose files mount the named volume `songs` there. |
 | `CLICKTRACK_CUE_SECRET` | no | – | Lets the ClickTrack app turn the pages (see [Page cues from ClickTrack](#page-cues-from-clicktrack)). At least 32 characters, the same value as `EVENTSONG_CUE_SECRET` there; generate it like `SESSION_SECRET`, but use another value. Not set: the route answers `404`. |
+| `HUB_MODE` | no | – | `offline`: run as the [offline hub](#offline-hub). `CHURCHTOOLS_URL` and `COOKIE_SECURE` are then ignored; `SESSION_SECRET` is still required. |
+| `HUB_DATA_DIR` | no | `./data/hub` next to `server.js` | Folder of the events prepared for the offline hub. If it is not writable (as in the Docker image, unless a volume is mounted), "Download for offline" is not offered. |
+| `HUB_PAIRING_CODE` | no | new at each start | Fixed code for joining the offline hub: 6 to 32 letters and digits; capital letters, spaces and hyphens do not matter. |
+| `HOSTNAME` | no | `0.0.0.0` | Address the server listens on; `0.0.0.0` = reachable from other devices. |
 | `PORT` | no | `3000` | Port the server listens on inside the container. |
 
 Generate a `SESSION_SECRET`:
@@ -359,6 +363,9 @@ All errors are JSON `{ "error": "<message>" }`. A missing/expired session yields
 | `GET` | `/api/live/events/[id]` | – | `200` the event and its songs in agenda order, each with its ChordPro text |
 | `GET` | `/api/live/sync/[id]` | `?client=<device id>` | `200` `text/event-stream`: `state` (the group's place, after connecting), `move` (another device turned the page), `view` (what another device sees changed), `presence` (devices following along and what they see), `signal` (another device wants to connect directly), `cue` (where the click track is), `ping` (every 5 s). `&seq=` highest number of a page turn the device knows, `&direct=1` if it supports direct connections |
 | `POST` | `/api/live/sync/[id]` | `{ client, position, songId, index, block, line?, end?, view? }`, or only `{ client, view }`, or `{ client, to, signal }` for one other device (WebRTC offer/answer); `seq?` = number of the page turn, one that is not newer than the group's place is ignored; `view` = `{ position, songId, first, last, atStart, atEnd, place }` (first and last line on the screen, and the place of the group it belongs to) | `204`; the other devices of the event get a `move`, or a `view` (`409` if the device is not listening, `429` if page turns follow each other too fast) |
+| `GET` | `/api/live/offline` | – | `200` `{ canPrepare, copies: [{ id, savedAt, failed }] }`: the events saved on the server for the offline hub (`failed`: chord sheets that could not be loaded) |
+| `POST` | `/api/live/events/[id]/offline` | `{}` | `200` `{ id, savedAt, failed }`; saves the event with its chord sheets on the server for the offline hub; `403` no access, `404` no songs |
+| `GET` | `/hub/join` | `?code=&next=` | hub mode only: `303` to `next` (default `/live`) with a session cookie, or to `/login` if the code is wrong |
 | `POST` | `/api/live/cue/[id]` | for ClickTrack's server, with `Authorization: Bearer <CLICKTRACK_CUE_SECRET>` instead of a login: `{ songId, arrangementId, position, play, seq, start?, sections?, now?, next?, stop? }` (`LiveCue` in `src/lib/liveTypes.ts`; max. 16 KB) | `204`; the devices in the event's group get a `cue`, if there are any (`401` wrong secret, `404` if the variable is not set) |
 | `GET` | `/api/chordpro` | `?q=` | `200` `{ items, total, fetchedAt }`: the first 100 ChordPro files the user may edit, from the last ChurchTools listing |
 | `GET` | `/api/chordpro/file` | `?song=&arrangement=&name=` | `200` the file's text and `version`; `403` without *edit songcategory* for its category, `404` if it is gone |
@@ -391,6 +398,7 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
 - **Failed logins**: after 30 refused passwords from one address, or 10 wrong two-factor codes for one person, within ten minutes, further attempts get `429`. Successful logins do not count. The address is the last one in `X-Forwarded-For`, so this limit needs a reverse proxy that sets it (Traefik does). The counts are in memory and start again with the app; `deploy/docker-compose.yml` adds a rate limit in Traefik on top.
 - **Session secret**: the app does not start sessions with the example `SESSION_SECRET` from `.env.example`; whoever knows the secret could forge a login.
 - **Page sync**: only users who can open the event in ChurchTools can join its group, and a device's id can be used again only by the same user.
+- **Offline hub**: only with `HUB_MODE=offline`; ChurchTools logins do not count there, the pairing code does (compared in constant time, 20 wrong ones per device in ten minutes). See [Offline hub](#offline-hub).
 - **Page cues (ClickTrack)**: the only route that needs no login. It exists only if `CLICKTRACK_CUE_SECRET` is set, compares the secret in constant time, checks every field, and can do nothing but scroll chord sheets: it returns no data and starts no group. ClickTrack itself checks that whoever sends a cue can open the event.
 - **Return address after the login**: `/login?next=` only accepts paths of this app.
 - **Direct connections (page sync)**: encrypted WebRTC data channels, set up through the server between logged-in users who have the same event open. No STUN/TURN or other third-party server is contacted, and only page positions are sent, never songs.
@@ -463,7 +471,8 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     │       ├── ctCache.ts             # in-memory cache for ChurchTools answers (refresh, 429, size limit)
     │       ├── serviceData.ts         # events, agendas, songs and files through the cache; who shares what
     │       ├── liveSync.ts            # page sync: the rooms
-    │       ├── liveCue.ts             # page cues from ClickTrack: secret, checks
+    │       ├── liveCue.ts, lastCue.ts # page cues from ClickTrack: secret, checks; the last one for late devices
+    │       ├── hub/                   # offline hub: prepared events, pairing code, who is on the computer itself
     │       ├── mappers.ts             # ChurchTools payloads -> shared types
     │       ├── download.ts            # URL validation, cookie-aware downloads, file names, attachment responses
     │       ├── pdf.ts                 # PDF check and merge
@@ -514,6 +523,62 @@ Set up: the same secret in `CLICKTRACK_CUE_SECRET` here and in `EVENTSONG_CUE_SE
   the sheet shows in bold).
 - Cues go from ClickTrack's server to this one and from there to the devices. Both must be reachable; the direct
   connection in the Wi-Fi does not carry them. Without them the sheet simply stays where it is.
+
+- A device that connects or reloads while the click runs gets the latest cue again, with the time until the next
+  section brought up to date. The server forgets it when the click stops, or 10 minutes after the last cue.
+
+## Offline hub
+
+For a church without (good) internet: a Windows or Mac computer runs this app and serves events that were downloaded
+before. The iPads need only the same Wi-Fi, not the internet, and nothing asks ChurchTools.
+
+**Install** (once, with internet; needs Node.js 20.9 or newer):
+
+```bash
+npm ci && npm run build
+cp -r public .next/standalone/ && cp -r .next/static .next/standalone/.next/
+```
+
+The folder `.next/standalone` is the app; it can be moved elsewhere. Build it on the kind of computer it will run on.
+
+**1. Prepare** (with internet). Start the app normally, on the hub computer itself:
+
+```bash
+# macOS
+CHURCHTOOLS_URL=https://mychurch.church.tools SESSION_SECRET=... COOKIE_SECURE=false \
+  HUB_DATA_DIR=/Users/church/songs-hub node server.js
+```
+
+```powershell
+# Windows (PowerShell)
+$env:CHURCHTOOLS_URL="https://mychurch.church.tools"; $env:SESSION_SECRET="..."; $env:COOKIE_SECURE="false"
+$env:HUB_DATA_DIR="C:\songs-hub"; node server.js
+```
+
+Open <http://localhost:3000/live>, sign in and choose **Download for offline** next to the event (German: *Für offline
+herunterladen*). It then says since when it is ready; download again after changes in ChurchTools.
+
+**2. Start the hub** (no internet needed). Stop the app and start it with the same `SESSION_SECRET` and `HUB_DATA_DIR`
+plus `HUB_MODE=offline`. `HOSTNAME` must be unset or `0.0.0.0`. Open <http://localhost:3000/hub> on the computer (it also
+prints the addresses when it starts). If the firewall asks, allow Node.js in private networks.
+
+**3. Join.** Scan the QR code of the hub page with the iPad's camera, or open the address and type the pairing code. The
+iPad stays joined for `SESSION_TTL_DAYS`, also when the hub restarts with a new code. Open the event and switch on
+**Sync pages** once on each device; this is what makes it follow page turns and the click track.
+
+Good to know:
+
+- **Plain http.** Browsers allow some things only over https: there is no service worker (reloading the page needs the
+  hub) and the app cannot keep the screen on. Set *Settings → Display & Brightness → Auto-Lock* to *Never*.
+- An app on the iPad's home screen that was installed from another address knows nothing of the hub; open the hub in
+  Safari.
+- Devices must be able to reach each other: no guest network or "client isolation". Give the computer a fixed address in
+  the router, or a new one makes the iPads join again.
+- Downloads, settings and editing need ChurchTools and are switched off. Key choices stay on each device.
+- **Security**: the hub page and the code are shown only to a browser on the computer itself (by the address of the
+  connection, not by `X-Forwarded-For`), so do not put a reverse proxy in front of it. Plain http can be read by others
+  in the same Wi-Fi. To make all devices join again, change `SESSION_SECRET`.
+- **Page cues** work as before if the sender of the cues reaches the hub without internet, too.
 
 ## Troubleshooting
 

@@ -55,6 +55,12 @@ The heart of the app, and the start page once it is installed on a tablet.
 - **Works offline.** Installable as an app (PWA); opened events stay on the device for the rehearsal room
   without Wi-Fi.
 
+### 📡 Offline hub: no internet at church
+
+Prepare the service at home with one tap. At church, a Windows or Mac computer runs the app without internet: the iPads in
+the same Wi-Fi scan a QR code, open the service and turn pages together. See
+[Offline hub](DOCUMENTATION.md#offline-hub).
+
 ### ✏️ Edit chord sheets
 
 Spotted a wrong chord? Users with edit rights in ChurchTools can correct the ChordPro file under
