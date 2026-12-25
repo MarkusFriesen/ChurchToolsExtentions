@@ -104,41 +104,6 @@ export interface LiveSyncMove {
   seq?: number;
 }
 
-/** The sections ClickTrack, the click-track app, knows. */
-export const CUE_KINDS = [
-  'intro', 'verse', 'prechorus', 'chorus', 'bridge', 'instrumental', 'interlude', 'tag', 'outro', 'ending',
-] as const;
-export type CueKind = (typeof CUE_KINDS)[number];
-
-/** A section as the click track calls it, e.g. verse 2. */
-export interface CueSection { kind: CueKind; n?: number }
-/** `index`: its place in the track, which tells a repeated chorus from the first one. */
-export interface PlayedSection extends CueSection { index: number }
-
-/**
- * Sync stream event `cue`: where the click track of a song is (src/hooks/live/useClickCues.ts). The same type is
- * PageCue in ClickTrack (src/lib/page-cue.ts).
- */
-export interface LiveCue {
-  songId: number;
-  arrangementId: number;
-  /** As LiveSong.position. */
-  position: number;
-  /** Names one run of the click, from Play to its end. */
-  play: string;
-  /** Increases within a run; one that is not higher than the last came late. */
-  seq: number;
-  /** First cue of a run, with all sections of the song in order (none: the click has no sections). */
-  start?: true;
-  sections?: CueSection[];
-  /** The section that sounds; missing during the count-in. */
-  now?: PlayedSection;
-  /** The next section and the milliseconds until its first click; missing when nothing is known to follow. */
-  next?: PlayedSection & { inMs: number };
-  /** The click has stopped. */
-  stop?: true;
-}
-
 /** Sync stream event `presence`: the devices following along in this event. */
 export interface LiveSyncPresence {
   clients: LiveSyncPeer[];

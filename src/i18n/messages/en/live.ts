@@ -1,3 +1,5 @@
+import type { CueKind } from "@/lib/pageCue";
+
 /** Texts of the live area: the event list, the song view with its settings, key picker and footswitch test. */
 export const live = {
   /** date-fns patterns. */
@@ -84,7 +86,9 @@ export const live = {
   /** Notice when the click track (ClickTrack) has sections that the chord sheet does not have. */
   cue: {
     noneMatch: "The click’s sections do not match this chord sheet. Pages are not turned for this song.",
-    someMissing: (names: string) => `Not in this chord sheet: ${names}. Pages are not turned there.`,
+    /** `more`: how many are missing besides the ones named. */
+    someMissing: (names: string, more: number) =>
+      `Not in this chord sheet: ${names}${more ? ` +${more} more` : ""}. Pages are not turned there.`,
     sections: {
       intro: "Intro",
       verse: "Verse",
@@ -96,7 +100,7 @@ export const live = {
       tag: "Tag",
       outro: "Outro",
       ending: "Ending",
-    },
+    } satisfies Record<CueKind, string>,
   },
   settings: {
     /** Name of the info button next to a setting, for screen readers. */

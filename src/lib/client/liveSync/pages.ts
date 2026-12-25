@@ -21,6 +21,18 @@ export interface SongLines {
   starts: number[];
 }
 
+/** Top and bottom of an element, measured from the start of the song. */
+export interface Extent { top: number; bottom: number }
+
+/** Measures elements of a song as it is laid out now, wherever it is scrolled to. */
+export function measureIn(slot: HTMLElement): (el: Element) => Extent {
+  const base = slot.getBoundingClientRect().top - slot.scrollTop;
+  return (el) => {
+    const { top, bottom } = el.getBoundingClientRect();
+    return { top: top - base, bottom: bottom - base };
+  };
+}
+
 export function songLines(slot: HTMLElement): SongLines {
   const lines: SongLines = { els: [], at: [], starts: [] };
   slot.querySelectorAll("[data-block]").forEach((el, block) => {
@@ -36,14 +48,14 @@ export function songLines(slot: HTMLElement): SongLines {
 /** What of a song is on the screen when it is scrolled to `top` (it need not be there yet). */
 export function rangeAt(slot: HTMLElement, { els }: SongLines, top: number): LineRange {
   const height = slot.clientHeight;
-  const base = slot.getBoundingClientRect().top - slot.scrollTop;
+  const extentOf = measureIn(slot);
   let first = -1;
   let last = -1;
   let cut = -1;
   els.forEach((el, i) => {
-    const r = el.getBoundingClientRect();
-    if (cut < 0 && r.bottom - base > top + 1) cut = i;
-    if (r.top - base < top - 1 || r.bottom - base > top + height + 1) return;
+    const line = extentOf(el);
+    if (cut < 0 && line.bottom > top + 1) cut = i;
+    if (line.top < top - 1 || line.bottom > top + height + 1) return;
     if (first < 0) first = i;
     last = i;
   });
@@ -64,8 +76,7 @@ export function placeTop(slot: HTMLElement, { els }: SongLines, place: SongPlace
   if (place.line <= 0) return 0;
   const el = els[place.line];
   if (!el) return max;
-  const base = slot.getBoundingClientRect().top - slot.scrollTop;
-  return Math.max(0, Math.min(max, el.getBoundingClientRect().top - base - STOP_MARGIN));
+  return Math.max(0, Math.min(max, measureIn(slot)(el).top - STOP_MARGIN));
 }
 
 /** The line at the top of a song's screen: the last one that starts at or above it. */
@@ -77,8 +88,15 @@ export function lineAtTop(slot: HTMLElement, { els }: SongLines): number {
   return line;
 }
 
-/** The screen when nothing scrolls. `size` tells a new line at the top after a scroll from one after a resize. */
-export const screenAt = (song: number, slot: HTMLElement) =>
+/** The screen when nothing scrolls: the song, and the line at its top. */
+export interface RestingScreen {
+  song: number;
+  line: number;
+  /** Tells a new line at the top after a scroll from one after a resize. */
+  size: string;
+}
+
+export const screenAt = (song: number, slot: HTMLElement): RestingScreen =>
   ({ song, line: lineAtTop(slot, songLines(slot)), size: `${slot.clientHeight}:${slot.scrollHeight}` });
 
 /** A place as it is sent to the others: section and line, which older versions of the app understand as well. */

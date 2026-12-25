@@ -4,7 +4,8 @@
 // pages" is on.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { LiveCue, LiveSyncMove, LiveSyncPeer, LiveSyncPosition, LiveSyncView } from "@/lib/liveTypes";
+import type { LiveSyncMove, LiveSyncPeer, LiveSyncPosition, LiveSyncView } from "@/lib/liveTypes";
+import type { LiveCue } from "@/lib/pageCue";
 import { LiveSyncConnection } from "@/lib/client/liveSync/connection";
 import type { LiveSyncState } from "@/lib/client/liveSync/state";
 

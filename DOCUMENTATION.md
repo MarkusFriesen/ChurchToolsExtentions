@@ -169,6 +169,7 @@ Configuration is done via environment variables. They are validated on first use
 | `CHURCH_LOGO_URL` | no | ChurchTools logo | Absolute http(s) URL of a logo image (max. 2 MB) shown on the login screen. Default: the instance logo `<CHURCHTOOLS_URL>/logo`. Served via `/api/branding/logo`. |
 | `SONGS_DIR` | no | `./data/songs` (Docker image: `/data/songs`) | Folder of the song store used by the synchronization. Must be writable by the app. The compose files mount the named volume `songs` there. |
 | `CLICKTRACK_CUE_SECRET` | no | – | Lets the ClickTrack app turn the pages (see [Page cues from ClickTrack](#page-cues-from-clicktrack)). At least 32 characters, the same value as `EVENTSONG_CUE_SECRET` there; generate it like `SESSION_SECRET`, but use another value. Not set: the route answers `404`. |
+| `DEV_ORIGINS` | no | – | Development only: host names, comma-separated, from which tablets and phones may use the dev server, e.g. `192.168.2.*` (see [below](#test-on-a-tablet-or-phone)). |
 | `PORT` | no | `3000` | Port the server listens on inside the container. |
 
 Generate a `SESSION_SECRET`:
@@ -289,6 +290,12 @@ Open <http://localhost:3000>. To use your real instance, point `CHURCHTOOLS_URL`
 
 The song store of the synchronization goes to `./data/songs` (git-ignored); set `SONGS_DIR` in `.env.local` to use another folder.
 
+### Test on a tablet or phone
+
+Next.js serves the dev server's scripts only to `localhost`: a tablet that opens `http://<ip of the computer>:3000`
+would show a page on which nothing works. Add the home network to `.env.local`, e.g. `DEV_ORIGINS=192.168.2.*` for
+addresses like 192.168.2.40, and start the dev server again. The variable has no effect on a production build.
+
 | Script | What it does |
 |---|---|
 | `npm run dev` | Dev server with hot reload |
@@ -357,9 +364,9 @@ All errors are JSON `{ "error": "<message>" }`. A missing/expired session yields
 | `POST` | `/api/songbeamer/export` | `{ eventIds: number[] (1-10), fileName?: string }` | `200` `application/zip` as attachment: one event = the ChurchTools SongBeamer export as-is (`Schedule.col` + `.sng` files); several events = one ZIP with a folder per agenda |
 | `GET` | `/api/live/events` | `?from&to&days&tz` (ISO dates, max. 62 days; weekdays 0-6 comma-separated) | `200` events with at least one song in their agenda |
 | `GET` | `/api/live/events/[id]` | – | `200` the event and its songs in agenda order, each with its ChordPro text |
-| `GET` | `/api/live/sync/[id]` | `?client=<device id>` | `200` `text/event-stream`: `state` (the group's place, after connecting), `move` (another device turned the page), `view` (what another device sees changed), `presence` (devices following along and what they see), `signal` (another device wants to connect directly), `cue` (where the click track is), `ping` (every 5 s). `&seq=` highest number of a page turn the device knows, `&direct=1` if it supports direct connections |
+| `GET` | `/api/live/sync/[id]` | `?client=<device id>` | `200` `text/event-stream`: `state` (the group's place, after connecting), `move` (another device turned the page), `view` (what another device sees changed), `presence` (devices following along and what they see), `signal` (another device wants to connect directly), `cue` (where the click track is; also right after connecting, if it runs), `ping` (every 5 s). `&seq=` highest number of a page turn the device knows, `&direct=1` if it supports direct connections |
 | `POST` | `/api/live/sync/[id]` | `{ client, position, songId, index, block, line?, end?, view? }`, or only `{ client, view }`, or `{ client, to, signal }` for one other device (WebRTC offer/answer); `seq?` = number of the page turn, one that is not newer than the group's place is ignored; `view` = `{ position, songId, first, last, atStart, atEnd, place }` (first and last line on the screen, and the place of the group it belongs to) | `204`; the other devices of the event get a `move`, or a `view` (`409` if the device is not listening, `429` if page turns follow each other too fast) |
-| `POST` | `/api/live/cue/[id]` | for ClickTrack's server, with `Authorization: Bearer <CLICKTRACK_CUE_SECRET>` instead of a login: `{ songId, arrangementId, position, play, seq, start?, sections?, now?, next?, stop? }` (`LiveCue` in `src/lib/liveTypes.ts`; max. 16 KB) | `204`; the devices in the event's group get a `cue`, if there are any (`401` wrong secret, `404` if the variable is not set) |
+| `POST` | `/api/live/cue/[id]` | for ClickTrack's server, with `Authorization: Bearer <CLICKTRACK_CUE_SECRET>` instead of a login: a [cue](#format-of-a-cue), max. 16 KB | `204`; the devices in the event's group get a `cue`, if there are any and it is not [dropped](#who-leads-and-how-fast) (`400` malformed, `401` wrong secret, `404` if the variable is not set, `413` too large) |
 | `GET` | `/api/chordpro` | `?q=` | `200` `{ items, total, fetchedAt }`: the first 100 ChordPro files the user may edit, from the last ChurchTools listing |
 | `GET` | `/api/chordpro/file` | `?song=&arrangement=&name=` | `200` the file's text and `version`; `403` without *edit songcategory* for its category, `404` if it is gone |
 | `PUT` | `/api/chordpro/file` | `{ songId, arrangementId, name, text, version, overwrite? }` | `200` `{ version, warning }`; replaces the file in ChurchTools; `409` if it changed since `version` and `overwrite` is not set |
@@ -391,7 +398,8 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
 - **Failed logins**: after 30 refused passwords from one address, or 10 wrong two-factor codes for one person, within ten minutes, further attempts get `429`. Successful logins do not count. The address is the last one in `X-Forwarded-For`, so this limit needs a reverse proxy that sets it (Traefik does). The counts are in memory and start again with the app; `deploy/docker-compose.yml` adds a rate limit in Traefik on top.
 - **Session secret**: the app does not start sessions with the example `SESSION_SECRET` from `.env.example`; whoever knows the secret could forge a login.
 - **Page sync**: only users who can open the event in ChurchTools can join its group, and a device's id can be used again only by the same user.
-- **Page cues (ClickTrack)**: the only route that needs no login. It exists only if `CLICKTRACK_CUE_SECRET` is set, compares the secret in constant time, checks every field, and can do nothing but scroll chord sheets: it returns no data and starts no group. ClickTrack itself checks that whoever sends a cue can open the event.
+- **Page cues (ClickTrack)**: the only route that needs no login. It exists only if `CLICKTRACK_CUE_SECRET` is set, compares the secret in constant time, checks every field, and can do nothing but open songs, scroll chord sheets and show the notice about missing sections: it returns no data and starts no group. ClickTrack itself checks that whoever sends a cue can open the event, and says who it is. One person leads at a time, and cues that come too fast are dropped ([Who leads, and how fast](#who-leads-and-how-fast)); the devices check every cue again. Whoever knows the secret can claim to be anybody, so treat it like a password: use HTTPS between the two servers, or the internal Docker network.
+- **Page sync streams**: a device that does not take what it is sent (1 MB waiting) is disconnected, so it does not fill the server's memory.
 - **Return address after the login**: `/login?next=` only accepts paths of this app.
 - **Direct connections (page sync)**: encrypted WebRTC data channels, set up through the server between logged-in users who have the same event open. No STUN/TURN or other third-party server is contacted, and only page positions are sent, never songs.
 - **CSRF**: mutating routes require `Content-Type: application/json` (a cross-site HTML form cannot send it), and the session cookie is `sameSite=lax` and `httpOnly`. The multipart route (`/api/sync/files/upload`) and the logout instead require an `Origin` header matching the app's host (and `Sec-Fetch-Site: same-origin` if the browser sends it).
@@ -441,8 +449,11 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     ├── i18n/                          # languages: config, server/client helpers, messages/{en,de}/<area>.ts
     ├── lib/
     │   ├── types.ts, syncTypes.ts …   # types shared by client and server
+    │   ├── pageCue.ts                 # page cues from ClickTrack: type, limits, check (server and devices)
     │   ├── chordpro/                  # ChordPro: parsing, transposing, matching section names (page cues)
     │   ├── client/                    # browser only: API calls (api.ts, syncApi.ts), dates, page turning
+    │   │   ├── cueFollower.ts         #   page cues: which count, what is due when (hooks/live/useClickCues.ts)
+    │   │   ├── cueScroll.ts           #   page cues: the shortest way to a section
     │   │   └── liveSync/              #   page sync: connection (order), serverStream, serverOutbox,
     │   │                              #   directPeers (WebRTC), pages and positions
     │   └── server/                    # server only
@@ -463,7 +474,8 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     │       ├── ctCache.ts             # in-memory cache for ChurchTools answers (refresh, 429, size limit)
     │       ├── serviceData.ts         # events, agendas, songs and files through the cache; who shares what
     │       ├── liveSync.ts            # page sync: the rooms
-    │       ├── liveCue.ts             # page cues from ClickTrack: secret, checks
+    │       ├── liveCue.ts             # page cues from ClickTrack (api/live/cue/[id]): secret, checks
+    │       ├── cueLead.ts             # page cues: who leads, limits, what a device that joins gets
     │       ├── mappers.ts             # ChurchTools payloads -> shared types
     │       ├── download.ts            # URL validation, cookie-aware downloads, file names, attachment responses
     │       ├── pdf.ts                 # PDF check and merge
@@ -492,28 +504,75 @@ track has sections (verse 1, chorus ...), every device that has the event open h
 the section about to start.
 
 Set up: the same secret in `CLICKTRACK_CUE_SECRET` here and in `EVENTSONG_CUE_SECRET` there, and this app's address in
-`EVENTSONG_URL` there. In ClickTrack, the person who runs the click switches on "Turn pages in EventSong" in the menu.
+`EVENTSONG_URL` there: with `https://`, or a name in the internal Docker network if both run on one server (ClickTrack
+refuses plain `http://` to anywhere else). In ClickTrack, the person who runs the click switches on "Turn pages in
+EventSong" in the menu.
 
 - **As little scrolling as possible.** A section that is completely visible moves nothing. Otherwise the sheet scrolls
   just far enough, in 0.6 s, and is there one second before the section's first click. A section taller than the
   screen starts at the top. If the sheet prints a section more than once, the nearest one counts. With "reduced
   motion" set on the device it jumps.
 - **Whoever scrolls decides.** Touching the sheet or pressing a key stops the scrolling, and a section moves the sheet
-  only once. Each device scrolls for itself; the others see it only in the name badges.
-- When a song starts in ClickTrack, the devices open it. Whoever goes to another song afterwards is left alone until
-  the next song starts.
+  only once. While a finger is on the sheet or it still runs on from a flick, the click waits, at most until the section
+  starts; then that section is skipped. Each device scrolls for itself; the others see it only in the name badges.
+- When a song starts in ClickTrack, the devices open it: at once, or 2.5 s after the last touch for whoever has just
+  turned the page. Whoever goes to another song meanwhile or afterwards is left alone until the next song starts.
+- **Joining late.** A device that is opened or reloaded while a song plays is told where the click is, opens the song
+  and goes on from there.
 - **Names** are compared by meaning, in English and German (`src/lib/chordpro/sectionNames.ts`): *Verse 1*,
   *Strophe 1*, *1. Strophe* and *V1* are the same, so are *Chorus* and *Refrain*, *Pre-Chorus* and *Vorrefrain*. A
   numbered chorus or bridge that the sheet does not have falls back to the unnumbered or only one; a verse does not. A
-  chorus that is only recalled (`{chorus}`) is no target, the one with the words is.
-- **If the names do not match**, a notice says so for some seconds when the song starts: which sections are missing, or
-  that pages are not turned for the song at all. Missing intros, instrumentals, interludes, tags, outros and endings
+  chorus that is only recalled (`{chorus}`) is no target, the one with the words is. Remarks in brackets and repeats
+  (*2x*) do not count: *Strophe 2 (Kapo 3)* is verse 2.
+- **If the names do not match**, a notice says so for some seconds when the song starts: which sections are missing (five
+  by name, the others counted), or that pages are not turned for the song at all. Missing intros, instrumentals, interludes, tags, outros and endings
   are not mentioned as long as another section matches, as many sheets leave them out. A track without sections gives
   no notice. ClickTrack is not told.
 - Only sections count that the sheet marks as such (`{start_of_verse: Verse 1}`, `{comment: Verse 1}`, or a heading line
   the sheet shows in bold).
 - Cues go from ClickTrack's server to this one and from there to the devices. Both must be reachable; the direct
   connection in the Wi-Fi does not carry them. Without them the sheet simply stays where it is.
+- ClickTrack has to stay open on its screen. In the background its click may go on, but it sends no cues.
+
+### Who leads, and how fast
+
+The server lets one run of the click lead per event (`src/lib/server/cueLead.ts`):
+
+- Only the person who started the leading run can go on with it, stop it, or replace it by the next song. ClickTrack's
+  server says who that is; the browser cannot.
+- Somebody else can lead once that run has stopped or has not been heard of for 30 s. ClickTrack repeats itself every
+  10 s, so that means it has crashed, lost the network or gone to the background. If it comes back and nobody has taken
+  over, it goes on; if somebody has, it is heard again once they stop.
+- At most 10 cues a second per event are passed on (20 at once), and one start of a song a second. A song that starts
+  sooner after another is opened with its next cue, up to 10 s later. What is dropped is answered with `204`, too.
+- Cues are numbered: one that arrives late is dropped, unless it is the first of its run, whose sections are still needed.
+
+This does not decide who *may* lead: anybody who can open the event in ChurchTools can switch it on in ClickTrack, and
+whoever starts first leads until they stop. A device that does not want to be led switches off *Sync pages*.
+
+### Format of a cue
+
+This section is the authority for both apps: `LiveCue` in `src/lib/pageCue.ts` here, `PageCue` in `src/lib/page-cue.ts`
+in ClickTrack. The body is a JSON object of at most 16 KB:
+
+| Field | | Value |
+|---|---|---|
+| `songId`, `arrangementId` | required | ChurchTools ids: integers from 1, and from 0 |
+| `position` | required | 1-based place of the song among the songs of the agenda, up to 1,000,000 |
+| `play` | required | names one run of the click, from Play (or a queued song taking over) to its end: 1-40 of `a-z 0-9 -` |
+| `seq` | required | number of the cue within the run, counting up from 1, up to 1,000,000,000 |
+| `sender` | server to server | ChurchTools id of the person signed in to ClickTrack, added by its server; missing: 0. Not passed on to the devices |
+| `start`, `sections` | optional | `true`, and the names of the song's sections, each once, in order: `{ kind, n? }`, at most 60; empty: the click has no sections. In the first cue of a run, and repeated every 10 s or so; a device opens the song once per run |
+| `now` | optional | the section that sounds: `{ kind, n?, index }`; missing during the count-in |
+| `next` | optional | the section that comes next: `{ kind, n?, index, inMs }`; missing when nothing is known to follow |
+| `stop` | optional | `true`: the click has stopped, the run is over |
+
+- `kind` is one of `intro`, `verse`, `prechorus`, `chorus`, `bridge`, `instrumental`, `interlude`, `tag`, `outro`,
+  `ending`; `n` is its number, 1-99; `index` its place in the track, 0-200, which tells a repeated chorus from the
+  first; `inMs` the milliseconds until its first click, up to 24 hours.
+- **Changing it**: unknown fields are ignored, and a new field is always optional. A new section kind is added here first,
+  and deployed, before ClickTrack sends it; a kind that is not known is left out of `sections`, `now` and `next`, and the
+  rest of the cue counts. Anything else out of range refuses the whole cue (`400`).
 
 ## Troubleshooting
 

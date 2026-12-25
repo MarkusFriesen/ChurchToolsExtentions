@@ -1,9 +1,10 @@
 // How far one step of the footswitch scrolls a song.
 
-import { STOP_MARGIN } from "@/lib/client/liveSync/pages";
+import { measureIn, STOP_MARGIN } from "@/lib/client/liveSync/pages";
 
-export const scrollBehavior = (): ScrollBehavior =>
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+export const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+export const scrollBehavior = (): ScrollBehavior => (prefersReducedMotion() ? "auto" : "smooth");
 
 /**
  * Where a song scrolls on with one footswitch step, or null at its end (start).
@@ -18,13 +19,9 @@ export function nextScrollTop(slot: HTMLElement, dir: 1 | -1): number | null {
   const max = slot.scrollHeight - height;
   if (dir > 0 ? top >= max - 2 : top <= 2) return null;
 
-  const base = slot.getBoundingClientRect().top - top;
-  const pos = (el: Element) => {
-    const r = el.getBoundingClientRect();
-    return { top: r.top - base, bottom: r.bottom - base };
-  };
+  const extentOf = measureIn(slot);
   const blocks = [...slot.querySelectorAll("[data-block]")];
-  const stops = (els: Element[]) => els.map(pos);
+  const stops = (els: Element[]) => els.map(extentOf);
 
   if (dir > 0) {
     const bottom = top + height;

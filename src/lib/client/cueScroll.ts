@@ -1,10 +1,8 @@
 // How a song scrolls when the click track reaches its next section (useClickCues): as little as possible, and not at
 // all when the section is on the screen already.
 
-import { STOP_MARGIN } from "@/lib/client/liveSync/pages";
-
-/** Top and bottom of a section, measured from the start of the song. */
-export interface Extent { top: number; bottom: number }
+import { measureIn, STOP_MARGIN, type Extent } from "@/lib/client/liveSync/pages";
+import { prefersReducedMotion } from "@/lib/client/scrollStep";
 
 /** What of a song is on the screen: scrolled down by `top`, at most `max`. */
 export interface Screen { top: number; height: number; max: number }
@@ -35,12 +33,8 @@ export function shortestScroll(sections: Extent[], screen: Screen): number | nul
 
 /** Measures the given sections (indexes among the data-block elements) of a song. */
 export function extentsOf(slot: HTMLElement, blocks: number[]): Extent[] {
-  const base = slot.getBoundingClientRect().top - slot.scrollTop;
   const els = slot.querySelectorAll("[data-block]");
-  return blocks.flatMap((k) => {
-    const r = els[k]?.getBoundingClientRect();
-    return r ? [{ top: r.top - base, bottom: r.bottom - base }] : [];
-  });
+  return blocks.flatMap((k) => els[k] ?? []).map(measureIn(slot));
 }
 
 const easeInOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2);
@@ -50,7 +44,7 @@ const easeInOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 
  * that stops it where it is. With reduced motion it jumps.
  */
 export function animateScroll(slot: HTMLElement, to: number, ms: number, done: () => void): () => void {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (prefersReducedMotion()) {
     slot.scrollTop = to;
     done();
     return () => { /* there already */ };

@@ -7,8 +7,9 @@
 // page turn that is newer than the current place counts. All devices thus end up at the same place, whatever the order.
 
 import type {
-  LiveCue, LiveSyncMove, LiveSyncPeer, LiveSyncPosition, LiveSyncPresence, LiveSyncView, LiveSyncViewChange,
+  LiveSyncMove, LiveSyncPeer, LiveSyncPosition, LiveSyncPresence, LiveSyncView, LiveSyncViewChange,
 } from "@/lib/liveTypes";
+import { readCue, type LiveCue } from "@/lib/pageCue";
 import { DirectPeers, directSupported, type DirectSignal } from "./directPeers";
 import { isAfter, isCount, isPosition, isRecord, isView, stampOf } from "./messages";
 import { ServerOutbox } from "./serverOutbox";
@@ -136,7 +137,10 @@ export class LiveSyncConnection {
         // a direct report came first and may be newer
         if (!this.direct.isOpen(change.id)) this.on.view(change);
       },
-      cue: (cue) => this.on.cue(cue),
+      cue: (data) => {
+        const cue = readCue(data);
+        if (cue) this.on.cue(cue);
+      },
       presence: (data) => this.presence(data),
       signal: ({ from, signal }) => void this.direct.receive(from, signal as DirectSignal),
     }, (stream) => {

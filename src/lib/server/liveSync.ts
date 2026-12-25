@@ -6,9 +6,11 @@
 // Being in memory, it needs the app to run as one instance (one container), as it does.
 
 import type {
-  LiveCue, LiveSyncMove, LiveSyncPosition, LiveSyncPresence, LiveSyncSignal, LiveSyncView, LiveSyncViewChange,
+  LiveSyncMove, LiveSyncPosition, LiveSyncPresence, LiveSyncSignal, LiveSyncView, LiveSyncViewChange,
 } from '@/lib/liveTypes';
+import type { LiveCue } from '@/lib/pageCue';
 import { messages } from '@/i18n/messages';
+import { admitCue, cueForJoining, newCueRoom, type CueRoom } from './cueLead';
 import { renderText, type ServerText } from './http';
 
 export type SyncEventName = 'move' | 'state' | 'presence' | 'view' | 'signal' | 'cue' | 'ping';
@@ -32,6 +34,8 @@ interface Room {
   state: LiveSyncMove | null;
   /** Highest number of a page turn that a device has mentioned (LiveSyncMove.seq). */
   seq: number;
+  /** Where the click track is, and who leads it (ClickTrack). */
+  cues: CueRoom;
   /** Removes the room some time after the last device left. */
   expiry: ReturnType<typeof setTimeout> | null;
 }
@@ -89,7 +93,7 @@ export function joinRoom(
   if (existing && existing.userId !== client.userId) throw new SyncError(403, (m) => m.invalidDeviceId);
   if (!room) {
     if (rooms.size >= MAX_ROOMS) throw new SyncError(503, (m) => m.tooManyRooms);
-    room = { clients: new Map(), state: null, seq: 0, expiry: null };
+    room = { clients: new Map(), state: null, seq: 0, cues: newCueRoom(), expiry: null };
     rooms.set(eventId, room);
   }
   if (room.expiry) {
@@ -105,6 +109,8 @@ export function joinRoom(
   room.clients.set(client.id, entry);
   if (room.state) entry.send('state', room.state);
   broadcast(room, 'presence', presence(room));
+  const cue = cueForJoining(room.cues, Date.now());
+  if (cue) entry.send('cue', cue);
 
   const joined = room;
   return () => {
@@ -168,10 +174,14 @@ export function publishView(eventId: number, clientId: string, userId: number, v
   broadcast(room, 'view', { id: clientId, view } satisfies LiveSyncViewChange, clientId);
 }
 
-/** A cue of the click track goes to all devices of the event; if none is listening, nothing happens. */
-export function publishCue(eventId: number, cue: LiveCue): void {
+/**
+ * A cue of the click track, sent by the person `sender`, goes to all devices of the event, unless somebody else leads
+ * or it comes too fast or too late (admitCue). If no device has the event open, nothing happens.
+ */
+export function publishCue(eventId: number, cue: LiveCue, sender: number): void {
   const room = rooms.get(eventId);
-  if (room) broadcast(room, 'cue', cue);
+  const told = room && admitCue(room.cues, cue, sender, Date.now());
+  if (told) broadcast(room, 'cue', told);
 }
 
 /** Passes on what a device needs to connect to another one directly. A device that has left is skipped. */
