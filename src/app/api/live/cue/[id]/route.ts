@@ -32,7 +32,10 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       if (!secret) throw takesPages() ? new HttpError(401, 'Wrong secret') : new HttpError(404, 'Not found');
       requireCueSecret(request, secret);
     }
-    publishCue(parseEventId(id), parseCue(await readJsonObject(request, MAX_CUE_BYTES)));
+    const eventId = parseEventId(id);
+    // the hub keeps the cue of a prepared event even if no device listens yet
+    const keep = fromPage || (isHubMode() && (await readSnapshot(eventId)) !== null);
+    publishCue(eventId, parseCue(await readJsonObject(request, MAX_CUE_BYTES)), keep);
     if (isHubMode()) noteCue();
     return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
   });

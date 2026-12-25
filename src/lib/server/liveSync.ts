@@ -118,12 +118,17 @@ export function joinRoom(
     joined.clients.delete(client.id);
     broadcast(joined, 'presence', presence(joined));
     if (joined.clients.size === 0) {
-      joined.expiry = setTimeout(() => {
-        if (rooms.get(eventId) === joined && joined.clients.size === 0) rooms.delete(eventId);
-      }, EMPTY_ROOM_TTL_MS);
-      joined.expiry.unref?.();
+      expireLater(eventId, joined);
     }
   };
+}
+
+/** Removes an empty room after a while. */
+function expireLater(eventId: number, room: Room): void {
+  room.expiry = setTimeout(() => {
+    if (rooms.get(eventId) === room && room.clients.size === 0) rooms.delete(eventId);
+  }, EMPTY_ROOM_TTL_MS);
+  room.expiry.unref?.();
 }
 
 /** The room and the entry of a device: only one that listens in this room, and only for its own user. */
@@ -175,11 +180,18 @@ export function publishView(eventId: number, clientId: string, userId: number, v
 
 /**
  * A cue of the click track goes to all devices of the event, and to the ones that connect while it is current. Without
- * a room (no device had the event open lately) nothing happens.
+ * a room (no device had the event open lately) nothing happens, unless `keep` is set: then the cue is remembered for
+ * the first device that connects. The offline hub sets it for its prepared events, where the click may well start
+ * before any device has joined, or right after a restart.
  */
-export function publishCue(eventId: number, cue: LiveCue): void {
-  const room = rooms.get(eventId);
-  if (!room) return;
+export function publishCue(eventId: number, cue: LiveCue, keep = false): void {
+  let room = rooms.get(eventId);
+  if (!room) {
+    if (!keep || cue.stop || rooms.size >= MAX_ROOMS) return;
+    room = { clients: new Map(), state: null, seq: 0, expiry: null };
+    rooms.set(eventId, room);
+    expireLater(eventId, room);
+  }
   room.cue = rememberCue(room.cue ?? null, cue);
   broadcast(room, 'cue', cue);
 }
