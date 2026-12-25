@@ -14,6 +14,9 @@ import {
   type SyncEventName,
 } from '@/lib/server/liveSync';
 import { withChurchTools } from '@/lib/server/auth';
+import { isHubMode } from '@/lib/server/config';
+import { getHubUser, withHubUser } from '@/lib/server/hub/access';
+import { readSnapshot } from '@/lib/server/hub/snapshots';
 import { requireEventAccess } from '@/lib/server/serviceData';
 import { getSession } from '@/lib/server/session';
 import { getMessages } from '@/i18n/server';
@@ -32,6 +35,11 @@ const PING_MS = 5_000;
 const OPENING_PADDING = `:${' '.repeat(2048)}\n\n`;
 
 async function requireUser(): Promise<SessionUser> {
+  if (isHubMode()) {
+    const device = await getHubUser();
+    if (!device) throw new HttpError(401, 'unauthenticated');
+    return device;
+  }
   const session = await getSession();
   if (!session.jar || !session.user) throw new HttpError(401, 'unauthenticated');
   return session.user;
@@ -52,69 +60,79 @@ function asHttp(err: unknown): never {
  */
 export async function GET(request: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
   const { id } = await ctx.params;
-  return withChurchTools(async (churchTools) => {
-    const { user } = churchTools;
-    const eventId = parseEventId(id);
-    const texts = (await getMessages()).server; // start() below runs outside of the request scope
-    const params = new URL(request.url).searchParams;
-    let clientId: string;
-    let seq: number;
-    try {
-      clientId = parseClientId(params.get('client'));
-      seq = parseSeq(params.get('seq')) ?? 0;
-    } catch (err) {
-      asHttp(err);
-    }
+  if (isHubMode()) {
+    return withHubUser((user) => openStream(request, id, user, async (eventId) => {
+      if (!(await readSnapshot(eventId))) throw new HttpError(404, (m) => m.eventNotPrepared);
+    }));
+  }
+  return withChurchTools((churchTools) =>
+    openStream(request, id, churchTools.user, (eventId) => requireEventAccess(churchTools, eventId)));
+}
 
-    await requireEventAccess(churchTools, eventId);
+/** `requireAccess` throws unless the user may open the event. */
+async function openStream(
+  request: Request, id: string, user: SessionUser, requireAccess: (eventId: number) => Promise<void>,
+): Promise<Response> {
+  const eventId = parseEventId(id);
+  const texts = (await getMessages()).server; // start() below runs outside of the request scope
+  const params = new URL(request.url).searchParams;
+  let clientId: string;
+  let seq: number;
+  try {
+    clientId = parseClientId(params.get('client'));
+    seq = parseSeq(params.get('seq')) ?? 0;
+  } catch (err) {
+    asHttp(err);
+  }
 
-    const encoder = new TextEncoder();
-    let leave: (() => void) | null = null;
-    let heartbeat: ReturnType<typeof setInterval> | null = null;
-    let closed = false;
+  await requireAccess(eventId);
 
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        const write = (text: string) => {
-          if (!closed) controller.enqueue(encoder.encode(text));
-        };
-        const send = (event: SyncEventName, data: unknown) => write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-        const close = () => {
-          if (closed) return;
-          closed = true;
-          if (heartbeat) clearInterval(heartbeat);
-          leave?.();
-          try { controller.close(); } catch { /* already closed */ }
-        };
+  const encoder = new TextEncoder();
+  let leave: (() => void) | null = null;
+  let heartbeat: ReturnType<typeof setInterval> | null = null;
+  let closed = false;
 
-        write(OPENING_PADDING);
-        write('retry: 3000\n\n');
-        try {
-          leave = joinRoom(eventId, { id: clientId, userId: user.id, name: user.firstName || texts.someone, direct: params.get('direct') === '1', seq, send });
-        } catch (err) {
-          const error = err instanceof SyncError ? renderText(err.text, texts) : errorMessage(err);
-          send('presence', { clients: [], error });
-          close();
-          return;
-        }
-        heartbeat = setInterval(() => send('ping', 0), PING_MS);
-        request.signal.addEventListener('abort', close);
-      },
-      cancel() {
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const write = (text: string) => {
+        if (!closed) controller.enqueue(encoder.encode(text));
+      };
+      const send = (event: SyncEventName, data: unknown) => write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      const close = () => {
+        if (closed) return;
         closed = true;
         if (heartbeat) clearInterval(heartbeat);
         leave?.();
-      },
-    });
+        try { controller.close(); } catch { /* already closed */ }
+      };
 
-    return new Response(stream, {
-      headers: {
-        'Content-Type': 'text/event-stream; charset=utf-8',
-        // no-transform: no compression, which would hold the events back
-        'Cache-Control': 'no-cache, no-store, no-transform',
-        'X-Accel-Buffering': 'no',
-      },
-    });
+      write(OPENING_PADDING);
+      write('retry: 3000\n\n');
+      try {
+        leave = joinRoom(eventId, { id: clientId, userId: user.id, name: user.firstName || texts.someone, direct: params.get('direct') === '1', seq, send });
+      } catch (err) {
+        const error = err instanceof SyncError ? renderText(err.text, texts) : errorMessage(err);
+        send('presence', { clients: [], error });
+        close();
+        return;
+      }
+      heartbeat = setInterval(() => send('ping', 0), PING_MS);
+      request.signal.addEventListener('abort', close);
+    },
+    cancel() {
+      closed = true;
+      if (heartbeat) clearInterval(heartbeat);
+      leave?.();
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      // no-transform: no compression, which would hold the events back
+      'Cache-Control': 'no-cache, no-store, no-transform',
+      'X-Accel-Buffering': 'no',
+    },
   });
 }
 

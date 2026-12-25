@@ -42,6 +42,13 @@ export const server: typeof en = {
   tooFast: "Zu viele Seitenwechsel auf einmal",
   someone: "Jemand",
 
+  // --- offline hub ---
+  hubComputer: "Computer",
+  hubDevice: (n) => `Gerät ${n}`,
+  notInHubMode: "Im Offline-Hub nicht verfügbar: dafür wird ChurchTools gebraucht.",
+  eventNotPrepared: "Dieses Event wurde nicht für offline heruntergeladen.",
+  hubDirNotWritable: "In den Ordner für Offline-Events (HUB_DATA_DIR) kann nicht geschrieben werden",
+
   // --- song store and access ---
   noSongViewPermission: "Du hast in ChurchTools keine Berechtigung, Lieder zu sehen.",
   foreignOrigin: "Anfrage von fremder Herkunft abgelehnt",

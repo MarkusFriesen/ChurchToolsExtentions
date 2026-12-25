@@ -49,6 +49,19 @@ export interface LiveSetlist {
   fetchedAt: string;
 }
 
+/** An event saved on the server's computer for the offline hub (src/lib/server/hub/). */
+export interface OfflineCopy {
+  id: number;
+  savedAt: string;
+  /** Songs whose chord sheet could not be loaded. */
+  failed: number;
+}
+export interface OfflineCopies {
+  /** Whether events can be saved there. */
+  canPrepare: boolean;
+  copies: OfflineCopy[];
+}
+
 /**
  * A place in an event's song list, as the devices that follow each other (Live sync) exchange it: the song (by its
  * agenda position and id, so lists fetched at different times still match) and the section at the top of the screen.

@@ -184,6 +184,9 @@ export function publishCue(eventId: number, cue: LiveCue): void {
   broadcast(room, 'cue', cue);
 }
 
+/** How many devices have the event open with page sync on. */
+export const deviceCount = (eventId: number): number => rooms.get(eventId)?.clients.size ?? 0;
+
 /** Passes on what a device needs to connect to another one directly. A device that has left is skipped. */
 export function passSignal(eventId: number, clientId: string, userId: number, to: string, signal: unknown): void {
   const { room } = member(eventId, clientId, userId);

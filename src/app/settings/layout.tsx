@@ -3,10 +3,12 @@ import Box from "@mui/material/Box";
 import Container from "@mui/material/Container";
 import AppHeader from "@/components/AppHeader";
 import { getCurrentUser } from "@/lib/server/auth";
+import { isHubMode } from "@/lib/server/config";
 import { I18nProvider } from "@/i18n/client";
 import { getLocaleInfo } from "@/i18n/server";
 
 export default async function SettingsLayout({ children }: LayoutProps<"/settings">) {
+  if (isHubMode()) redirect("/live"); // everything here needs ChurchTools
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const i18n = await getLocaleInfo();

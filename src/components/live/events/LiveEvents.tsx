@@ -9,17 +9,20 @@ import Typography from "@mui/material/Typography";
 import CloudOffOutlinedIcon from "@mui/icons-material/CloudOffOutlined";
 import FilterListIcon from "@mui/icons-material/FilterList";
 import { useLiveEvents } from "@/hooks/live/useLiveEvents";
+import { useOfflineCopies } from "@/hooks/live/useOfflineCopies";
 import { DEFAULT_FILTER, filterSummary } from "@/lib/client/eventFilter";
 import { useI18n } from "@/i18n/client";
 import InstallHint from "../pwa/InstallHint";
 import UpdateReady from "../pwa/UpdateReady";
 import EventFilterDialog from "./EventFilterDialog";
 import EventRow from "./EventRow";
+import PrepareOffline from "./PrepareOffline";
 
 /** The upcoming services to open in the song view. */
 export default function LiveEvents() {
   const { t: { live: { events: t } }, dateLocale } = useI18n();
   const { list, filter, setFilter, error, offline, loading, showSaved, savedIds } = useLiveEvents();
+  const offlineStateOf = useOfflineCopies();
   const [filterOpen, setFilterOpen] = useState(false);
 
   let intro = t.intro;
@@ -65,9 +68,15 @@ export default function LiveEvents() {
       )}
 
       <Box component="nav" aria-label={t.listLabel} sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
-        {list.map(({ event, songs }) => (
-          <EventRow key={event.id} event={event} songs={songs} saved={savedIds.has(event.id)} />
-        ))}
+        {list.map(({ event, songs }) => {
+          const state = offline ? null : offlineStateOf(event.id);
+          return (
+            <Box key={event.id} sx={{ display: "flex", flexDirection: "column" }}>
+              <EventRow event={event} songs={songs} saved={savedIds.has(event.id)} />
+              {state && <PrepareOffline {...state} />}
+            </Box>
+          );
+        })}
       </Box>
 
       {filter && (

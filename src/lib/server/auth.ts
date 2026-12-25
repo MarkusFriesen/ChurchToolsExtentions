@@ -3,8 +3,10 @@ import type { ChurchToolsClient } from '@churchtools/churchtools-client';
 import type { CookieJar } from 'tough-cookie';
 import type { IronSession } from 'iron-session';
 import type { SessionUser } from '@/lib/types';
+import { isHubMode } from './config';
 import { createChurchToolsClient, fetchWhoAmI, getStatus, serializeJar } from './churchtools';
 import { HttpError, handleRoute } from './http';
+import { getHubUser } from './hub/access';
 import { getSession, type SessionData } from './session';
 
 /**
@@ -12,6 +14,7 @@ import { getSession, type SessionData } from './session';
  */
 export async function getCurrentUser(): Promise<SessionUser | null> {
   try {
+    if (isHubMode()) return await getHubUser();
     const session = await getSession();
     return session.jar && session.user ? session.user : null;
   } catch (err) {
@@ -36,6 +39,11 @@ export async function persistJar(session: IronSession<SessionData>, jar: CookieJ
   await session.save();
 }
 
+/** Throws 403 in hub mode: for everything that needs ChurchTools. */
+export function requireOnline(): void {
+  if (isHubMode()) throw new HttpError(403, (m) => m.notInHubMode);
+}
+
 export interface ChurchToolsContext {
   client: ChurchToolsClient;
   jar: CookieJar;
@@ -48,6 +56,7 @@ export interface ChurchToolsContext {
  */
 export function withChurchTools(handler: (ctx: ChurchToolsContext) => Promise<Response>): Promise<Response> {
   return handleRoute(async () => {
+    requireOnline();
     const session = await getSession();
     if (!session.jar || !session.user) throw new HttpError(401, 'unauthenticated');
 

@@ -8,6 +8,7 @@ import Typography from "@mui/material/Typography";
 import AppHeader from "@/components/AppHeader";
 import SongDownloader from "@/components/SongDownloader";
 import { getCurrentUser } from "@/lib/server/auth";
+import { isHubMode } from "@/lib/server/config";
 import { getBranding } from "@/lib/server/branding";
 import { I18nProvider } from "@/i18n/client";
 import { getLocaleInfo, getMessages } from "@/i18n/server";
@@ -17,6 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function Home() {
+  if (isHubMode()) redirect("/live"); // downloads need ChurchTools
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   // the church's name as its ChurchTools instance (or CHURCH_NAME) gives it; cached in memory

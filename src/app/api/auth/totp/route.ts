@@ -1,6 +1,6 @@
 import type { LoginResponse } from '@/lib/types';
 import { beginAttempt } from '@/lib/server/attemptLimit';
-import { loadSessionUser } from '@/lib/server/auth';
+import { loadSessionUser, requireOnline } from '@/lib/server/auth';
 import { createChurchToolsClient, getCtErrorMessage, getStatus, serializeJar } from '@/lib/server/churchtools';
 import { HttpError, handleRoute, json, readJsonObject } from '@/lib/server/http';
 import { getSession, setRemember } from '@/lib/server/session';
@@ -13,6 +13,7 @@ const MAX_FAILED = 10;
 
 export async function POST(request: Request): Promise<Response> {
   return handleRoute(async () => {
+    requireOnline();
     const body = await readJsonObject(request);
     const code = typeof body.code === 'string' ? body.code.trim() : '';
     if (!/^\d{6,8}$/.test(code)) throw new HttpError(400, 'The code must consist of 6 to 8 digits');

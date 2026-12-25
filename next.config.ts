@@ -43,9 +43,14 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "same-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
-          // ignored by browsers over plain http, e.g. on localhost
-          { key: "Strict-Transport-Security", value: "max-age=15552000" },
         ],
+      },
+      {
+        // Ignored by browsers over plain http, e.g. on localhost. Not sent by the offline hub, which has only http:
+        // these rules are fixed at build time, but there every request has the header of src/lib/server/hub/peer.ts.
+        source: "/:path*",
+        missing: [{ type: "header", key: "x-hub-peer" }],
+        headers: [{ key: "Strict-Transport-Security", value: "max-age=15552000" }],
       },
       {
         // not for the API: the church logo sets a stricter policy of its own

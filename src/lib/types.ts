@@ -1,4 +1,10 @@
-export interface SessionUser { id: number; firstName: string; lastName: string; }
+export interface SessionUser {
+  id: number;
+  firstName: string;
+  lastName: string;
+  /** Only in hub mode, where nobody has a ChurchTools login: the hub computer itself or a device that has joined. */
+  hub?: 'computer' | 'device';
+}
 export interface CtEvent { id: number; name: string; description?: string | null; startDate: string; endDate: string; }
 export interface AgendaItemSong { songId: number; arrangementId: number; title?: string; arrangement?: string; }
 export interface AgendaItem {

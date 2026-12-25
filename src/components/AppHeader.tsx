@@ -24,12 +24,15 @@ const SECTIONS = [
   { href: "/", key: "download", match: (p: string) => p === "/" },
   { href: "/live", key: "live", match: (p: string) => p.startsWith("/live") },
 ] as const;
+/** In the offline hub only Live works; its own page opens only on its computer. */
+const HUB_SECTION = { href: "/hub", key: "hub", match: (p: string) => p.startsWith("/hub") } as const;
 
 /** `user` is null in the Live section while the device is offline and does not know who is logged in. */
 export default function AppHeader({ user }: { user: SessionUser | null }) {
   const t = useT();
   const [loggingOut, setLoggingOut] = useState(false);
   const pathname = usePathname();
+  const sections = !user?.hub ? SECTIONS : [SECTIONS[1], ...(user.hub === "computer" ? [HUB_SECTION] : [])];
   const onSettings = pathname.startsWith("/settings");
 
   async function handleLogout() {
@@ -71,7 +74,7 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
           </Box>
         </Typography>
         <Box component="nav" aria-label={t.header.sectionsLabel} sx={{ display: "flex", gap: 0.5, flexGrow: 1 }}>
-          {SECTIONS.map((s) => {
+          {sections.map((s) => {
             const active = s.match(pathname);
             return (
               <Button
@@ -101,7 +104,7 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
             {user.firstName} {user.lastName}
           </Typography>
         )}
-        <Tooltip title={t.header.settingsTooltip}>
+        {!user?.hub && <Tooltip title={t.header.settingsTooltip}>
           <IconButton
             component={Link}
             href="/settings"
@@ -111,13 +114,13 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
           >
             <SettingsOutlinedIcon />
           </IconButton>
-        </Tooltip>
-        <Tooltip title={t.header.logout}>
+        </Tooltip>}
+        {user?.hub !== "computer" && <Tooltip title={t.header.logout}>
           <IconButton onClick={handleLogout} disabled={loggingOut} aria-label={t.header.logout} sx={{ display: { xs: "inline-flex", sm: "none" } }}>
             <LogoutIcon />
           </IconButton>
-        </Tooltip>
-        <Button
+        </Tooltip>}
+        {user?.hub !== "computer" && <Button
           onClick={handleLogout}
           disabled={loggingOut}
           sx={{
@@ -127,7 +130,7 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
           }}
         >
           {t.header.logout}
-        </Button>
+        </Button>}
       </Toolbar>
     </AppBar>
   );

@@ -1,6 +1,6 @@
 /** The app header and the browser tab titles. */
 export const header = {
-  sections: { download: "Download", live: "Live" },
+  sections: { download: "Download", live: "Live", hub: "Hub" },
   sectionsLabel: "Sections",
   home: "To the song selection",
   settings: "Settings",

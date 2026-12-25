@@ -8,7 +8,7 @@ import type {
   Song,
   SongBeamerExportRequest,
 } from "@/lib/types";
-import type { LiveEvent, LiveSetlist } from "@/lib/liveTypes";
+import type { LiveEvent, LiveSetlist, OfflineCopies, OfflineCopy } from "@/lib/liveTypes";
 import { clearSavedSetlists } from "@/lib/client/liveStore";
 import { getClientMessages } from "@/i18n/client";
 
@@ -157,6 +157,16 @@ export function fetchLiveEvents(from: string, to: string, days: number[], signal
 /** An event with its songs and their ChordPro texts. */
 export function fetchLiveSetlist(eventId: number, signal?: AbortSignal): Promise<LiveSetlist> {
   return requestJson<LiveSetlist>(`/api/live/events/${eventId}`, undefined, { signal });
+}
+
+/** Events saved on the server's computer for the offline hub. */
+export function fetchOfflineCopies(signal?: AbortSignal): Promise<OfflineCopies> {
+  return requestJson<OfflineCopies>("/api/live/offline", undefined, { signal });
+}
+
+/** Saves an event there with all its chord sheets. */
+export function prepareOffline(eventId: number): Promise<OfflineCopy> {
+  return requestJson<OfflineCopy>(`/api/live/events/${eventId}/offline`, postJson({}));
 }
 
 /**

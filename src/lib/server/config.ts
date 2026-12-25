@@ -9,7 +9,7 @@ export class ConfigError extends Error {
 }
 
 export interface AppConfig {
-  /** ChurchTools base URL without trailing slash. */
+  /** ChurchTools base URL without trailing slash; empty in hub mode. */
   churchToolsUrl: string;
   /** Origin (scheme + host + port) of the ChurchTools instance. */
   churchToolsOrigin: string;
@@ -112,11 +112,35 @@ export function getCueSecret(): string | null {
   return secret;
 }
 
+/**
+ * The server runs as the offline hub (HUB_MODE=offline): it shows only the events prepared on its disk and never asks
+ * ChurchTools. Independent of the other variables, read on each call.
+ */
+export function isHubMode(): boolean {
+  return process.env.HUB_MODE?.trim().toLowerCase() === 'offline';
+}
+
+/** Absolute path of the events prepared for the offline hub (HUB_DATA_DIR, default `./data/hub`). Read on each call. */
+export function getHubDataDir(): string {
+  const raw = process.env.HUB_DATA_DIR?.trim();
+  return path.resolve(/*turbopackIgnore: true*/ raw || path.join(process.cwd(), 'data', 'hub'));
+}
+
+/** Fixed code for joining the hub (HUB_PAIRING_CODE), in capital letters; null: not set, each start makes a new one. */
+export function getHubPairingCode(): string | null {
+  const code = process.env.HUB_PAIRING_CODE?.replace(/[\s-]/g, '').toUpperCase();
+  if (!code) return null;
+  if (!/^[A-Z0-9]{6,32}$/.test(code)) throw new ConfigError('HUB_PAIRING_CODE must be 6 to 32 letters and digits.');
+  return code;
+}
+
 /** Reads and validates the environment on first use (never at import/build time). */
 export function getConfig(): AppConfig {
   if (cached) return cached;
 
-  const { url, origin } = readChurchToolsUrl();
+  // the hub has no ChurchTools, even if the address is still in its .env
+  const hub = isHubMode();
+  const { url, origin } = hub ? { url: '', origin: '' } : readChurchToolsUrl();
   const sessionSecret = process.env.SESSION_SECRET ?? '';
   if (sessionSecret.length < 32) throw new ConfigError('Environment variable SESSION_SECRET is required and must be at least 32 characters long.');
 
@@ -128,7 +152,8 @@ export function getConfig(): AppConfig {
     churchToolsUrl: url,
     churchToolsOrigin: origin,
     sessionSecret,
-    cookieSecure: process.env.COOKIE_SECURE?.trim().toLowerCase() !== 'false',
+    // the hub is reached over plain http
+    cookieSecure: !hub && process.env.COOKIE_SECURE?.trim().toLowerCase() !== 'false',
     sessionTtlSeconds: readSessionTtlSeconds(),
     sessionTtlShortSeconds: readSessionTtlShortSeconds(),
   };

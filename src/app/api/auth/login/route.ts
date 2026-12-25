@@ -1,6 +1,6 @@
 import type { LoginResponse } from '@/lib/types';
 import { beginAttempt, clientAddress } from '@/lib/server/attemptLimit';
-import { loadSessionUser } from '@/lib/server/auth';
+import { loadSessionUser, requireOnline } from '@/lib/server/auth';
 import { createChurchToolsClient, getCtErrorMessage, getStatus, serializeJar } from '@/lib/server/churchtools';
 import { HttpError, handleRoute, json, readJsonObject } from '@/lib/server/http';
 import { getSession, setRemember } from '@/lib/server/session';
@@ -23,6 +23,7 @@ function credential(value: unknown, field: string): string {
 
 export async function POST(request: Request): Promise<Response> {
   return handleRoute(async () => {
+    requireOnline();
     const body = await readJsonObject(request);
     const username = credential(body.username, 'username');
     const password = credential(body.password, 'password');
@@ -51,6 +52,7 @@ export async function POST(request: Request): Promise<Response> {
     // never carry over state from an older session
     delete session.user;
     delete session.pendingTotp;
+    delete session.hub;
     setRemember(session, rememberMe);
 
     if (result?.status === 'totp' && typeof result.personId === 'number') {

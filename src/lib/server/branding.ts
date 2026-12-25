@@ -1,4 +1,4 @@
-import { getBrandingConfig, type BrandingConfig } from './config';
+import { getBrandingConfig, isHubMode, type BrandingConfig } from './config';
 import { readLimited } from './readLimited';
 
 export interface ChurchBranding {
@@ -38,6 +38,7 @@ function warnOnce(message: string): void {
 }
 
 function readConfig(): BrandingConfig | null {
+  if (isHubMode()) return null; // no internet: CHURCH_NAME or the neutral name, and no logo
   try {
     return getBrandingConfig();
   } catch (err) {

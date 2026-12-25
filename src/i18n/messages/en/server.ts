@@ -52,6 +52,14 @@ export const server = {
   /** Name shown to the other devices for a user without a first name. */
   someone: "Someone",
 
+  // --- offline hub ---
+  hubComputer: "Computer",
+  /** Name shown to the others for a device that joined the hub, where nobody logs in with a name. */
+  hubDevice: (n: number) => `Device ${n}`,
+  notInHubMode: "Not available in the offline hub: this needs ChurchTools.",
+  eventNotPrepared: "This event was not downloaded for offline use.",
+  hubDirNotWritable: "The folder for offline events (HUB_DATA_DIR) is not writable",
+
   // --- song store and access ---
   noSongViewPermission: "You don't have permission to view songs in ChurchTools.",
   foreignOrigin: "Request from a foreign origin rejected",
