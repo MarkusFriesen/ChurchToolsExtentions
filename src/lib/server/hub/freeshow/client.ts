@@ -1,5 +1,6 @@
 // Talks to FreeShow, the program with the slides on the projector, on the same computer (HUB_FREESHOW_URL). Its shows
-// are kept for a moment: a cue asks for the same ones again and again.
+// are kept: a cue asks for the same ones again and again, and must not wait for FreeShow. What is no longer fresh is
+// still used, and read again meanwhile for the next time.
 
 import { getFreeShowUrl } from '../../config';
 import { isObject } from '../../raw';
@@ -8,9 +9,12 @@ import { readShowNames, readSlides, type ShowName, type Slide } from './show';
 
 const TIMEOUT_MS = 1000;
 const MAX_ANSWER_BYTES = 20 * 1024 * 1024;
-/** Shows change while the service is prepared, hardly while it runs. */
-const NAMES_FOR_MS = 60_000;
-const SLIDES_FOR_MS = 30_000;
+/** Older than this it is read again in the background ... */
+const NAMES_FRESH_MS = 30_000;
+const SLIDES_FRESH_MS = 1500;
+/** ... and older than this the answer is waited for: nobody has asked for long. */
+const NAMES_WAIT_MS = 5 * 60_000;
+const SLIDES_WAIT_MS = 30_000;
 /** A title that is not there: the song may just have been imported. */
 const NAMES_AGAIN_MS = 10_000;
 
@@ -67,33 +71,41 @@ async function call(action: string, data: object = {}): Promise<unknown> {
   }
 }
 
-/** The kept value if it is younger than `maxAge`, else a new one; several callers wait for the same answer. */
-async function fresh<T>(entry: Cached<T>, maxAge: number, load: () => Promise<T>): Promise<T> {
-  if (entry.value !== undefined && performance.now() - entry.at < maxAge) return entry.value;
+/**
+ * The kept value. One older than `freshMs` is read again meanwhile, one older than `waitMs` before; several callers
+ * wait for the same answer. If FreeShow does not answer, the kept one stays; throws only if there is none. A value that
+ * has not changed stays the same object, for what is kept about it (matchCache.ts).
+ */
+async function cached<T>(entry: Cached<T>, freshMs: number, waitMs: number, load: () => Promise<T>): Promise<T> {
+  const { value } = entry;
+  const age = performance.now() - entry.at;
+  if (value !== undefined && age < freshMs) return value;
   entry.pending ??= load()
-    .then((value) => {
-      entry.value = value;
+    .then((loaded) => {
+      if (JSON.stringify(loaded) !== JSON.stringify(entry.value)) entry.value = loaded;
       entry.at = performance.now();
-      return value;
+      return entry.value ?? loaded;
     })
     .finally(() => { entry.pending = undefined; });
-  return entry.pending;
+  if (value === undefined) return entry.pending;
+  const answer = entry.pending.catch(() => value);
+  return age < waitMs ? value : answer;
 }
 
 /** The names of all shows. `again`: something was not among them. */
 export const showNames = (again = false): Promise<ShowName[]> =>
-  fresh(store.names, again ? NAMES_AGAIN_MS : NAMES_FOR_MS, async () => {
+  cached(store.names, again ? NAMES_AGAIN_MS : NAMES_FRESH_MS, again ? 0 : NAMES_WAIT_MS, async () => {
     const names = readShowNames(await call('get_shows'));
     const ids = new Set(names.map((n) => n.id));
     for (const id of store.slides.keys()) if (!ids.has(id)) store.slides.delete(id);
     return names;
   });
 
-/** The slides of a show; none if it does not exist any more. */
-export function showSlides(id: string): Promise<Slide[]> {
+/** The slides of a show; ones older than `freshMs` are read again. None if it does not exist any more. */
+export function showSlides(id: string, freshMs = SLIDES_FRESH_MS): Promise<Slide[]> {
   const entry = store.slides.get(id) ?? { at: 0 };
   store.slides.set(id, entry);
-  return fresh(entry, SLIDES_FOR_MS, async () => readSlides(await call('get_show', { id })));
+  return cached(entry, freshMs, SLIDES_WAIT_MS, async () => readSlides(await call('get_show', { id })));
 }
 
 /** The slide on the screen, `index` counted from 0; null if there is none. */

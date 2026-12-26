@@ -60,9 +60,10 @@ export function slidesFor(cue: CueSection, sheet: readonly SongSection[], slides
     return words ? slidesWith(words, slides) : [];
   });
   if (byWords.length) return [...new Set(byWords)].sort((a, b) => a - b);
-  // by its place, e.g. an instrumental; only if the show has a slide for each section, or the places say nothing
+  // Without words by its place, e.g. an instrumental; only if the show has a slide for each section, or the places say
+  // nothing. A section whose words are on no slide has none: the show has other parts, or in another order.
   if (sheet.length !== slides.length) return [];
-  return wanted.filter((at) => (wordsOf(sheet[at]) !== null) === hasWords(slides[at]));
+  return wanted.filter((at) => wordsOf(sheet[at]) === null && !hasWords(slides[at]));
 }
 
 /** Of several slides the next one after the slide on the screen, else the first. */

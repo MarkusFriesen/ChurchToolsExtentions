@@ -66,7 +66,25 @@ test('sections: by their place when there is a slide for each', () => {
   slides[4] = ['Jetzt mit einem anderen Anfang'];
   assert.equal(SHEET.length, slides.length);
   assert.deepEqual(slidesFor({ kind: 'intro' }, SHEET, slides), [0]);
-  assert.deepEqual(slidesFor({ kind: 'verse', n: 3 }, SHEET, slides), [4]);
+  // it has words, and they are on no slide
+  assert.deepEqual(slidesFor({ kind: 'verse', n: 3 }, SHEET, slides), []);
+});
+
+test('sections: a verse the show does not have shows nothing, though the number of slides is the same', () => {
+  const sheet = parseChordPro(`{start_of_verse: Verse 1}
+Amazing grace, how sweet the sound
+{end_of_verse}
+{start_of_verse: Verse 2}
+Through many dangers, toils and snares
+{end_of_verse}
+{start_of_chorus}
+My chains are gone, I've been set free
+{end_of_chorus}`).sections;
+  const slides = [['Amazing grace, how sweet the sound'], ["My chains are gone, I've been set free"], ['Something else']];
+  assert.equal(sheet.length, slides.length);
+  assert.deepEqual(slidesFor({ kind: 'verse', n: 1 }, sheet, slides), [0]);
+  assert.deepEqual(slidesFor({ kind: 'verse', n: 2 }, sheet, slides), []);
+  assert.deepEqual(slidesFor({ kind: 'chorus' }, sheet, slides), [1]);
 });
 
 test('sections: a slide with only the first part of the section', () => {
