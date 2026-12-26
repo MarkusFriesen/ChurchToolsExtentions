@@ -8,7 +8,7 @@ import type { LiveEvent, LiveSetlist, OfflineCopy } from '@/lib/liveTypes';
 import { getHubDataDir } from '../config';
 import { isObject } from '../raw';
 
-interface Snapshot {
+export interface Snapshot {
   savedAt: string;
   setlist: LiveSetlist;
 }
@@ -45,6 +45,16 @@ export async function listSnapshots(): Promise<Snapshot[]> {
   return all
     .filter((s) => s !== null)
     .sort((a, b) => a.setlist.event.startDate.localeCompare(b.setlist.event.startDate));
+}
+
+/** As in the Live list, an event stays for a day. */
+const KEEP_MS = 24 * 60 * 60 * 1000;
+
+/** The prepared events that are not over. */
+export async function listUpcoming(): Promise<Snapshot[]> {
+  const from = Date.now() - KEEP_MS;
+  return (await listSnapshots())
+    .filter(({ setlist: { event } }) => Date.parse(event.endDate || event.startDate) >= from);
 }
 
 /** Writes a temporary file and renames it, so nobody ever reads half an event. */

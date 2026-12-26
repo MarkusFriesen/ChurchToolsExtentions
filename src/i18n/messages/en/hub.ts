@@ -27,6 +27,14 @@ export const hub = {
       last: (time: string) => `Last cue at ${time}`,
       none: "No cue has arrived since the start.",
     },
+    freeShow: {
+      title: "Slides in FreeShow",
+      off: "Off. To let the click show the slides of the songs, set HUB_FREESHOW_URL.",
+      ok: "FreeShow is connected and shows the slides of the songs with the click.",
+      unreachable: "FreeShow does not answer. Is it running, with the API switched on in Settings → Connections?",
+      failed: (n: number) => `${n} ${n === 1 ? "slide" : "slides"} not shown since the start, as FreeShow did not answer.`,
+      unmatched: (songs: string) => `Not found in FreeShow: ${songs}`,
+    },
   },
   prepare: {
     download: "Download for offline",

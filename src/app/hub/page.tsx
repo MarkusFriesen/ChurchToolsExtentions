@@ -8,6 +8,7 @@ import Typography from "@mui/material/Typography";
 import AppHeader from "@/components/AppHeader";
 import AutoRefresh from "@/components/hub/AutoRefresh";
 import CueInput from "@/components/hub/CueInput";
+import FreeShowState from "@/components/hub/FreeShowState";
 import PreparedEvents from "@/components/hub/PreparedEvents";
 import QrCode from "@/components/hub/QrCode";
 import { I18nProvider } from "@/i18n/client";
@@ -15,32 +16,36 @@ import { getLocaleInfo, getMessages } from "@/i18n/server";
 import { getCurrentUser } from "@/lib/server/auth";
 import { getCueSecret, getHubCueOrigins, isHubMode } from "@/lib/server/config";
 import { lastCueAt } from "@/lib/server/hub/clickTrack";
+import { freeShowStatus } from "@/lib/server/hub/freeshow/status";
 import { joinUrl, lanAddresses } from "@/lib/server/hub/network";
 import { pairingCode } from "@/lib/server/hub/pairing";
 import { isLoopback } from "@/lib/server/hub/peer";
-import { listSnapshots, toLiveEvent, toOfflineCopy } from "@/lib/server/hub/snapshots";
+import { listUpcoming, toLiveEvent, toOfflineCopy } from "@/lib/server/hub/snapshots";
 import { deviceCount } from "@/lib/server/liveSync";
 
 const REFRESH_MS = 5_000;
-/** As in the Live list, an event stays for a day. */
-const KEEP_MS = 24 * 60 * 60 * 1000;
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getMessages()).hub.page.title };
 }
 
 async function upcomingEvents() {
-  const from = new Date().getTime() - KEEP_MS;
-  return (await listSnapshots())
-    .filter(({ setlist: { event } }) => Date.parse(event.endDate || event.startDate) >= from)
-    .map((s) => ({ event: toLiveEvent(s), copy: toOfflineCopy(s), devices: deviceCount(s.setlist.event.id) }));
+  const upcoming = await listUpcoming();
+  const freeShow = await freeShowStatus(upcoming);
+  const events = upcoming.map((s) => ({
+    event: toLiveEvent(s),
+    copy: toOfflineCopy(s),
+    devices: deviceCount(s.setlist.event.id),
+    withoutSlides: freeShow.unmatched.find((u) => u.event === s.setlist.event.id)?.songs ?? [],
+  }));
+  return { events, freeShow };
 }
 
 /** The offline hub on its own computer: how the iPads join, and what is prepared. No other device can open it. */
 export default async function HubPage() {
   const requestHeaders = await headers();
   if (!isHubMode() || !isLoopback(requestHeaders)) notFound();
-  const [user, i18n, { hub: { page: t } }, events] =
+  const [user, i18n, { hub: { page: t } }, { events, freeShow }] =
     await Promise.all([getCurrentUser(), getLocaleInfo(), getMessages(), upcomingEvents()]);
   const code = pairingCode();
   const port = /:(\d+)$/.exec(requestHeaders.get("host") ?? "")?.[1] ?? "80";
@@ -81,6 +86,7 @@ export default async function HubPage() {
           lastAt={lastCueAt()}
           locale={i18n.locale}
         />
+        <FreeShowState status={freeShow} locale={i18n.locale} />
         <Typography variant="h6" component="h3" sx={{ mb: 1 }}>{t.events}</Typography>
         <PreparedEvents events={events} locale={i18n.locale} />
       </Container>

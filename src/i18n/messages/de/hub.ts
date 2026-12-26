@@ -28,6 +28,14 @@ export const hub: typeof en = {
       last: (time) => `Letztes Signal um ${time}`,
       none: "Seit dem Start ist kein Signal angekommen.",
     },
+    freeShow: {
+      title: "Folien in FreeShow",
+      off: "Aus. Damit der Klick die Folien der Lieder zeigt, setze HUB_FREESHOW_URL.",
+      ok: "FreeShow ist verbunden und zeigt die Folien der Lieder zum Klick.",
+      unreachable: "FreeShow antwortet nicht. Läuft es, und ist die API unter Einstellungen → Verbindungen eingeschaltet?",
+      failed: (n) => `${n} ${n === 1 ? "Folie" : "Folien"} seit dem Start nicht gezeigt, weil FreeShow nicht geantwortet hat.`,
+      unmatched: (songs) => `Nicht in FreeShow gefunden: ${songs}`,
+    },
   },
   prepare: {
     download: "Für offline herunterladen",

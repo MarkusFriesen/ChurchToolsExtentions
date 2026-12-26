@@ -6,7 +6,13 @@ import type { LiveEvent, OfflineCopy } from "@/lib/liveTypes";
 import type { Locale } from "@/i18n/config";
 import { messages } from "@/i18n/messages";
 
-export interface PreparedEvent { event: LiveEvent; copy: OfflineCopy; devices: number }
+export interface PreparedEvent {
+  event: LiveEvent;
+  copy: OfflineCopy;
+  devices: number;
+  /** Titles of the songs that FreeShow does not have. */
+  withoutSlides: string[];
+}
 
 /** The events the hub can show. Dates are in the time zone of the computer, where this page is read, too. */
 export default function PreparedEvents({ events, locale }: { events: PreparedEvent[]; locale: Locale }) {
@@ -15,7 +21,7 @@ export default function PreparedEvents({ events, locale }: { events: PreparedEve
   if (!events.length) return <Typography color="text.secondary">{t.noEvents}</Typography>;
   return (
     <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0 }}>
-      {events.map(({ event, copy, devices }) => (
+      {events.map(({ event, copy, devices, withoutSlides }) => (
         <Box component="li" key={event.id} sx={{ py: 1.5, borderTop: "1px solid", borderColor: "divider" }}>
           <Typography component="a" href={`/live?event=${event.id}`} sx={{ fontWeight: 700, color: "primary.main" }}>
             {event.name || live.events.unnamed}
@@ -29,6 +35,9 @@ export default function PreparedEvents({ events, locale }: { events: PreparedEve
             ].join(" · ")}
           </Typography>
           {copy.failed > 0 && <Typography variant="body2" color="error">{prepare.failed(copy.failed)}</Typography>}
+          {withoutSlides.length > 0 && (
+            <Typography variant="body2" color="error">{t.freeShow.unmatched(withoutSlides.join(", "))}</Typography>
+          )}
         </Box>
       ))}
     </Box>
