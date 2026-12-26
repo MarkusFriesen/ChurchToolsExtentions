@@ -14,6 +14,7 @@ import { matchSection, missingSections } from "@/lib/chordpro/sectionNames";
 import { forgetPlan, nextStep, NO_CLICK, SCROLL_MS, takeCue, type ClickRun } from "@/lib/client/clickPlan";
 import { animateScroll, extentsOf, shortestScroll } from "@/lib/client/cueScroll";
 import { findSong } from "@/lib/client/liveSync/positions";
+import { ServerClock } from "@/lib/client/liveSync/serverClock";
 import { steadyNow } from "@/lib/client/liveSync/steadyClock";
 import type { CueSection, LiveSong, StreamedCue } from "@/lib/liveTypes";
 import type { SongSheet } from "./useSongKeys";
@@ -38,6 +39,8 @@ export function useClickCues({ on, songs, sheets, strip, onScrollTo }: Options) 
   const [running, setRunning] = useState(false);
   const ref = useRef({
     run: NO_CLICK as ClickRun,
+    /** The clock the times of `run` are on. */
+    clock: new ServerClock(),
     timer: undefined as ReturnType<typeof setTimeout> | undefined,
     stopScroll: null as (() => void) | null,
   });
@@ -107,7 +110,7 @@ export function useClickCues({ on, songs, sheets, strip, onScrollTo }: Options) 
     const state = ref.current;
     clearTimeout(state.timer);
     if (document.visibilityState === "hidden") return;
-    const at = steadyNow();
+    const at = state.clock.at(steadyNow());
     const { run, show: section, wakeAt } = nextStep(state.run, at);
     state.run = run;
     const i = run.song ? findSong(songs, { ...run.song, index: songs.length }) : -1;
@@ -116,11 +119,14 @@ export function useClickCues({ on, songs, sheets, strip, onScrollTo }: Options) 
     if (wakeAt !== null) state.timer = setTimeout(() => proceedRef.current(), Math.max(0, Math.ceil(wakeAt - at)));
   }
 
-  /** `sentAt`: when the server sent the cue, on this device's steady clock. */
-  function follow(cue: StreamedCue, sentAt: number) {
+  /** `sentAt`: when the server sent the cue, on its `clock`. */
+  function follow(cue: StreamedCue, sentAt: number, clock: ServerClock) {
     const state = ref.current;
-    const run = takeCue(state.run, cue, sentAt, steadyNow());
+    const now = steadyNow();
+    const run = takeCue(state.run, cue, sentAt, clock.at(now), state.clock.at(now));
     if (!run) return;
+    // the end of another run leaves the plan, and its times, as they are
+    if (run.play === cue.play) state.clock = clock;
     // the server repeats the start for a device that connects again: only one that missed it opens the song
     const newRun = run.song !== null && run.play !== state.run.play;
     state.run = run;
@@ -129,5 +135,6 @@ export function useClickCues({ on, songs, sheets, strip, onScrollTo }: Options) 
     proceed();
   }
 
-  return { follow, interrupt, running, mismatch, dismissMismatch: useCallback(() => setMismatch(null), []) };
+  const dismissMismatch = useCallback(() => setMismatch(null), []);
+  return { follow, clockChanged: proceed, interrupt, running, mismatch, dismissMismatch };
 }

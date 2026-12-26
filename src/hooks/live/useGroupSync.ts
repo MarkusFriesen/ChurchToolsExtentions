@@ -75,7 +75,7 @@ export function useGroupSync({ eventId, on, songs, sheets, strip, ready }: Optio
     eventId,
     enabled: on && songs.length > 0 && strip.viewport.w > 0,
     onMove: followMove,
-    onCue: click.follow,
+    onCue: click.follow, onClock: click.clockChanged,
     isCurrent: (view) => view.place === stateRef.current.lastKey,
   });
   const live = on && sync.status === "live";

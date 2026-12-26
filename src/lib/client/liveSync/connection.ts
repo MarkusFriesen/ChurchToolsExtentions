@@ -12,7 +12,7 @@ import type {
 import { DirectPeers, directSupported, type DirectSignal } from "./directPeers";
 import { isAfter, isCount, isPosition, isRecord, isView, stampOf } from "./messages";
 import { Retry, SILENT_MS, STALE_MS } from "./retry";
-import { ServerClock } from "./serverClock";
+import { ServerClocks, type ServerClock } from "./serverClock";
 import { ServerOutbox } from "./serverOutbox";
 import { openServerStream } from "./serverStream";
 import type { LiveSyncState, LiveSyncStatus } from "./state";
@@ -21,8 +21,9 @@ import { steadyNow } from "./steadyClock";
 interface Handlers {
   move: (move: LiveSyncMove, initial: boolean) => void;
   view: (change: LiveSyncViewChange) => void;
-  /** `sentAt`: when the server sent it, on this device's steady clock. */
-  cue: (cue: StreamedCue, sentAt: number) => void;
+  /** `sentAt`: when the server sent it, on the server's `clock`. The device may know that one better later: `clock`. */
+  cue: (cue: StreamedCue, sentAt: number, clock: ServerClock) => void;
+  clock: () => void;
   /** The other devices that can be reached. */
   peers: (peers: LiveSyncPeer[]) => void;
   state: (state: LiveSyncState) => void;
@@ -46,7 +47,7 @@ export class LiveSyncConnection {
   private refused = false;
   private readonly retry = new Retry();
   private startedAt = 0;
-  private readonly clock = new ServerClock();
+  private readonly clocks = new ServerClocks();
   private heardAt = 0;
   private lostAt = 0;
   private reconnect: ReturnType<typeof setTimeout> | undefined;
@@ -128,17 +129,15 @@ export class LiveSyncConnection {
     this.startedAt = this.heardAt = Date.now();
     const query = new URLSearchParams({ client: this.id, seq: String(this.seq), direct: directSupported() ? "1" : "0" });
     const source = openServerStream(`/api/live/sync/${this.eventId}?${query}`, {
-      ping: (sentAt) => { this.clock.heard(sentAt, steadyNow()); },
+      hello: (boot) => this.clocks.hello(boot),
+      ping: (sentAt) => { if (this.clocks.current.heard(sentAt, steadyNow())) this.on.clock(); },
       state: (move) => this.join(move),
       move: (move) => this.receive(move),
       view: (change) => {
         // a direct report came first and may be newer
         if (!this.direct.isOpen(change.id)) this.on.view(change);
       },
-      cue: (cue) => {
-        const now = steadyNow();
-        this.on.cue(cue, cue.sentAt === undefined ? now : this.clock.heard(cue.sentAt, now));
-      },
+      cue: (cue) => { this.on.cue(cue, ...this.clocks.sent(cue.sentAt, steadyNow())); this.on.clock(); },
       presence: (data) => this.presence(data),
       signal: ({ from, signal }) => void this.direct.receive(from, signal as DirectSignal),
     }, (stream) => {

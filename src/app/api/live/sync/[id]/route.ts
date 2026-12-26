@@ -52,7 +52,8 @@ function asHttp(err: unknown): never {
 }
 
 /**
- * Live sync stream of an event (Server-Sent Events): `state` (the group's place, right after connecting), `move`
+ * Live sync stream of an event (Server-Sent Events): `hello` (names the server's process, by whose clock all times are;
+ * the first message), `state` (the group's place, right after connecting), `move`
  * (another device turned the page), `view` (what another device sees changed) and `presence` (the devices following
  * along and what they see), `signal` (another device wants to connect directly), `cue` (from
  * ClickTrack, see ../../cue) and `ping`. `?client=` is the device's

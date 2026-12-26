@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { forgetPlan, nextStep, NO_CLICK, takeCue, TURN_BEFORE_MS, type ClickRun } from '@/lib/client/clickPlan';
 import type { PlannedSection, StreamedCue } from '@/lib/liveTypes';
+import { ServerClock } from '@/lib/client/liveSync/serverClock';
 import { rememberCue, replayCue } from '@/lib/server/lastCue';
 
 const section = (index: number, inMs: number): PlannedSection => ({ kind: 'verse', index, inMs });
@@ -118,6 +119,46 @@ test('stop ends the plan', () => {
   const other = cue(9, { play: 'b', stop: true });
   assert.equal(play(take(run, other, 5000), 5000, 99_000).turns.length, 4);
   assert.deepEqual(play(take(run, { ...other, replay: true }, 5000), 5000, 99_000).turns, []);
+});
+
+test('a stop the server made up ends the plan, but the run may go on', () => {
+  const run = take(NO_CLICK, start, 0);
+  const lost = take(run, cue(2, { stop: true, lost: true }), 5000);
+  assert.equal(lost.song, null);
+  assert.equal(takeCue(lost, start, 5000, 5000), null);
+  // the click does not know of the server's stop: its next cue has the same number
+  for (const seq of [2, 3]) {
+    const again = take(lost, cue(seq, { now: played(0), next: section(1, 5000) }), 6000);
+    assert.deepEqual(play(again, 6000, 99_000).turns, [[6000, 0], [11_000 - TURN_BEFORE_MS, 1]]);
+  }
+  // also after switching sync off and on
+  assert.ok(takeCue(forgetPlan(lost), cue(2, { now: played(0) }), 6000, 6000));
+  // a device that was offline gets it as a replay; that of another run than its own ends nothing
+  assert.equal(take(run, cue(2, { stop: true, lost: true, replay: true }), 5000).song, null);
+  assert.equal(takeCue(run, cue(9, { play: 'b', stop: true, lost: true }), 5000, 5000), null);
+  // a real stop is final
+  assert.equal(takeCue(take(run, cue(2, { stop: true }), 5000), cue(3, { now: played(0) }), 6000, 6000), null);
+});
+
+test('a cue that was late is put right by the next message', () => {
+  const clock = new ServerClock();
+  // the device is 500 s ahead; the cue takes 3 s, longer than any before
+  clock.heard(0, 503_000);
+  const run = take(NO_CLICK, start, clock.at(503_000), 0);
+  assert.equal(nextStep(run, clock.at(503_000)).wakeAt, 10_000 - TURN_BEFORE_MS);
+  assert.ok(clock.heard(4000, 504_050));
+  // on the device's clock: 10 s after it was sent, not 13 s
+  const turnAt = 500_050 + 10_000 - TURN_BEFORE_MS;
+  assert.equal(nextStep(run, clock.at(turnAt - 1)).show, null);
+  assert.equal(nextStep(run, clock.at(turnAt)).show?.index, 0);
+});
+
+test('after a restart of the server the sections that were shown stay so, though its clock is another one', () => {
+  const { run } = play(take(NO_CLICK, start, 500_000), 500_000, 515_000);
+  const going = cue(2, { now: played(0), next: section(1, 5000), ahead: [section(2, 15_000)] });
+  const after = takeCue(run, going, 2000, 2000, 515_000);
+  assert.ok(after);
+  assert.deepEqual(play(after, 2000, 13_000).turns, [[7000 - TURN_BEFORE_MS, 1]]);
 });
 
 test('after a sleep only the section that sounds is shown, once', () => {

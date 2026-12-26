@@ -6,6 +6,8 @@ import type {
 
 /** What the server sends, by the name of the message. */
 interface ServerMessages {
+  /** The first one: names the server's process. After a restart it is another one, with another clock. */
+  hello: string;
   /** Shows that the stream is alive, and the time on the server's steady clock. */
   ping: number;
   /** Where the group is, right after connecting. */
