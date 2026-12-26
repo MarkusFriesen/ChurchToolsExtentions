@@ -127,6 +127,8 @@ export type CueKind = (typeof CUE_KINDS)[number];
 export interface CueSection { kind: CueKind; n?: number }
 /** `index`: its place in the track, which tells a repeated chorus from the first one. */
 export interface PlayedSection extends CueSection { index: number }
+/** `inMs`: milliseconds until its first click. */
+export interface PlannedSection extends PlayedSection { inMs: number }
 
 /**
  * Sync stream event `cue`: where the click track of a song is (src/hooks/live/useClickCues.ts). The same type is
@@ -147,9 +149,27 @@ export interface LiveCue {
   /** The section that sounds; missing during the count-in. */
   now?: PlayedSection;
   /** The next section and the milliseconds until its first click; missing when nothing is known to follow. */
-  next?: PlayedSection & { inMs: number };
+  next?: PlannedSection;
+  /**
+   * The sections after `next`, as the click plays them if nobody touches anything: later and later, at most
+   * MAX_CUE_AHEAD. The devices follow this plan by themselves while they have no connection.
+   */
+  ahead?: PlannedSection[];
   /** The click has stopped. */
   stop?: true;
+}
+
+export const MAX_CUE_AHEAD = 64;
+
+/** A cue as the server passes it on to the devices. */
+export interface StreamedCue extends LiveCue {
+  /** When the server sent it, on the server's own steady clock (as in the event `ping`): it may arrive late. */
+  sentAt?: number;
+  /**
+   * Not a new cue but the latest one again, brought up to date, for a device that has just connected. Unless the click
+   * has stopped it is a `start`. The device may know its `seq` already.
+   */
+  replay?: true;
 }
 
 /** Sync stream event `presence`: the devices following along in this event. */

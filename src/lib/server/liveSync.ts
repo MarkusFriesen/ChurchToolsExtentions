@@ -7,6 +7,7 @@
 
 import type {
   LiveCue, LiveSyncMove, LiveSyncPosition, LiveSyncPresence, LiveSyncSignal, LiveSyncView, LiveSyncViewChange,
+  StreamedCue,
 } from '@/lib/liveTypes';
 import { messages } from '@/i18n/messages';
 import { renderText, type ServerText } from './http';
@@ -33,7 +34,7 @@ interface Room {
   state: LiveSyncMove | null;
   /** Highest number of a page turn that a device has mentioned (LiveSyncMove.seq). */
   seq: number;
-  /** Where the click track is, for devices that join later. */
+  /** Where the click track is, or that it has stopped, for devices that join later or again. */
   cue?: LastCue | null;
   /** Removes the room some time after the last device left. */
   expiry: ReturnType<typeof setTimeout> | null;
@@ -193,7 +194,7 @@ export function publishCue(eventId: number, cue: LiveCue, keep = false): void {
     expireLater(eventId, room);
   }
   room.cue = rememberCue(room.cue ?? null, cue);
-  broadcast(room, 'cue', cue);
+  broadcast(room, 'cue', { ...cue, sentAt: Math.round(performance.now()) } satisfies StreamedCue);
 }
 
 /** How many devices have the event open with page sync on. */
