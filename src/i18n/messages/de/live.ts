@@ -78,6 +78,7 @@ export const live: typeof en = {
   },
   cue: {
     noneMatch: "Die Teile des Klicks passen nicht zu diesem Akkordblatt. Bei diesem Lied wird nicht geblättert.",
+    onItsOwn: "Läuft nach Plan weiter, verbinde neu …",
     someMissing: (names: string) => `Nicht in diesem Akkordblatt: ${names}. Dort wird nicht geblättert.`,
     sections: {
       intro: "Intro",

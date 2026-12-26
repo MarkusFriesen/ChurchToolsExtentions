@@ -292,8 +292,9 @@ export function useGroupSync({ eventId, on, songs, sheets, strip, ready }: Optio
     status: sync.status,
     direct: sync.direct,
     peers: sync.peers,
-    /** Where others see less of the song on screen. */
     bounds, held, click,
+    /** The click runs, but its cues do not get here now. */
+    onItsOwn: on && click.running && !sync.server,
     markOwnMove, dropTarget, jumpTo, stepTogether, leadSwipe, scheduleSync,
   };
 }

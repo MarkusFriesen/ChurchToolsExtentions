@@ -364,12 +364,12 @@ All errors are JSON `{ "error": "<message>" }`. A missing/expired session yields
 | `POST` | `/api/songbeamer/export` | `{ eventIds: number[] (1-10), fileName?: string }` | `200` `application/zip` as attachment: one event = the ChurchTools SongBeamer export as-is (`Schedule.col` + `.sng` files); several events = one ZIP with a folder per agenda |
 | `GET` | `/api/live/events` | `?from&to&days&tz` (ISO dates, max. 62 days; weekdays 0-6 comma-separated) | `200` events with at least one song in their agenda |
 | `GET` | `/api/live/events/[id]` | – | `200` the event and its songs in agenda order, each with its ChordPro text |
-| `GET` | `/api/live/sync/[id]` | `?client=<device id>` | `200` `text/event-stream`: `state` (the group's place, after connecting), `move` (another device turned the page), `view` (what another device sees changed), `presence` (devices following along and what they see), `signal` (another device wants to connect directly), `cue` (where the click track is), `ping` (every 5 s). `&seq=` highest number of a page turn the device knows, `&direct=1` if it supports direct connections |
+| `GET` | `/api/live/sync/[id]` | `?client=<device id>` | `200` `text/event-stream`: `state` (the group's place, after connecting), `move` (another device turned the page), `view` (what another device sees changed), `presence` (devices following along and what they see), `signal` (another device wants to connect directly), `cue` (where the click track is), `ping` (every 2 s, with the time on the server's steady clock). `&seq=` highest number of a page turn the device knows, `&direct=1` if it supports direct connections |
 | `POST` | `/api/live/sync/[id]` | `{ client, position, songId, index, block, line?, end?, view? }`, or only `{ client, view }`, or `{ client, to, signal }` for one other device (WebRTC offer/answer); `seq?` = number of the page turn, one that is not newer than the group's place is ignored; `view` = `{ position, songId, first, last, atStart, atEnd, place }` (first and last line on the screen, and the place of the group it belongs to) | `204`; the other devices of the event get a `move`, or a `view` (`409` if the device is not listening, `429` if page turns follow each other too fast) |
 | `GET` | `/api/live/offline` | – | `200` `{ canPrepare, copies: [{ id, savedAt, failed }] }`: the events saved on the server for the offline hub (`failed`: chord sheets that could not be loaded) |
 | `POST` | `/api/live/events/[id]/offline` | `{}` | `200` `{ id, savedAt, failed }`; saves the event with its chord sheets on the server for the offline hub; `403` no access, `404` no songs |
 | `GET` | `/hub/join` | `?code=&next=` | hub mode only: `303` to `next` (default `/live`) with a session cookie, or to `/login` if the code is wrong |
-| `POST` | `/api/live/cue/[id]` | for ClickTrack's server, with `Authorization: Bearer <CLICKTRACK_CUE_SECRET>` instead of a login: `{ songId, arrangementId, position, play, seq, start?, sections?, now?, next?, stop? }` (`LiveCue` in `src/lib/liveTypes.ts`; max. 16 KB) | `204`; the devices in the event's group get a `cue`, if there are any (`401` wrong secret, `404` if the variable is not set). In hub mode also without the secret, with CORS, for a page of `HUB_CUE_ORIGINS` in a browser on the hub computer: `403` for any other origin or device, `404` if the event is not prepared |
+| `POST` | `/api/live/cue/[id]` | for ClickTrack's server, with `Authorization: Bearer <CLICKTRACK_CUE_SECRET>` instead of a login: `{ songId, arrangementId, position, play, seq, start?, sections?, now?, next?, ahead?, stop? }` (`LiveCue` in `src/lib/liveTypes.ts`; max. 16 KB; `ahead`: the sections after `next`, at most 64, each later than the one before) | `204`; the devices in the event's group get a `cue`, if there are any (`401` wrong secret, `404` if the variable is not set). In hub mode also without the secret, with CORS, for a page of `HUB_CUE_ORIGINS` in a browser on the hub computer: `403` for any other origin or device, `404` if the event is not prepared |
 | `GET` | `/api/hub/status` | hub mode only, for a page of `HUB_CUE_ORIGINS` in a browser on the hub computer | `200` `{ ok: true, events: [<ids of the prepared events>], freeShow: { state, failed, unmatched: [{ event, songs: [<titles>] }] } }` (`state`: `off`, `ok` or `unreachable`; `failed`: slides not shown since the start because FreeShow did not answer; `unmatched`: songs of upcoming events that FreeShow does not have); `403` for any other origin or device |
 | `GET` | `/api/chordpro` | `?q=` | `200` `{ items, total, fetchedAt }`: the first 100 ChordPro files the user may edit, from the last ChurchTools listing |
 | `GET` | `/api/chordpro/file` | `?song=&arrangement=&name=` | `200` the file's text and `version`; `403` without *edit songcategory* for its category, `404` if it is gone |
@@ -455,6 +455,7 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     │   ├── types.ts, syncTypes.ts …   # types shared by client and server
     │   ├── chordpro/                  # ChordPro: parsing, transposing, matching section names (page cues)
     │   ├── client/                    # browser only: API calls (api.ts, syncApi.ts), dates, page turning
+    │   │   ├── clickPlan.ts           #   page cues: which section the sheet shows when, also without connection
     │   │   └── liveSync/              #   page sync: connection (order), serverStream, serverOutbox,
     │   │                              #   directPeers (WebRTC), pages and positions
     │   └── server/                    # server only
@@ -475,7 +476,7 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     │       ├── ctCache.ts             # in-memory cache for ChurchTools answers (refresh, 429, size limit)
     │       ├── serviceData.ts         # events, agendas, songs and files through the cache; who shares what
     │       ├── liveSync.ts            # page sync: the rooms
-    │       ├── liveCue.ts, lastCue.ts # page cues from ClickTrack: secret, checks; the last one for late devices
+    │       ├── liveCue.ts, lastCue.ts # page cues from ClickTrack: secret; the last one for late devices
     │       ├── hub/                   # offline hub: prepared events, pairing code, who is on the computer itself
     │       │   └── freeshow/          #   slides in FreeShow: its API, finding show and slide, timing
     │       ├── mappers.ts             # ChurchTools payloads -> shared types
@@ -527,10 +528,33 @@ Set up: the same secret in `CLICKTRACK_CUE_SECRET` here and in `EVENTSONG_CUE_SE
 - Only sections count that the sheet marks as such (`{start_of_verse: Verse 1}`, `{comment: Verse 1}`, or a heading line
   the sheet shows in bold).
 - Cues go from ClickTrack's server to this one and from there to the devices. Both must be reachable; the direct
-  connection in the Wi-Fi does not carry them. Without them the sheet simply stays where it is.
+  connection in the Wi-Fi does not carry them.
+- A device that connects or reloads while the click runs gets the latest cue again, brought up to date. The server
+  forgets it 10 minutes after the last one.
 
-- A device that connects or reloads while the click runs gets the latest cue again, with the time until the next
-  section brought up to date. The server forgets it when the click stops, or 10 minutes after the last cue.
+### When a device loses the connection
+
+Every cue has the plan for the rest of the song: all sections to come, with their times. So a device that has got one
+cue of the song turns its pages without the connection. All chord sheets of the event are on the device as soon as the
+event is open; nothing is loaded when the song changes.
+
+- After about 6 seconds without a word from the server (at once if the browser says that the Wi-Fi is gone) the device
+  tries to connect again, about once a second. While the click runs, a small line at the top of the sheet says
+  *Following the plan, reconnecting …* (German: *Läuft nach Plan weiter, verbinde neu …*).
+- Once connected again it gets the latest cue, brought up to date, and goes on by that. If nothing has changed, the
+  sheet does not move. Cues that were stuck in the Wi-Fi count from the time they were sent, not from their arrival.
+- A page that comes back from the background, or an iPad that wakes up, goes straight to the section that sounds.
+
+What this cannot cover:
+
+- **Unplanned changes** while the device is offline: a jump, a repeat, the endless click, another tempo or a stop. The
+  device follows the old plan until it is connected again, then it catches up.
+- **The next song.** Its start is a cue of its own and needs the connection. A device that is offline then stays at the
+  song before, and opens the new one when it is back.
+- **Reloading the page** while offline fails in the [offline hub](#offline-hub): there is no service worker over plain
+  http. Leave the page open.
+- If the server restarts while the click runs, it knows nothing of the click until the next cue; the devices keep their
+  plan until then.
 
 ## Offline hub
 

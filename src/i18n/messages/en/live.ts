@@ -84,6 +84,8 @@ export const live = {
   /** Notice when the click track (ClickTrack) has sections that the chord sheet does not have. */
   cue: {
     noneMatch: "The click’s sections do not match this chord sheet. Pages are not turned for this song.",
+    /** The connection is down while the click runs; the pages turn by the last known plan. */
+    onItsOwn: "Following the plan, reconnecting …",
     someMissing: (names: string) => `Not in this chord sheet: ${names}. Pages are not turned there.`,
     sections: {
       intro: "Intro",

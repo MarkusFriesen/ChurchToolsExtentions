@@ -14,6 +14,7 @@ import { useTextSize } from "@/hooks/live/useTextSize";
 import { chordEditorHref } from "@/lib/client/chordProApi";
 import { nextScrollTop, scrollBehavior } from "@/lib/client/scrollStep";
 import CueNotice from "./CueNotice";
+import CuePlanHint from "./CuePlanHint";
 import FootswitchTest from "./FootswitchTest";
 import KeyPicker from "./KeyPicker";
 import KeySink from "./KeySink";
@@ -127,6 +128,8 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
         onOpenSettings={(anchor) => setOverlay({ kind: "settings", anchor })}
       />
       <SetlistNotices loaded={loaded} />
+
+      <CuePlanHint shown={group.onItsOwn} />
 
       <Box ref={swiperRef} {...gestures} onClick={onSheetClick} tabIndex={-1} sx={STRIP_SX}>
         {viewport.w > 0 && songs.map((s, i) => (
