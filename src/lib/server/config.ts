@@ -149,6 +149,26 @@ export function getHubCueOrigins(): string[] {
   });
 }
 
+/** This computer only, with a port, and nothing else: no path, no user name. */
+const LOOPBACK_URL = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\]):(\d{1,5})\/?$/i;
+
+/**
+ * Address of FreeShow's API, which shows the slides of the songs (HUB_FREESHOW_URL); null: off. Only in hub mode, and
+ * only on the hub computer itself: any other address counts as not set (startHub says so). Read on each call.
+ */
+export function getFreeShowUrl(): string | null {
+  const match = isHubMode() ? LOOPBACK_URL.exec(process.env.HUB_FREESHOW_URL?.trim() ?? '') : null;
+  const port = Number(match?.[2]);
+  return match && port >= 1 && port <= 65535 ? `http://${match[1].toLowerCase()}:${port}` : null;
+}
+
+/** So long before the first click of a section its slide appears (HUB_FREESHOW_LEAD_MS, 0 to 3000, default 1000). */
+export function getFreeShowLeadMs(): number {
+  const raw = process.env.HUB_FREESHOW_LEAD_MS?.trim();
+  const ms = raw ? Number(raw) : NaN;
+  return Number.isNaN(ms) ? 1000 : Math.round(Math.min(3000, Math.max(0, ms)));
+}
+
 /** Reads and validates the environment on first use (never at import/build time). */
 export function getConfig(): AppConfig {
   if (cached) return cached;

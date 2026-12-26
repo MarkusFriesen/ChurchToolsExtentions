@@ -1,6 +1,7 @@
 import { getCueSecret, getHubCueOrigins, isHubMode } from '@/lib/server/config';
 import { HttpError, readJsonObject } from '@/lib/server/http';
 import { handleCrossOrigin, noteCue, preflight, requireClickTrackPage } from '@/lib/server/hub/clickTrack';
+import { forwardCue } from '@/lib/server/hub/freeshow/forward';
 import { readSnapshot } from '@/lib/server/hub/snapshots';
 import { parseCue, requireCueSecret } from '@/lib/server/liveCue';
 import { publishCue } from '@/lib/server/liveSync';
@@ -35,8 +36,10 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     const eventId = parseEventId(id);
     // the hub keeps the cue of a prepared event even if no device listens yet
     const keep = fromPage || (isHubMode() && (await readSnapshot(eventId)) !== null);
-    publishCue(eventId, parseCue(await readJsonObject(request, MAX_CUE_BYTES)), keep);
+    const cue = parseCue(await readJsonObject(request, MAX_CUE_BYTES));
+    publishCue(eventId, cue, keep);
     if (isHubMode()) noteCue();
+    if (keep) forwardCue(eventId, cue);
     return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
   });
 }

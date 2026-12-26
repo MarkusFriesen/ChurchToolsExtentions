@@ -1,7 +1,17 @@
-import { getConfig, getCueSecret, getHubCueOrigins, isHubMode } from '../config';
+import { getConfig, getCueSecret, getFreeShowUrl, getHubCueOrigins, isHubMode } from '../config';
 import { joinUrl, lanAddresses } from './network';
 import { pairingCode } from './pairing';
 import { watchPeers } from './peer';
+
+/** Says whether FreeShow gets the cues. The iPads do not need it: a wrong address does not stop the hub. */
+function logFreeShow(): void {
+  const url = getFreeShowUrl();
+  if (url) console.log(`[hub] FreeShow at ${url} gets the click cues.`);
+  else if (process.env.HUB_FREESHOW_URL?.trim()) {
+    console.error('[hub] HUB_FREESHOW_URL is ignored, FreeShow stays off: it must be an address of this computer with a '
+      + 'port and nothing else, like http://localhost:5506.');
+  }
+}
 
 /** Prepares hub mode when the server starts (src/instrumentation.ts); does nothing without it. */
 export function startHub(): void {
@@ -26,4 +36,5 @@ export function startHub(): void {
   const port = process.env.PORT || '3000';
   console.log(`[hub] Offline hub: open http://localhost:${port}/hub on this computer. Pairing code: ${code}`);
   for (const { address, adapter } of lanAddresses()) console.log(`[hub]   ${joinUrl(address, port, code)}  (${adapter})`);
+  logFreeShow();
 }
