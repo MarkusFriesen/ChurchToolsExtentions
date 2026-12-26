@@ -11,6 +11,8 @@ const PLAY_ID = /^[a-z0-9-]{1,40}$/;
 const MAX_SECTIONS = 200;
 /** Longest time until a section starts. */
 const MAX_AHEAD_MS = 24 * 60 * 60 * 1000;
+const MIN_ALIVE_MS = 1000;
+const MAX_ALIVE_MS = 60_000;
 
 const invalid = () => new Error('Invalid cue');
 
@@ -36,17 +38,23 @@ const parsePlanned = (raw: unknown): PlannedSection => ({
   inMs: int((raw as Raw).inMs, 0, MAX_AHEAD_MS),
 });
 
-/** The sections after the next one: later and later. */
+/**
+ * The sections after the next one: later and later. None if anything is wrong with them: the plan is only for devices
+ * without connection, and no reason to lose what sounds now and next.
+ */
 function parseAhead(raw: unknown, next: PlannedSection | undefined): PlannedSection[] {
-  if (!next || !Array.isArray(raw) || raw.length > MAX_CUE_AHEAD) throw invalid();
-  const ahead = raw.map(parsePlanned);
-  if (ahead.some(({ inMs }, i) => inMs <= (ahead[i - 1] ?? next).inMs)) throw invalid();
-  return ahead;
+  if (!next || !Array.isArray(raw) || raw.length > MAX_CUE_AHEAD) return [];
+  try {
+    const ahead = raw.map(parsePlanned);
+    return ahead.some(({ inMs }, i) => inMs <= (ahead[i - 1] ?? next).inMs) ? [] : ahead;
+  } catch {
+    return [];
+  }
 }
 
-/** The cue in a request; throws if anything is wrong with it. */
+/** The cue in a request; throws if anything but its plan (`ahead`) is wrong with it. */
 export function checkCue(body: Raw): LiveCue {
-  const { play, sections = [], now, next, ahead } = body;
+  const { play, sections = [], now, next, ahead, aliveMs } = body;
   if (typeof play !== 'string' || !PLAY_ID.test(play) || !Array.isArray(sections) || sections.length > MAX_SECTIONS) {
     throw invalid();
   }
@@ -60,6 +68,7 @@ export function checkCue(body: Raw): LiveCue {
   if (body.start === true) Object.assign(cue, { start: true, sections: sections.map(parseSection) });
   if (now !== undefined) cue.now = parsePlayed(now);
   if (next !== undefined) cue.next = parsePlanned(next);
+  if (aliveMs !== undefined) cue.aliveMs = int(aliveMs, MIN_ALIVE_MS, MAX_ALIVE_MS);
   if (body.stop === true) {
     cue.stop = true;
   } else if (ahead !== undefined) {

@@ -157,6 +157,11 @@ export interface LiveCue {
   ahead?: PlannedSection[];
   /** The click has stopped. */
   stop?: true;
+  /**
+   * The sender promises another cue of this run within so many milliseconds. When none comes for three times as long,
+   * the server ends the run (src/lib/server/cueMemory.ts). Missing from older versions of ClickTrack.
+   */
+  aliveMs?: number;
 }
 
 export const MAX_CUE_AHEAD = 64;
@@ -165,6 +170,11 @@ export const MAX_CUE_AHEAD = 64;
 export interface StreamedCue extends LiveCue {
   /** When the server sent it, on the server's own steady clock (as in the event `ping`): it may arrive late. */
   sentAt?: number;
+  /**
+   * Only with `stop`: the server made it up because nothing came from the click any more. A later cue of the run makes
+   * it go on.
+   */
+  lost?: true;
   /**
    * Not a new cue but the latest one again, brought up to date, for a device that has just connected. Unless the click
    * has stopped it is a `start`. The device may know its `seq` already.

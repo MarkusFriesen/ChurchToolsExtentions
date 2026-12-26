@@ -37,7 +37,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     // the hub keeps the cue of a prepared event even if no device listens yet
     const keep = fromPage || (isHubMode() && (await readSnapshot(eventId)) !== null);
     const cue = parseCue(await readJsonObject(request, MAX_CUE_BYTES));
-    publishCue(eventId, cue, keep);
+    publishCue(eventId, cue, keep, keep ? (stop) => forwardCue(eventId, stop) : undefined);
     if (isHubMode()) noteCue();
     if (keep) forwardCue(eventId, cue);
     return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });

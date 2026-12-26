@@ -5,15 +5,16 @@
 // before it gets here (src/lib/client/liveSync/directPeers.ts); the room passes on what they need to connect.
 // Being in memory, it needs the app to run as one instance (one container), as it does.
 
+import { randomUUID } from 'node:crypto';
 import type {
   LiveCue, LiveSyncMove, LiveSyncPosition, LiveSyncPresence, LiveSyncSignal, LiveSyncView, LiveSyncViewChange,
   StreamedCue,
 } from '@/lib/liveTypes';
 import { messages } from '@/i18n/messages';
+import { CueMemory } from './cueMemory';
 import { renderText, type ServerText } from './http';
-import { rememberCue, replayCue, type LastCue } from './lastCue';
 
-export type SyncEventName = 'move' | 'state' | 'presence' | 'view' | 'signal' | 'cue' | 'ping';
+export type SyncEventName = 'hello' | 'move' | 'state' | 'presence' | 'view' | 'signal' | 'cue' | 'ping';
 
 interface SyncClient {
   id: string;
@@ -35,7 +36,7 @@ interface Room {
   /** Highest number of a page turn that a device has mentioned (LiveSyncMove.seq). */
   seq: number;
   /** Where the click track is, or that it has stopped, for devices that join later or again. */
-  cue?: LastCue | null;
+  click: CueMemory;
   /** Removes the room some time after the last device left. */
   expiry: ReturnType<typeof setTimeout> | null;
 }
@@ -48,8 +49,10 @@ const EMPTY_ROOM_TTL_MS = 3 * 60 * 60 * 1000;
 const MIN_MOVE_INTERVAL_MS = 80;
 
 // kept on globalThis so the rooms survive module reloads in development
-const store = globalThis as typeof globalThis & { __liveSyncRooms?: Map<number, Room> };
+const store = globalThis as typeof globalThis & { __liveSyncRooms?: Map<number, Room>; __liveSyncBoot?: string };
 const rooms: Map<number, Room> = (store.__liveSyncRooms ??= new Map());
+/** Names this process: after a restart its steady clock (performance.now) starts again. */
+const bootId = (store.__liveSyncBoot ??= randomUUID());
 
 /**
  * A rejected sync request; the route answers it as an HttpError with the same status and text. Its `message` is
@@ -82,6 +85,14 @@ function broadcast(room: Room, event: SyncEventName, data: unknown, except?: str
   }
 }
 
+function openRoom(eventId: number): Room {
+  const room: Room = {
+    clients: new Map(), state: null, seq: 0, expiry: null, click: new CueMemory((cue) => broadcast(room, 'cue', cue)),
+  };
+  rooms.set(eventId, room);
+  return room;
+}
+
 /** A device starts listening. Returns the function that removes it again. */
 export function joinRoom(
   eventId: number,
@@ -93,8 +104,7 @@ export function joinRoom(
   if (existing && existing.userId !== client.userId) throw new SyncError(403, (m) => m.invalidDeviceId);
   if (!room) {
     if (rooms.size >= MAX_ROOMS) throw new SyncError(503, (m) => m.tooManyRooms);
-    room = { clients: new Map(), state: null, seq: 0, expiry: null };
-    rooms.set(eventId, room);
+    room = openRoom(eventId);
   }
   if (room.expiry) {
     clearTimeout(room.expiry);
@@ -107,9 +117,11 @@ export function joinRoom(
   // after a restart of the app the room starts at 0, but the devices do not
   room.seq = Math.max(room.seq, seq);
   room.clients.set(client.id, entry);
+  // before anything with a time in it
+  entry.send('hello', bootId);
   if (room.state) entry.send('state', room.state);
   broadcast(room, 'presence', presence(room));
-  const cue = replayCue(room.cue ?? null);
+  const cue = room.click.replay();
   if (cue) entry.send('cue', cue);
 
   const joined = room;
@@ -183,18 +195,19 @@ export function publishView(eventId: number, clientId: string, userId: number, v
  * A cue of the click track goes to all devices of the event, and to the ones that connect while it is current. Without
  * a room (no device had the event open lately) nothing happens, unless `keep` is set: then the cue is remembered for
  * the first device that connects. The offline hub sets it for its prepared events, where the click may well start
- * before any device has joined, or right after a restart.
+ * before any device has joined, or right after a restart. `onLost` gets the stop that ends the run when its sender has
+ * fallen silent.
  */
-export function publishCue(eventId: number, cue: LiveCue, keep = false): void {
+export function publishCue(
+  eventId: number, cue: LiveCue, keep = false, onLost?: (stop: StreamedCue) => void,
+): void {
   let room = rooms.get(eventId);
   if (!room) {
     if (!keep || cue.stop || rooms.size >= MAX_ROOMS) return;
-    room = { clients: new Map(), state: null, seq: 0, expiry: null };
-    rooms.set(eventId, room);
+    room = openRoom(eventId);
     expireLater(eventId, room);
   }
-  room.cue = rememberCue(room.cue ?? null, cue);
-  broadcast(room, 'cue', { ...cue, sentAt: Math.round(performance.now()) } satisfies StreamedCue);
+  room.click.take(cue, onLost);
 }
 
 /** How many devices have the event open with page sync on. */

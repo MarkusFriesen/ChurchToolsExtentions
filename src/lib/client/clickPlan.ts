@@ -1,7 +1,9 @@
 // Which section of the click track the sheet has to show when: made from the cues of ClickTrack (LiveCue) and followed
-// by the clock alone, so that the pages also turn while no cue gets here. Pure functions; `at` is a time on the
-// device's steady clock (steadyClock.ts). useClickCues does the scrolling.
+// by the clock alone, so that the pages also turn while no cue gets here. Pure functions. All times are on the clock of
+// the server that sent the cue (liveSync/serverClock.ts): what the device knows about that clock gets better with the
+// messages, and so do the times of all sections to come. useClickCues does the scrolling.
 
+import { NO_ORDER, orderCue, QUIET_MS, type RunOrder } from "@/lib/clickRuns";
 import type { LiveCue, PlayedSection, StreamedCue } from "@/lib/liveTypes";
 
 /** The scrolling is over a second before the first click of the section; the rest is for the cue's way to here. */
@@ -9,19 +11,11 @@ const READY_BEFORE_MS = 1000 + 100;
 export const SCROLL_MS = 600;
 /** So long before its first click a section starts to move the sheet. */
 export const TURN_BEFORE_MS = READY_BEFORE_MS + SCROLL_MS;
-/** Runs of the click that are over; what still arrives from them is dropped. */
-const REMEMBERED_RUNS = 20;
-/** As on the server (lastCue.ts): a click that has said nothing for this long, and has no plan left, is over. */
-const QUIET_MS = 10 * 60_000;
 
 /** A section to come; `at`: its first click. */
 interface Turn { section: PlayedSection; at: number }
 
-export interface ClickRun {
-  /** The run of the click that leads, and its latest cue. */
-  play: string;
-  seq: number;
-  over: readonly string[];
+export interface ClickRun extends RunOrder {
   /** The song that is played; null: the click does not run. */
   song: Pick<LiveCue, "songId" | "arrangementId" | "position"> | null;
   /** The section that sounds; null during the count-in. */
@@ -36,10 +30,8 @@ export interface ClickRun {
 }
 
 export const NO_CLICK: ClickRun = {
-  play: "", seq: 0, over: [], song: null, now: null, turns: [], nowDone: false, nextDone: false, cueAt: 0,
+  ...NO_ORDER, song: null, now: null, turns: [], nowDone: false, nextDone: false, cueAt: 0,
 };
-
-const overWith = (over: readonly string[], play: string) => (play ? [...over, play].slice(-REMEMBERED_RUNS) : over);
 
 /** The run as it is at `at`: the latest section whose time has come sounds. */
 function goOn(run: ClickRun, at: number): ClickRun {
@@ -77,18 +69,17 @@ function carryOver(before: ClickRun, run: ClickRun, at: number): ClickRun {
  * After connecting again the server repeats its latest cue, brought up to date (`replay`). That one counts even if it
  * is the one this device has: it says where the click is by the server. If nothing has changed, the plan stays the
  * same and no section moves the sheet again. If this device has a newer one, the repeated one came late, too.
+ *
+ * `beforeAt`: this moment on the clock of the run before; another one if the server has restarted since.
  */
-export function takeCue(before: ClickRun, cue: StreamedCue, sentAt: number, at: number): ClickRun | null {
-  const { play, seq, songId, arrangementId, position, now, next, ahead = [] } = cue;
-  const sameRun = play === before.play;
-  if (sameRun) {
-    if (cue.replay ? seq < before.seq : seq <= before.seq) return null;
-  } else {
-    if (before.over.includes(play)) return null;
-    // the end of a run that does not lead; repeated by the server it means that no other one runs
-    if (cue.stop && !cue.replay) return { ...before, over: overWith(before.over, play) };
-  }
-  const head = { ...NO_CLICK, play, seq, over: sameRun ? before.over : overWith(before.over, before.play) };
+export function takeCue(
+  before: ClickRun, cue: StreamedCue, sentAt: number, at: number, beforeAt = at,
+): ClickRun | null {
+  const { songId, arrangementId, position, now, next, ahead = [] } = cue;
+  const taken = orderCue(before, cue);
+  if (!taken) return null;
+  if (!taken.leads) return { ...before, ...taken.order };
+  const head = { ...NO_CLICK, ...taken.order };
   if (cue.stop) return head;
   const run = goOn({
     ...head,
@@ -97,7 +88,7 @@ export function takeCue(before: ClickRun, cue: StreamedCue, sentAt: number, at: 
     turns: (next ? [next, ...ahead] : []).map(({ inMs, ...section }) => ({ section, at: sentAt + inMs })),
     cueAt: sentAt,
   }, at);
-  return sameRun ? carryOver(goOn(before, at), run, at) : run;
+  return cue.play === before.play ? carryOver(goOn(before, beforeAt), run, at) : run;
 }
 
 export interface Step {
@@ -127,4 +118,4 @@ export function nextStep(before: ClickRun, at: number): Step {
 }
 
 /** Page sync was switched off: the plan is dropped, the next cue makes a new one. */
-export const forgetPlan = ({ play, seq, over }: ClickRun): ClickRun => ({ ...NO_CLICK, play, seq, over });
+export const forgetPlan = ({ play, seq, lost, over }: ClickRun): ClickRun => ({ ...NO_CLICK, play, seq, lost, over });

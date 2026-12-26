@@ -1,23 +1,17 @@
 // Decides what a cue means for the slides: which section to show now, which one later. A pure function; the same rules
 // as on the devices (src/hooks/live/useClickCues.ts).
 
-import type { CueSection, LiveCue } from '@/lib/liveTypes';
+import { NO_ORDER, orderCue, type RunOrder } from '@/lib/clickRuns';
+import type { CueSection, StreamedCue } from '@/lib/liveTypes';
 
-/** Runs of the click that are over; what still arrives from them is dropped. */
-const REMEMBERED_RUNS = 20;
-
-export interface Run {
-  /** The run of the click that leads, and its latest cue. */
-  play: string;
-  seq: number;
-  over: readonly string[];
+export interface Run extends RunOrder {
   /** Section that sounds, by its place in the track. */
   now: number;
   /** Upcoming section whose slide is there already. */
   shown: number;
 }
 
-export const NO_RUN: Run = { play: '', seq: 0, over: [], now: -1, shown: -1 };
+export const NO_RUN: Run = { ...NO_ORDER, now: -1, shown: -1 };
 
 export interface Step {
   run: Run;
@@ -31,16 +25,14 @@ export interface Step {
   stop?: true;
 }
 
-const over = (run: Run, play: string) => (play ? [...run.over, play].slice(-REMEMBERED_RUNS) : run.over);
-
 /** What to do after `cue`; null if it came late. `leadMs`: so long before its first click a section is shown. */
-export function nextStep(before: Run, cue: LiveCue, leadMs: number): Step | null {
-  const { play, seq, now, next } = cue;
-  const newRun = play !== before.play;
-  if (newRun ? before.over.includes(play) : seq <= before.seq) return null;
-  // the end of a run that does not lead
-  if (newRun && cue.stop) return { run: { ...before, over: over(before, play) }, keep: true };
-  const run: Run = newRun ? { ...NO_RUN, play, seq, over: over(before, before.play) } : { ...before, seq };
+export function nextStep(before: Run, cue: StreamedCue, leadMs: number): Step | null {
+  const { now, next } = cue;
+  const taken = orderCue(before, cue);
+  if (!taken) return null;
+  if (!taken.leads) return { run: { ...before, ...taken.order }, keep: true };
+  const newRun = cue.play !== before.play;
+  const run: Run = { ...(newRun ? NO_RUN : before), ...taken.order };
   if (cue.stop) return { run, stop: true };
 
   const step: Step = { run };
