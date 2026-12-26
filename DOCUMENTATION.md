@@ -364,12 +364,12 @@ All errors are JSON `{ "error": "<message>" }`. A missing/expired session yields
 | `POST` | `/api/songbeamer/export` | `{ eventIds: number[] (1-10), fileName?: string }` | `200` `application/zip` as attachment: one event = the ChurchTools SongBeamer export as-is (`Schedule.col` + `.sng` files); several events = one ZIP with a folder per agenda |
 | `GET` | `/api/live/events` | `?from&to&days&tz` (ISO dates, max. 62 days; weekdays 0-6 comma-separated) | `200` events with at least one song in their agenda |
 | `GET` | `/api/live/events/[id]` | – | `200` the event and its songs in agenda order, each with its ChordPro text |
-| `GET` | `/api/live/sync/[id]` | `?client=<device id>` | `200` `text/event-stream`: `state` (the group's place, after connecting), `move` (another device turned the page), `view` (what another device sees changed), `presence` (devices following along and what they see), `signal` (another device wants to connect directly), `cue` (where the click track is), `ping` (every 2 s, with the time on the server's steady clock). `&seq=` highest number of a page turn the device knows, `&direct=1` if it supports direct connections |
+| `GET` | `/api/live/sync/[id]` | `?client=<device id>` | `200` `text/event-stream`: `hello` (first; names the server's process, by whose steady clock all times are), `state` (the group's place, after connecting), `move` (another device turned the page), `view` (what another device sees changed), `presence` (devices following along and what they see), `signal` (another device wants to connect directly), `cue` (where the click track is), `ping` (every 2 s, with the time on the server's steady clock). `&seq=` highest number of a page turn the device knows, `&direct=1` if it supports direct connections |
 | `POST` | `/api/live/sync/[id]` | `{ client, position, songId, index, block, line?, end?, view? }`, or only `{ client, view }`, or `{ client, to, signal }` for one other device (WebRTC offer/answer); `seq?` = number of the page turn, one that is not newer than the group's place is ignored; `view` = `{ position, songId, first, last, atStart, atEnd, place }` (first and last line on the screen, and the place of the group it belongs to) | `204`; the other devices of the event get a `move`, or a `view` (`409` if the device is not listening, `429` if page turns follow each other too fast) |
 | `GET` | `/api/live/offline` | – | `200` `{ canPrepare, copies: [{ id, savedAt, failed }] }`: the events saved on the server for the offline hub (`failed`: chord sheets that could not be loaded) |
 | `POST` | `/api/live/events/[id]/offline` | `{}` | `200` `{ id, savedAt, failed }`; saves the event with its chord sheets on the server for the offline hub; `403` no access, `404` no songs |
 | `GET` | `/hub/join` | `?code=&next=` | hub mode only: `303` to `next` (default `/live`) with a session cookie, or to `/login` if the code is wrong |
-| `POST` | `/api/live/cue/[id]` | for ClickTrack's server, with `Authorization: Bearer <CLICKTRACK_CUE_SECRET>` instead of a login: `{ songId, arrangementId, position, play, seq, start?, sections?, now?, next?, ahead?, stop? }` (`LiveCue` in `src/lib/liveTypes.ts`; max. 16 KB; `ahead`: the sections after `next`, at most 64, each later than the one before) | `204`; the devices in the event's group get a `cue`, if there are any (`401` wrong secret, `404` if the variable is not set). In hub mode also without the secret, with CORS, for a page of `HUB_CUE_ORIGINS` in a browser on the hub computer: `403` for any other origin or device, `404` if the event is not prepared |
+| `POST` | `/api/live/cue/[id]` | for ClickTrack's server, with `Authorization: Bearer <CLICKTRACK_CUE_SECRET>` instead of a login: `{ songId, arrangementId, position, play, seq, start?, sections?, now?, next?, ahead?, stop?, aliveMs? }` (`LiveCue` in `src/lib/liveTypes.ts`; max. 16 KB; `ahead`: the sections after `next`, at most 64, each later than the one before, otherwise the cue counts without them; `aliveMs`: 1000 to 60000, the next cue of the run comes within this time, see [Page cues from ClickTrack](#page-cues-from-clicktrack)) | `204`; the devices in the event's group get a `cue`, if there are any (`401` wrong secret, `404` if the variable is not set). In hub mode also without the secret, with CORS, for a page of `HUB_CUE_ORIGINS` in a browser on the hub computer: `403` for any other origin or device, `404` if the event is not prepared |
 | `GET` | `/api/hub/status` | hub mode only, for a page of `HUB_CUE_ORIGINS` in a browser on the hub computer | `200` `{ ok: true, events: [<ids of the prepared events>], freeShow: { state, failed, unmatched: [{ event, songs: [<titles>] }] } }` (`state`: `off`, `ok` or `unreachable`; `failed`: slides not shown since the start because FreeShow did not answer; `unmatched`: songs of upcoming events that FreeShow does not have); `403` for any other origin or device |
 | `GET` | `/api/chordpro` | `?q=` | `200` `{ items, total, fetchedAt }`: the first 100 ChordPro files the user may edit, from the last ChurchTools listing |
 | `GET` | `/api/chordpro/file` | `?song=&arrangement=&name=` | `200` the file's text and `version`; `403` without *edit songcategory* for its category, `404` if it is gone |
@@ -476,7 +476,7 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     │       ├── ctCache.ts             # in-memory cache for ChurchTools answers (refresh, 429, size limit)
     │       ├── serviceData.ts         # events, agendas, songs and files through the cache; who shares what
     │       ├── liveSync.ts            # page sync: the rooms
-    │       ├── liveCue.ts, lastCue.ts # page cues from ClickTrack: secret; the last one for late devices
+    │       ├── liveCue.ts, cueMemory.ts, lastCue.ts # page cues from ClickTrack: secret; sender gone; replay
     │       ├── hub/                   # offline hub: prepared events, pairing code, who is on the computer itself
     │       │   └── freeshow/          #   slides in FreeShow: its API, finding show and slide, timing
     │       ├── mappers.ts             # ChurchTools payloads -> shared types
@@ -530,7 +530,12 @@ Set up: the same secret in `CLICKTRACK_CUE_SECRET` here and in `EVENTSONG_CUE_SE
 - Cues go from ClickTrack's server to this one and from there to the devices. Both must be reachable; the direct
   connection in the Wi-Fi does not carry them.
 - A device that connects or reloads while the click runs gets the latest cue again, brought up to date. The server
-  forgets it 10 minutes after the last one.
+  forgets it when nothing has come for 10 minutes and the plan (below) has no section left; the devices end the song by
+  the same rule.
+- **If ClickTrack is gone** (its tab was closed, its computer has no network): a cue may say with `aliveMs` within which
+  time the next one comes. When none has come for three times as long, the server stops the song on all devices and in
+  FreeShow, as if the click had stopped; if ClickTrack is back, its next cue makes the song go on. Without `aliveMs`
+  (older versions of ClickTrack) the plan goes on to its end.
 
 ### When a device loses the connection
 
@@ -539,8 +544,10 @@ cue of the song turns its pages without the connection. All chord sheets of the 
 event is open; nothing is loaded when the song changes.
 
 - After about 6 seconds without a word from the server (at once if the browser says that the Wi-Fi is gone) the device
-  tries to connect again, about once a second. While the click runs, a small line at the top of the sheet says
-  *Following the plan, reconnecting …* (German: *Läuft nach Plan weiter, verbinde neu …*).
+  tries to connect again: after 0.2, 0.5, 1, 2 and then every 4 seconds, each up to 30 % shorter or longer so that the
+  devices do not all come at once, and at once when the browser says that the Wi-Fi is back. While the click runs, a
+  small line at the top of the sheet says *Following the plan, reconnecting …* (German: *Läuft nach Plan weiter,
+  verbinde neu …*).
 - Once connected again it gets the latest cue, brought up to date, and goes on by that. If nothing has changed, the
   sheet does not move. Cues that were stuck in the Wi-Fi count from the time they were sent, not from their arrival.
 - A page that comes back from the background, or an iPad that wakes up, goes straight to the section that sounds.
@@ -623,11 +630,32 @@ same cues as the chord sheets:
 2. Import the songs into FreeShow **from the same ChordPro files** as in ChurchTools. The name of the show must be the
    title of the song in ChurchTools or the `{title}` in its ChordPro file; capital letters, accents and punctuation do
    not matter.
-3. Start the hub with `HUB_FREESHOW_URL=http://localhost:5506`. The hub page says whether FreeShow answers, and which
+3. **Close FreeShow's ports to the network.** Its API has no password: without this step every device in the same Wi-Fi
+   can change what is on the projector. The hub needs the ports only on the computer itself, which stays possible.
+   - Windows, in a command prompt or PowerShell opened *as administrator*, once:
+
+     ```
+     netsh advfirewall firewall add rule name="FreeShow API local only" dir=in action=block protocol=TCP localport=5505,5506
+     ```
+
+     To undo it: `netsh advfirewall firewall delete rule name="FreeShow API local only"`.
+   - macOS, in the Terminal (the firewall in the system settings knows only whole apps, not ports):
+
+     ```bash
+     echo 'block in quick on ! lo0 proto tcp to any port { 5505, 5506 }' | sudo tee -a /etc/pf.conf
+     sudo pfctl -ef /etc/pf.conf
+     ```
+
+     macOS does not switch this filter on by itself: repeat the second line after each restart, and both after an update
+     of macOS that has reset the file.
+   - To check, open `http://<address of the computer>:5506` on an iPad: it must not answer.
+4. Start the hub with `HUB_FREESHOW_URL=http://localhost:5506`. The hub page says whether FreeShow answers, and which
    songs of the prepared events it does not have.
 
 - A song that starts shows its first section at once, every further slide comes one second before the section's first
   click (`HUB_FREESHOW_LEAD_MS`). When the click stops, the slide stays.
+- **Whoever takes the projector keeps it**: when somebody puts another show on the output during a song, or clears it,
+  the click changes no slide any more until the next song starts, which takes the projector again.
 - **The words decide, not the names of the slides**: the section is looked up in the chord sheet, then the slide that
   starts with the same words. Of several (a repeated chorus) the next one after the current slide is taken.
 - A section without words (intro, instrumental) moves the slides only if the show has exactly one slide for each section
@@ -636,8 +664,8 @@ same cues as the chord sheets:
   for the section, the slide stays as it is. FreeShow starts a new slide at every empty line; if a section has several,
   the click shows the first, and the others are turned by hand.
 - FreeShow never delays the iPads. If it does not answer, its slide is skipped and the next section tries again.
-- FreeShow's API has no password and other devices in the same network may reach it, too: let the firewall block ports
-  5505 and 5506 from outside. The hub itself needs them only on the computer.
+- Slides that are changed or moved in FreeShow while a song plays count from the next section on, if they were changed
+  at least about three seconds before it.
 
 ## Troubleshooting
 
