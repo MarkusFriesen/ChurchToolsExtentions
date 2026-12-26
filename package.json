@@ -7,7 +7,8 @@
     "build": "next build && node scripts/build-sw.mjs",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --import ./tests/register.mjs --test \"tests/**/*.test.ts\""
   },
   "dependencies": {
     "@churchtools/churchtools-client": "^1.7.3",
