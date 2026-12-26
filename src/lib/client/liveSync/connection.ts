@@ -7,35 +7,31 @@
 // page turn that is newer than the current place counts. All devices thus end up at the same place, whatever the order.
 
 import type {
-  LiveCue, LiveSyncMove, LiveSyncPeer, LiveSyncPosition, LiveSyncPresence, LiveSyncView, LiveSyncViewChange,
+  LiveSyncMove, LiveSyncPeer, LiveSyncPosition, LiveSyncPresence, LiveSyncView, LiveSyncViewChange, StreamedCue,
 } from "@/lib/liveTypes";
 import { DirectPeers, directSupported, type DirectSignal } from "./directPeers";
 import { isAfter, isCount, isPosition, isRecord, isView, stampOf } from "./messages";
+import { Retry, SILENT_MS, STALE_MS } from "./retry";
+import { ServerClock } from "./serverClock";
 import { ServerOutbox } from "./serverOutbox";
 import { openServerStream } from "./serverStream";
 import type { LiveSyncState, LiveSyncStatus } from "./state";
+import { steadyNow } from "./steadyClock";
 
 interface Handlers {
   move: (move: LiveSyncMove, initial: boolean) => void;
   view: (change: LiveSyncViewChange) => void;
-  cue: (cue: LiveCue) => void;
+  /** `sentAt`: when the server sent it, on this device's steady clock. */
+  cue: (cue: StreamedCue, sentAt: number) => void;
   /** The other devices that can be reached. */
   peers: (peers: LiveSyncPeer[]) => void;
   state: (state: LiveSyncState) => void;
 }
 
-/**
- * The server sends something at least every 5 s (PING_MS there); a stream this quiet is dead, even if it looks open.
- */
-const SILENT_MS = 15_000;
-const CONNECT_TIMEOUT_MS = 15_000;
-/** Back in the foreground: a stream this quiet is replaced right away. */
-const STALE_MS = 7_000;
-const RECONNECT_MS = [200, 500, 1_000, 2_000, 4_000];
-/** The server answered with an error (e.g. the session expired, the app is being updated). */
-const REFUSED_MS = [2_000, 5_000, 15_000];
 /** So long after the server's stream broke, the devices only reachable through it still count as there. */
 const GRACE_MS = 5_000;
+/** The stream counts as there for so long after it broke: mostly it is back by then, which is worth no notice. */
+const BLIP_MS = 1_500;
 /** A page turn nobody has seen is given up after this long; the device then joins the group where it is. */
 const UNSEEN_MOVE_MS = 10_000;
 /** A page turn is sent directly a second time, so a message lost in the Wi-Fi costs no more than this. */
@@ -48,8 +44,9 @@ export class LiveSyncConnection {
   /** The server has taken this device into the event. */
   private joined = false;
   private refused = false;
-  private attempt = 0;
+  private readonly retry = new Retry();
   private startedAt = 0;
+  private readonly clock = new ServerClock();
   private heardAt = 0;
   private lostAt = 0;
   private reconnect: ReturnType<typeof setTimeout> | undefined;
@@ -86,6 +83,7 @@ export class LiveSyncConnection {
     this.timer = setInterval(() => this.tick(), 1_000);
     document.addEventListener("visibilitychange", this.onVisible);
     window.addEventListener("online", this.onOnline);
+    window.addEventListener("offline", this.onOffline);
     this.connect();
   }
 
@@ -96,6 +94,7 @@ export class LiveSyncConnection {
     this.server.stop();
     document.removeEventListener("visibilitychange", this.onVisible);
     window.removeEventListener("online", this.onOnline);
+    window.removeEventListener("offline", this.onOffline);
     this.source?.close();
     this.direct.stop();
   }
@@ -129,14 +128,17 @@ export class LiveSyncConnection {
     this.startedAt = this.heardAt = Date.now();
     const query = new URLSearchParams({ client: this.id, seq: String(this.seq), direct: directSupported() ? "1" : "0" });
     const source = openServerStream(`/api/live/sync/${this.eventId}?${query}`, {
-      ping: () => { /* only shows that the stream is alive */ },
+      ping: (sentAt) => { this.clock.heard(sentAt, steadyNow()); },
       state: (move) => this.join(move),
       move: (move) => this.receive(move),
       view: (change) => {
         // a direct report came first and may be newer
         if (!this.direct.isOpen(change.id)) this.on.view(change);
       },
-      cue: (cue) => this.on.cue(cue),
+      cue: (cue) => {
+        const now = steadyNow();
+        this.on.cue(cue, cue.sentAt === undefined ? now : this.clock.heard(cue.sentAt, now));
+      },
       presence: (data) => this.presence(data),
       signal: ({ from, signal }) => void this.direct.receive(from, signal as DirectSignal),
     }, (stream) => {
@@ -159,15 +161,14 @@ export class LiveSyncConnection {
     if (this.joined) this.lostAt = Date.now();
     this.joined = false;
     this.refused = refused;
-    const waits = refused ? REFUSED_MS : RECONNECT_MS;
     clearTimeout(this.reconnect);
-    this.reconnect = setTimeout(() => this.connect(), waits[Math.min(this.attempt++, waits.length - 1)]);
+    this.reconnect = setTimeout(() => this.connect(), this.retry.nextWait(refused));
     this.changed();
   }
 
   private presence(data: LiveSyncPresence & { error?: string }): void {
     if (data.error) {
-      this.attempt = REFUSED_MS.length;
+      this.retry.turnedAway();
       this.lost(true);
       return;
     }
@@ -180,7 +181,7 @@ export class LiveSyncConnection {
     if (!this.joined) {
       this.joined = true;
       this.refused = false;
-      this.attempt = 0;
+      this.retry.connected(Date.now() - this.startedAt);
       this.connection++;
       this.server.flush();
     }
@@ -248,7 +249,7 @@ export class LiveSyncConnection {
 
   private tick(): void {
     const now = Date.now();
-    if (this.source && (this.joined ? now - this.heardAt > SILENT_MS : now - this.startedAt > CONNECT_TIMEOUT_MS))
+    if (this.source && (this.joined ? now - this.heardAt > SILENT_MS : now - this.startedAt > this.retry.timeout()))
       this.lost(false);
     this.direct.tick();
     this.changed();
@@ -265,9 +266,12 @@ export class LiveSyncConnection {
     if (!this.joined) this.connectNow();
   };
 
+  /** The Wi-Fi is gone: no need to wait until the stream has been quiet for long. */
+  private readonly onOffline = () => { if (this.joined) this.lost(false); };
+
   private connectNow(): void {
     if (this.joined) this.lostAt = Date.now();
-    this.attempt = 0;
+    this.retry.reset();
     this.connect();
   }
 
@@ -281,7 +285,8 @@ export class LiveSyncConnection {
     for (const id of open) if (!this.known.has(id)) peers.push({ id, name: this.names.get(id) ?? "" });
     const status: LiveSyncStatus = viaServer || open.length ? "live"
       : this.refused || navigator.onLine === false ? "offline" : "connecting";
-    const state: LiveSyncState = { status, direct: open.length, connection: this.connection };
+    const server = this.joined || (this.lostAt > 0 && Date.now() - this.lostAt < BLIP_MS);
+    const state: LiveSyncState = { status, server, direct: open.length, connection: this.connection };
     const key = JSON.stringify([state, peers.map((p) => p.id)]);
     if (key === this.sentState && !this.freshViews) return;
     this.sentState = key;

@@ -4,7 +4,7 @@
 // pages" is on.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { LiveCue, LiveSyncMove, LiveSyncPeer, LiveSyncPosition, LiveSyncView } from "@/lib/liveTypes";
+import type { LiveSyncMove, LiveSyncPeer, LiveSyncPosition, LiveSyncView, StreamedCue } from "@/lib/liveTypes";
 import { LiveSyncConnection } from "@/lib/client/liveSync/connection";
 import type { LiveSyncState } from "@/lib/client/liveSync/state";
 
@@ -13,13 +13,13 @@ interface Options {
   enabled: boolean;
   /** Another device moved (or, right after connecting, where the group is). */
   onMove: (move: LiveSyncMove, initial: boolean) => void;
-  /** The click track says which section comes next. */
-  onCue: (cue: LiveCue) => void;
+  /** The click track says which sections come when. `sentAt`: when it did, on this device's steady clock. */
+  onCue: (cue: StreamedCue, sentAt: number) => void;
   /** Whether a report is about the group's current place; a late one about an earlier place is dropped. */
   isCurrent: (view: LiveSyncView) => boolean;
 }
 
-const OFF: LiveSyncState = { status: "off", direct: 0, connection: 0 };
+const OFF: LiveSyncState = { status: "off", server: false, direct: 0, connection: 0 };
 
 function newClientId(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -56,7 +56,7 @@ export function useLiveSync({ eventId, enabled, onMove, onCue, isCurrent }: Opti
       view: ({ id, view }) => {
         if (isCurrentRef.current(view)) updatePeers((all) => all.map((p) => (p.id === id ? { ...p, view } : p)));
       },
-      cue: (cue) => onCueRef.current(cue),
+      cue: (cue, sentAt) => onCueRef.current(cue, sentAt),
       peers: (list) => updatePeers((all) => list.map((c) => {
         const known = all.find((k) => k.id === c.id)?.view;
         return known && !(c.view && isCurrentRef.current(c.view)) ? { ...c, view: known } : c;

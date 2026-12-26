@@ -28,9 +28,10 @@ export const dynamic = 'force-dynamic';
 
 /**
  * Keeps proxies from closing a quiet stream, and shows the device that it is alive: one that hears nothing for
- * 15 s (SILENT_MS in src/lib/client/liveSync/connection.ts) connects again.
+ * 6 s (SILENT_MS in src/lib/client/liveSync/retry.ts) connects again. It carries the time on the server's steady
+ * clock, by which a device can tell how late a cue arrived.
  */
-const PING_MS = 5_000;
+const PING_MS = 2_000;
 /** Safari holds back the first bytes of a stream until about 1 KB arrived: a comment of 2 KB opens it at once. */
 const OPENING_PADDING = `:${' '.repeat(2048)}\n\n`;
 
@@ -116,7 +117,7 @@ async function openStream(
         close();
         return;
       }
-      heartbeat = setInterval(() => send('ping', 0), PING_MS);
+      heartbeat = setInterval(() => send('ping', Math.round(performance.now())), PING_MS);
       request.signal.addEventListener('abort', close);
     },
     cancel() {
