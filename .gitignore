@@ -63,3 +63,6 @@ next-env.d.ts
 /ChurchToolsExtentions/
 /ChurchToolsExtentionsTests/
 /DownloadAllSongBeamerFiles/
+
+# deploy script with the real server's address (deploy/deploy.local.ps1)
+*.local.ps1
