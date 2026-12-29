@@ -1,4 +1,4 @@
-// Which events the Live list shows.
+// Which events the event list shows, on the download page and in Live.
 
 import { addDays, format, type Locale as DateFnsLocale } from "date-fns";
 import type { Messages } from "@/i18n/messages";
@@ -20,7 +20,7 @@ export const ymd = (d: Date) => format(d, "yyyy-MM-dd");
 export const dayName = (day: number, form: "EEEEEE" | "EEEE", locale: DateFnsLocale) =>
   format(new Date(2024, 0, 7 + day), form, { locale }); // 7 Jan 2024 is a Sunday
 
-export function filterSummary(f: EventFilter, t: Messages["live"]["events"], locale: DateFnsLocale): string {
+export function filterSummary(f: EventFilter, t: Messages["events"], locale: DateFnsLocale): string {
   const chosen = WEEKDAY_ORDER.filter((d) => f.days.includes(d)).map((d) => dayName(d, "EEEEEE", locale));
   return `${f.days.length === 7 ? t.allDays : chosen.join(", ")} · ${t.weeks(f.weeks)}`;
 }

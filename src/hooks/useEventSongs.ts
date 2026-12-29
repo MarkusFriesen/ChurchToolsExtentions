@@ -64,11 +64,10 @@ export function buildSongRows(
 }
 
 /** Loads agenda and songs of an event in parallel and derives the song rows. */
-export function useEventSongs(eventId: number | null) {
+export function useEventSongs(eventId: number) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
 
   useEffect(() => {
-    if (eventId === null) return;
     const controller = new AbortController();
 
     Promise.all([
@@ -89,11 +88,11 @@ export function useEventSongs(eventId: number | null) {
     return () => controller.abort();
   }, [eventId]);
 
-  const current = eventId !== null && loaded?.eventId === eventId ? loaded : null;
+  const current = loaded?.eventId === eventId ? loaded : null;
   const agenda = current?.agenda ?? null;
   const songs = current?.songs ?? NO_SONGS;
   const rows = useMemo(
-    () => (eventId === null ? [] : buildSongRows(eventId, agenda, songs)),
+    () => buildSongRows(eventId, agenda, songs),
     [eventId, agenda, songs],
   );
 
@@ -101,6 +100,6 @@ export function useEventSongs(eventId: number | null) {
     agenda,
     rows,
     error: current?.error ?? null,
-    loading: eventId !== null && current === null,
+    loading: current === null,
   };
 }

@@ -8,7 +8,7 @@ export type TourName = keyof Texts;
 
 /** Something on a page that a step points at. */
 export type TourMark =
-  | "calendar" | "day" | "download" | "live" | "settings"
+  | "download" | "live" | "settings"
   | "songs" | "select" | "pdf" | "songbeamer"
   | "events" | "filter"
   | "sheet" | "song-title" | "key" | "song-edit" | "song-settings"
@@ -16,7 +16,7 @@ export type TourMark =
   | "chord-files" | "reload-list"
   | "source" | "chord-line" | "save";
 
-/** Marks an element for the tour: `<Paper {...tourMark("calendar")}>`. */
+/** Marks an element for the tour: `<Paper {...tourMark("events")}>`. */
 export const tourMark = (mark: TourMark) => ({ "data-tour": mark });
 
 const at = (mark: TourMark) => `[data-tour="${mark}"]`;
@@ -33,11 +33,11 @@ export interface TourStep<Key extends string = string> {
 /** `ready`: what has to be on screen before the tour of the page begins. */
 export const TOURS: { [N in TourName]: { ready: string; steps: TourStep<keyof Texts[N] & string>[] } } = {
   download: {
-    ready: at("day"),
+    ready: at("events"),
     steps: [
       { key: "welcome" },
-      { key: "calendar", at: at("calendar") },
-      { key: "day", at: at("day") },
+      { key: "open", at: `${at("events")} > *` },
+      { key: "filter", at: at("filter") },
       { key: "live", at: at("live") },
       { key: "settings", at: at("settings") },
     ],
@@ -45,9 +45,9 @@ export const TOURS: { [N in TourName]: { ready: string; steps: TourStep<keyof Te
   songs: {
     ready: at("songs"),
     steps: [
-      { key: "select", at: at("select") },
       { key: "pdf", at: at("pdf") },
       { key: "songbeamer", at: at("songbeamer") },
+      { key: "select", at: at("select") },
     ],
   },
   events: {

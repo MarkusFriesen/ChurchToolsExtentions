@@ -20,9 +20,9 @@ interface EventFilterDialogProps {
   onClose: () => void;
 }
 
-/** Which weekdays and how many weeks ahead the Live list shows. */
+/** Which weekdays and how many weeks ahead the event list shows. */
 export default function EventFilterDialog({ open, filter, onChange, onClose }: EventFilterDialogProps) {
-  const { t: { live: { events: t } }, dateLocale } = useI18n();
+  const { t: { events: t }, dateLocale } = useI18n();
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth aria-labelledby="filter-title">

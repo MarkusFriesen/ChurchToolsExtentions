@@ -4,10 +4,10 @@ A standalone Next.js app in front of a ChurchTools instance, for the worship tea
 
 - Per-user ChurchTools login (username/password, including two-factor authentication with a TOTP code)
 - No credentials in config files or environment; the password is never stored or logged
-- Calendar with the days that have events, the events of the selected day, and the songs of the event's agenda
+- The upcoming events with songs, with the same list and filter as in Live (weekdays and weeks ahead); an event opens its songs right below it
 - For each song the PDF of the **planned arrangement** is used, in **agenda order**; all songs are preselected
 - One click merges the selected PDFs into a single PDF that you can import into your song app or PDF viewer
-- **SongBeamer export**: the "SongBeamer ZIP" button in the header of an event's song list downloads its agenda as a ZIP with the SongBeamer schedule (`Schedule.col`) and the `.sng` files of all planned songs. This replaces the "today's agendas" step of the old `DownloadAllSongBeamerFiles` tool.
+- **SongBeamer export**: the "SongBeamer ZIP" button above an event's songs downloads its agenda as a ZIP with the SongBeamer schedule (`Schedule.col`) and the `.sng` files of all planned songs. This replaces the "today's agendas" step of the old `DownloadAllSongBeamerFiles` tool.
 - **Song synchronization** (settings page, successor of the .NET `DownloadAllSongBeamerFiles` tool): mirrors all song files (default `.sng`) from ChurchTools into a folder on the server, using the logged-in user's session; the page says at a glance whether everything is in sync and lists the exceptions grouped by status; uploads are limited to users who may edit songs in ChurchTools
 - **Live** (`/live`, also the start page of the installed app): lists the events with songs (filter: weekdays and weeks ahead, default all days and 4 weeks). While the list loads, or if it cannot be loaded (poor connection, server error), the events saved on the device are listed, so they can be opened at once. An event opens as chord sheets, all songs in agenda order side by side; a long song scrolls down. On a wide screen (an iPad in landscape, a laptop) a song that is taller than the screen is laid out in columns side by side if it then fits on the screen without scrolling; a column is never narrower than the song's widest line, so the lines wrap no more than in one column. Swipe sideways to change songs, or use a Bluetooth page turner / footswitch (arrow keys, Page Up/Down or Space): it scrolls the song down by a screen and, at its end, moves on to the next song. Since iPadOS 18, pedals like the Lekato (CubeTurner chip) deliver their keys only to a focused text field, so the song view keeps a hidden one focused (a tap on the sheet sets it again); the settings have a footswitch test that lists every input that arrives. The sheets are rendered from the songs' ChordPro files (`.cho`, `.chordpro`, `.chopro`, `.crd`) in ChurchTools: the planned arrangement's file first, else the default or any other arrangement's. The top bar shows the song, tempo and time; its "Key" button (German: "Tonart") moves the chords into another key and shows the capo with which those chords still sound in the song's key (the planned key, else the file's): a song in F shown in E is capo 1. The settings button holds the text size and the song's details (authors, arrangement, copyright). "Sync pages" in the settings (German: "Seite synchronisieren") (off by default, per device) lets everyone who has the same event open and switched it on follow one another: whoever turns the page (footswitch, swipe, scroll, song list) moves the others to the same song and line, and a device that joins lands where the group is. Screens of different sizes stay together: every device reports which lines it sees, and a page turn (footswitch) goes only as far as the device that sees the least can follow. A larger screen that is already at the end of the song stays there while the others move on, and the next song comes only once everyone has reached the end; a swipe to the next song turns the page for the group until then. The song list, the dots and the arrow buttons at the bottom still jump to a song at once. Where somebody sees less than this device, small, faint badges with the person's name at the right edge show where their screen starts (line on top of the badge) and ends (line below it). It uses Server-Sent Events and keeps the rooms in the server process's memory, so the app must run as one instance (as the single container does). With [ClickTrack](#page-cues-from-clicktrack) connected, the click track of a song turns these devices' pages, too. The key choice, the text size, the sync switch and the filter are kept on the device; opened events are saved on the device too, so they open offline.
 - **Installable app (PWA)**: manifest, icons and a service worker (`scripts/sw.src.js`, built into `public/sw.js` by `npm run build`) that keeps the Live section on the device. Install hints for Chrome/Edge/Android and iPhone/iPad, and an update banner, are shown in the Live event list. Icons: `node scripts/make-icons.mjs`.
@@ -18,7 +18,7 @@ A standalone Next.js app in front of a ChurchTools instance, for the worship tea
  Browser                      Next.js server (Node)                         ChurchTools
 +-----------------+          +---------------------------------------+     +----------------+
 | React UI (MUI)  |  HTTPS   | API routes  /api/*                    |     | /api/login     |
-| calendar, songs | <------> | @churchtools/churchtools-client (REST)| <-> | /api/events/.. |
+| events, songs   | <------> | @churchtools/churchtools-client (REST)| <-> | /api/events/.. |
 |                 |          | pdf-lib (merge)                       |     | file downloads |
 +-----------------+          | iron-session (encrypted cookie)       |     +----------------+
                              +---------------------------------------+
@@ -149,7 +149,7 @@ the language of the request; warnings of the background synchronization are stor
 user reads them in their own.
 
 The texts live in `src/i18n/messages/<language>/<area>.ts` (areas: `common`, `header`, `login`, `download`,
-`live`, `settings`, `chordEditor`, `tour`, `server`). English defines the shape; TypeScript reports every text a language is missing.
+`events`, `live`, `settings`, `chordEditor`, `tour`, `server`). English defines the shape; TypeScript reports every text a language is missing.
 A text with values is a function, e.g. `songOf(i, n)` gives "Song 2/5", so plurals and word
 order belong to each language. To add a language: copy `src/i18n/messages/en`, translate it, and add it to
 `LOCALES` and `LOCALE_NAMES` in `src/i18n/config.ts` and to `messages` in `src/i18n/messages/index.ts`.
@@ -370,7 +370,6 @@ All errors are JSON `{ "error": "<message>" }`. A missing/expired session yields
 | `POST` | `/api/auth/totp` | `{ code }` (6-8 digits) | `200` `{ status: "success", user }`; `400` if no 2FA login is pending; `401` on a wrong code |
 | `POST` | `/api/auth/logout` | – | `204`, session destroyed |
 | `GET` | `/api/auth/me` | – | `200` `{ user }` or `401` |
-| `GET` | `/api/events` | `?from=YYYY-MM-DD&to=YYYY-MM-DD` (both required, max. 62 days) | `200` list of events `{ id, name, description, startDate, endDate }` (all pages) |
 | `GET` | `/api/events/{id}/agenda` | – | `200` agenda with items (and song references); `404 {"error":"No agenda"}` |
 | `GET` | `/api/events/{id}/songs` | – | `200` songs with arrangements and files; `[]` if the event has no agenda |
 | `POST` | `/api/songs/merge` | `{ fileUrls: string[], fileNames?: string[], fileName?: string }` | `200` `application/pdf` as attachment (`songs.pdf` if no name is given) |
@@ -440,13 +439,14 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
 └── src/
     ├── app/                           # pages and route handlers; they only parse, check and call src/lib/server
     │   ├── layout.tsx, providers.tsx  # root layout, MUI theme/cache providers
-    │   ├── page.tsx                   # main page (calendar, events, songs)
+    │   ├── page.tsx                   # main page (events and their songs to download)
     │   ├── live/, login/, settings/   # Live, login, settings (chords/page.tsx: chord sheet editor)
     │   └── api/                       # route handlers (see API reference)
     ├── components/                    # React UI, one component per file; the ones of the main page are here
+    │   ├── events/                    # list of upcoming events with its filter (main page and Live)
     │   ├── login/                     # LoginCard, LoginForm and its fields
     │   ├── live/                      # LiveApp, LiveContent
-    │   │   ├── events/                #   list of events and its filter
+    │   │   ├── events/                #   the event list of Live
     │   │   ├── setlist/               #   the open event: bars, song slides, key picker, footswitch test
     │   │   ├── sheet/                 #   one chord sheet: sections, lines, columns, marks of the other devices
     │   │   ├── settings/              #   menu of the song view: details, text size, page sync

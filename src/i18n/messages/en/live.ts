@@ -1,35 +1,13 @@
 import type { CueKind } from "@/lib/pageCue";
 
-/** Texts of the live area: the event list, the song view with its settings, key picker and footswitch test. */
+/** Texts of the live area: installing the app, the song view with its settings, key picker and footswitch test. */
 export const live = {
   /** date-fns patterns. */
   dateFormats: {
     /** Event in the subtitle of the song view. */
     event: "EEE d MMM, HH:mm",
-    /** Weekday and time of an event in the event list. */
-    eventRow: "EEEE, HH:mm",
     /** When the saved copy of an event was fetched. */
     savedAt: "d MMM, HH:mm",
-  },
-  events: {
-    allDays: "All days",
-    weeks: (n: number) => `${n} ${n === 1 ? "week" : "weeks"}`,
-    filterLabel: (summary: string) => `Filter: ${summary}`,
-    offline: "Offline: only the events saved on this device.",
-    emptyOffline: "No events saved on this device.",
-    empty: (weeks: number) => `No events with songs in the next ${weeks} ${weeks === 1 ? "week" : "weeks"}.`,
-    listLabel: "Events",
-    unnamed: "Untitled event",
-    songCount: (n: number) => `${n} ${n === 1 ? "song" : "songs"}`,
-    saved: "Available offline",
-    filter: {
-      title: "Filter events",
-      weekdays: "Weekdays",
-      allDays: "All days",
-      weeksAhead: "Weeks ahead",
-      reset: "Default",
-      done: "Done",
-    },
   },
   pwa: {
     later: "Later",

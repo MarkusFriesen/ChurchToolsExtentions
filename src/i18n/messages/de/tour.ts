@@ -19,8 +19,8 @@ export const tour: typeof en = {
         title: "Willkommen bei Songs",
         text: "Ein kurzer Rundgang. Jede Seite stellt sich vor, wenn du sie zum ersten Mal öffnest.",
       },
-      calendar: { title: "Tag wählen", text: "Tage mit Events sind fett." },
-      day: { title: "Event wählen", text: "Die Lieder des Ablaufplans erscheinen dann darunter, bereit zum Herunterladen." },
+      open: { title: "Event wählen", text: "Seine Lieder öffnen sich direkt darunter, bereit zum Herunterladen." },
+      filter: { title: "Tage und Wochen", text: "Wähle, welche Wochentage und wie viele Wochen die Liste zeigt." },
       live: { title: header.sections.live, text: "Dieselben Lieder als Akkordblätter für die Bühne, auch offline." },
       settings: {
         title: header.settings,
@@ -28,9 +28,9 @@ export const tour: typeof en = {
       },
     },
     songs: {
-      select: { title: "Lieder wählen", text: "Alle sind angehakt. Entferne den Haken bei Liedern, die du nicht brauchst." },
-      pdf: { title: "Herunterladen", text: "Ein PDF mit allen angehakten Liedern, in der Reihenfolge des Ablaufplans." },
+      pdf: { title: "PDF", text: "Ein PDF mit allen angehakten Liedern, in der Reihenfolge des Ablaufplans." },
       songbeamer: { title: download.songs.songBeamer, text: "Der Ablaufplan mit allen Liedern, zum Öffnen in SongBeamer." },
+      select: { title: "Lieder wählen", text: "Alle sind angehakt. Entferne den Haken bei Liedern, die du nicht brauchst." },
     },
     events: {
       open: { title: "Event wählen", text: "Öffne es einmal, solange du online bist. Danach geht es auch ohne Netz." },

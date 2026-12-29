@@ -20,8 +20,8 @@ export const tour = {
         title: "Welcome to Songs",
         text: "A short tour. Every page shows you around the first time you open it.",
       },
-      calendar: { title: "Choose a day", text: "Days with events are bold." },
-      day: { title: "Choose an event", text: "The songs of its agenda then appear below, ready to download." },
+      open: { title: "Choose an event", text: "Its songs open right below it, ready to download." },
+      filter: { title: "Days and weeks", text: "Choose which weekdays are listed, and how many weeks ahead." },
       live: { title: header.sections.live, text: "The same songs as chord sheets for the stage, also offline." },
       settings: {
         title: header.settings,
@@ -29,9 +29,9 @@ export const tour = {
       },
     },
     songs: {
-      select: { title: "Choose songs", text: "Everything is ticked. Untick what you do not need." },
-      pdf: { title: "Download", text: "One PDF with all ticked songs, in the order of the agenda." },
+      pdf: { title: "PDF", text: "One PDF with all ticked songs, in the order of the agenda." },
       songbeamer: { title: download.songs.songBeamer, text: "The agenda with all its songs, to open in SongBeamer." },
+      select: { title: "Choose songs", text: "Everything is ticked. Untick what you do not need." },
     },
     events: {
       open: { title: "Choose an event", text: "Open it once while online. After that it also opens without a network." },

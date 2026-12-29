@@ -64,12 +64,12 @@ Key, tempo and time missing at the top of a file are filled in from the song's a
 
 ### 📄 Song PDFs in one file
 
-Choose a day in the calendar, pick the event, and download the PDFs of the **planned arrangements** of
+Tap one of the upcoming services: its songs open right below it. Download the PDFs of the **planned arrangements** of
 its songs, merged into **one PDF** in agenda order, ready for forScore, OnSong or any PDF viewer.
 
 ### 📽️ SongBeamer export
 
-One button in the header of an event's song list downloads a ZIP with the SongBeamer schedule
+One button next to the PDF download downloads a ZIP with the SongBeamer schedule
 (`Schedule.col`) and the `.sng` files of all planned songs.
 
 ### 🔄 Song folder sync

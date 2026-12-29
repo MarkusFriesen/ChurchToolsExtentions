@@ -30,7 +30,7 @@ export default async function Home() {
     <TourProvider userId={user.id}>
     <Box sx={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
       <AppHeader user={user} />
-      <Container maxWidth="lg" component="main" sx={{ flexGrow: 1 }}>
+      <Container maxWidth="md" component="main" sx={{ flexGrow: 1 }}>
         <Box sx={{ py: { xs: 2, sm: 4 } }}>
           <Suspense fallback={<LinearProgress />}>
             <SongDownloader />

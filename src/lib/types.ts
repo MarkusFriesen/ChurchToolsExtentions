@@ -1,5 +1,4 @@
 export interface SessionUser { id: number; firstName: string; lastName: string; }
-export interface CtEvent { id: number; name: string; description?: string | null; startDate: string; endDate: string; }
 export interface AgendaItemSong { songId: number; arrangementId: number; title?: string; arrangement?: string; }
 export interface AgendaItem {
   id: number;

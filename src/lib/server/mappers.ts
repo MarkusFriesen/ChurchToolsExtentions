@@ -1,18 +1,8 @@
-import type { Agenda, AgendaItem, Arrangement, ArrangementFile, CtEvent, Song } from '@/lib/types';
+import type { Agenda, AgendaItem, Arrangement, ArrangementFile, Song } from '@/lib/types';
 import { asArray, isObject, str, type Raw } from './raw';
 
 const optStr = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-
-export function toCtEvent(raw: Raw): CtEvent {
-  return {
-    id: num(raw.id),
-    name: str(raw.name),
-    description: optStr(raw.description),
-    startDate: str(raw.startDate),
-    endDate: str(raw.endDate),
-  };
-}
 
 function toAgendaItem(raw: Raw): AgendaItem {
   const item: AgendaItem = {
