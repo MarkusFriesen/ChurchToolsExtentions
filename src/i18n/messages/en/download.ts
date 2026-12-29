@@ -5,14 +5,15 @@ export const download = {
     dayFormat: "EEEE, d MMMM yyyy",
     heading: (day: string) => `Events on ${day}`,
     none: "There are no events on this day.",
+    /** Button on a day without events: leads to the next day that has some. */
+    nextFormat: "EEEE, d MMMM",
+    next: (day: string) => `Next event: ${day}`,
     time: (time: string) => time,
   },
   songs: {
-    chooseEvent: "Choose an event to see the songs of its agenda.",
     noAgenda: "This event has no agenda.",
     noSongs: (agenda: string) => `No songs are planned in the agenda “${agenda}”.`,
     songBeamer: "SongBeamer ZIP",
-    songBeamerTitle: "Agenda (Schedule.col) with all songs as .sng files, to open directly in SongBeamer",
     songBeamerLabel: (agenda: string) => `Download SongBeamer ZIP for “${agenda}”`,
     selectAll: "Select all",
     noPdf: "No PDF available",

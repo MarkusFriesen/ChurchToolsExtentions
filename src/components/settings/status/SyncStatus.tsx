@@ -11,6 +11,7 @@ import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
 import SyncIcon from "@mui/icons-material/Sync";
 import type { SyncOverview } from "@/lib/syncTypes";
+import { tourMark } from "@/lib/client/tourSteps";
 import { useT } from "@/i18n/client";
 import { useFormat } from "../format";
 import LastRun from "./LastRun";
@@ -44,7 +45,7 @@ export default function SyncStatus({ overview, busy, error, onSync, onCancel }: 
     : texts.details;
 
   return (
-    <Paper component="section" aria-labelledby="sync-status-headline" sx={{ p: { xs: 2, sm: 3 } }}>
+    <Paper {...tourMark("sync")} component="section" aria-labelledby="sync-status-headline" sx={{ p: { xs: 2, sm: 3 } }}>
       <Box
         sx={{
           display: "flex",
@@ -77,7 +78,7 @@ export default function SyncStatus({ overview, busy, error, onSync, onCancel }: 
                   {" "}
                   {/* the separator wraps together with the link */}
                   <Box component="span" sx={{ whiteSpace: "nowrap" }}>
-                    {"· "}
+                    {summary.meta && "· "}
                     <Link
                       component="button"
                       type="button"

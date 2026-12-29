@@ -5,6 +5,7 @@ import ButtonBase from "@mui/material/ButtonBase";
 import Typography from "@mui/material/Typography";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { colors } from "@/theme";
+import { tourMark } from "@/lib/client/tourSteps";
 import { useT } from "@/i18n/client";
 import { BAR_FADE, BAR_MOTION } from "./barMotion";
 
@@ -25,6 +26,7 @@ export default function SongTitleButton(props: SongTitleButtonProps) {
 
   return (
     <ButtonBase
+      {...tourMark("song-title")}
       onClick={(e) => onOpen(e.currentTarget)}
       disabled={!hasSongs}
       aria-haspopup="menu"

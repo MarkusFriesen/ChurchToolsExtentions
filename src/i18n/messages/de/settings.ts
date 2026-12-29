@@ -48,7 +48,6 @@ export const settings: typeof en = {
     failed: "Synchronisierung fehlgeschlagen",
     unknownError: "Unbekannter Fehler",
     never: "Noch nicht synchronisiert",
-    neverHint: (types: string) => `Lädt alle Liederdateien (${types}) aus ChurchTools in den Speicher auf dem Server.`,
     checked: (when: string) => `Abgeglichen mit ChurchTools ${when}`,
     allInSync: "Alles synchron",
     differing: (n: number, differing: string, all: string) => `${differing} von ${all} Dateien ${n === 1 ? "weicht" : "weichen"} ab`,
@@ -85,12 +84,12 @@ export const settings: typeof en = {
   },
 
   fileStatus: {
-    conflict: { label: "Konflikt", description: "Lokal und in ChurchTools geändert" },
-    "local-changed": { label: "Lokal geändert", description: "Die Datei im Speicher weicht von der geladenen Version ab" },
-    "remote-newer": { label: "In ChurchTools neuer", description: "In ChurchTools gibt es eine neuere Version" },
-    "remote-only": { label: "Nur in ChurchTools", description: "Noch nicht in den Speicher geladen" },
-    "local-only": { label: "Nur lokal", description: "Nicht (mehr) in ChurchTools vorhanden" },
-    "in-sync": { label: "Synchron", description: "Lokal und in ChurchTools gleich" },
+    conflict: "Konflikt",
+    "local-changed": "Lokal geändert",
+    "remote-newer": "In ChurchTools neuer",
+    "remote-only": "Nur in ChurchTools",
+    "local-only": "Nur lokal",
+    "in-sync": "Synchron",
   },
 
   files: {
@@ -128,7 +127,6 @@ export const settings: typeof en = {
   options: {
     title: "Optionen",
     fileTypes: "Dateitypen",
-    extensionsHint: "Nur Dateien mit diesen Endungen werden synchronisiert und angezeigt. Standard ist .sng (SongBeamer).",
     extensionLabel: "Endung",
     invalidExtension: "Eine Endung besteht aus Punkt und 1–10 Buchstaben oder Ziffern, z. B. .sng",
     add: "Hinzufügen",
@@ -138,7 +136,6 @@ export const settings: typeof en = {
     catalog: "ChurchTools-Liste",
     catalogLoaded: (_n: number, formatted: string) => `${formatted} Dateien, geladen`,
     catalogNotLoaded: "Noch nicht geladen.",
-    reloadHint: "Neu laden vergleicht den Speicher mit ChurchTools, ohne Dateien herunterzuladen.",
     reload: "Liste neu laden",
   },
 

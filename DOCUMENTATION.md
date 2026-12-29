@@ -149,10 +149,23 @@ the language of the request; warnings of the background synchronization are stor
 user reads them in their own.
 
 The texts live in `src/i18n/messages/<language>/<area>.ts` (areas: `common`, `header`, `login`, `download`,
-`live`, `settings`, `server`). English defines the shape; TypeScript reports every text a language is missing.
+`live`, `settings`, `chordEditor`, `tour`, `server`). English defines the shape; TypeScript reports every text a language is missing.
 A text with values is a function, e.g. `songOf(i, n)` gives "Song 2/5", so plurals and word
 order belong to each language. To add a language: copy `src/i18n/messages/en`, translate it, and add it to
 `LOCALES` and `LOCALE_NAMES` in `src/i18n/config.ts` and to `messages` in `src/i18n/messages/index.ts`.
+
+## The tour for new users
+
+Every page introduces itself the first time a person opens it on a device: two to six short steps, drawn by
+[driver.js](https://driverjs.com). The pages themselves carry no explaining subtitles, so what a control does belongs here.
+
+- *Skip tour* (or Escape) turns it off on all pages. **Settings → Show the tour again**, also in the song view's
+  settings, starts it from the beginning.
+- What a person has seen is kept on the device (IndexedDB, per ChurchTools user), nothing is sent to the server.
+- A step is left out when the thing it points at is not on the screen, e.g. without the permission for it.
+- **Add a step:** mark the element with `{...tourMark("name")}`, add the step to `TOURS` in
+  `src/lib/client/tourSteps.ts` and its texts to `src/i18n/messages/{en,de}/tour.ts`.
+- **Show it to everyone again:** raise the number in `tour-v1` in `src/lib/client/tour.ts`.
 
 ## Configuration
 
@@ -442,7 +455,8 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     │   │   ├── sections/, status/     #   parts of the page, state of the synchronization
     │   │   ├── files/                 #   file list (virtualized, grouped by status)
     │   │   └── options/               #   options dialog
-    │   └── chordpro/                  # chord sheet editor
+    │   ├── chordpro/                  # chord sheet editor
+    │   └── tour/                      # the tour for new users: provider, restart button, driver.js and its look
     ├── hooks/                         # state and behavior of the components, one hook per file
     │   ├── live/                      #   page turning, gestures, keys, text size, page sync
     │   └── settings/                  #   sync job, file groups (server-side paging), file actions

@@ -1,8 +1,6 @@
 /** Texts of the chord sheet editor (settings) and its list of files. */
 export const chordEditor = {
   title: "Chord sheets",
-  /** On the settings page, above the button that opens the list. */
-  intro: "Correct chords, lyrics and headings of the ChordPro files in ChurchTools.",
   open: "Edit chord sheets",
   noPermission: "Only people who may edit song categories in ChurchTools can edit chord sheets.",
 
@@ -12,7 +10,7 @@ export const chordEditor = {
   loadList: "Load list",
   reloadList: "Reload list",
   searchPlaceholder: "Search song or file",
-  firstOf: (shown: string, total: string) => `The first ${shown} of ${total} files. Search to find others.`,
+  firstOf: (shown: string, total: string) => `First ${shown} of ${total} files`,
   noFiles: "There are no ChordPro files (.cho or .chordpro) in ChurchTools that you may edit.",
 
   // --- editor ---
@@ -21,7 +19,7 @@ export const chordEditor = {
   saved: (name: string) => `“${name}” saved to ChurchTools.`,
   restored: "Your unsaved changes were restored.",
   detailNames: { key: "Key", tempo: "Tempo", time: "Time" },
-  detailsAdded: (details: string) => `Added from ChurchTools because the file did not state it: ${details}. Save to keep it in the file.`,
+  detailsAdded: (details: string) => `Added from ChurchTools: ${details}. Save to keep it in the file.`,
   checkKey: (added: string, other: string) =>
     `Check the key: the chords seem to be written in ${other}. If they are, enter ${other} instead of ${added}, otherwise Live transposes the song wrongly.`,
   discard: "Discard",

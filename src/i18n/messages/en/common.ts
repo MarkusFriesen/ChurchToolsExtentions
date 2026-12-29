@@ -8,5 +8,4 @@ export const common = {
   loading: "Loading …",
   language: "Language",
   languageAuto: (browserLanguage: string) => `Automatic (browser: ${browserLanguage})`,
-  languageHint: "Without a choice, the app follows the language of your browser.",
 };

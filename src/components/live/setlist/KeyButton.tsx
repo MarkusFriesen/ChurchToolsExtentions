@@ -6,6 +6,7 @@ import TuneIcon from "@mui/icons-material/Tune";
 import { keyName } from "@/lib/chordpro/music";
 import type { PreparedSong, ResolvedKeys } from "@/lib/chordpro/sheet";
 import { colors } from "@/theme";
+import { tourMark } from "@/lib/client/tourSteps";
 import { useT } from "@/i18n/client";
 
 interface KeyButtonProps {
@@ -22,6 +23,7 @@ export default function KeyButton({ prepared, keys, onOpen }: KeyButtonProps) {
 
   return (
     <Button
+      {...tourMark("key")}
       variant="outlined"
       size="small"
       startIcon={<TuneIcon />}

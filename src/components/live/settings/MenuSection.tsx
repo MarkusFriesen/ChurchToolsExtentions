@@ -6,7 +6,7 @@ import Typography from "@mui/material/Typography";
 export default function MenuSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Box sx={{ p: 2 }}>
-      <Typography variant="overline" color="text.secondary" component="h2">{title}</Typography>
+      <Typography variant="subtitle2" component="h2" sx={{ mb: 1 }}>{title}</Typography>
       {children}
     </Box>
   );

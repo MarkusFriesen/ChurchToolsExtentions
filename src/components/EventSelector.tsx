@@ -2,11 +2,13 @@
 
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import LinearProgress from "@mui/material/LinearProgress";
 import ButtonBase from "@mui/material/ButtonBase";
 import Typography from "@mui/material/Typography";
 import { format } from "date-fns";
 import { eventStart } from "@/lib/client/dates";
+import { tourMark } from "@/lib/client/tourSteps";
 import { colors } from "@/theme";
 import type { CtEvent } from "@/lib/types";
 import { useI18n } from "@/i18n/client";
@@ -18,6 +20,9 @@ interface EventSelectorProps {
   error: string | null;
   selectedEventId: number | null;
   onSelect: (eventId: number) => void;
+  /** On a day without events: the next day that has some, if one is known. */
+  nextDay: Date | null;
+  onSelectDay: (day: Date) => void;
 }
 
 export default function EventSelector({
@@ -27,12 +32,14 @@ export default function EventSelector({
   error,
   selectedEventId,
   onSelect,
+  nextDay,
+  onSelectDay,
 }: EventSelectorProps) {
   const { t, dateLocale } = useI18n();
   const heading = t.download.events.heading(format(day, t.download.events.dayFormat, { locale: dateLocale }));
 
   return (
-    <Box>
+    <Box {...(loading ? undefined : tourMark("day"))}>
       <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
         {heading}
       </Typography>
@@ -43,7 +50,14 @@ export default function EventSelector({
         </Alert>
       )}
       {!loading && !error && events.length === 0 && (
-        <Typography color="text.secondary">{t.download.events.none}</Typography>
+        <>
+          <Typography color="text.secondary">{t.download.events.none}</Typography>
+          {nextDay && (
+            <Button variant="outlined" onClick={() => onSelectDay(nextDay)} sx={{ mt: 1.5 }}>
+              {t.download.events.next(format(nextDay, t.download.events.nextFormat, { locale: dateLocale }))}
+            </Button>
+          )}
+        </>
       )}
       <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
         {events.map((event) => {

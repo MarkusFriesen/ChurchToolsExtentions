@@ -4,7 +4,6 @@ export const header = {
   sectionsLabel: "Sections",
   home: "To the song selection",
   settings: "Settings",
-  settingsTooltip: "Settings and song synchronization",
   logout: "Sign out",
   pageTitles: {
     download: "Event Song Downloader",

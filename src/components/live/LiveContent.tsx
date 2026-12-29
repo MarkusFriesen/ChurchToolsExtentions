@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import Box from "@mui/material/Box";
 import Container from "@mui/material/Container";
 import AppHeader from "@/components/AppHeader";
+import TourProvider from "@/components/tour/TourProvider";
 import { NetworkError, requestJson } from "@/lib/client/api";
 import { getPref, pruneSetlists, setPref } from "@/lib/client/liveStore";
 import type { SessionUser } from "@/lib/types";
@@ -28,14 +29,22 @@ export default function LiveContent() {
       });
   }, []);
 
-  if (eventId !== null) return <LiveSetlistView key={eventId} eventId={eventId} />;
+  if (eventId !== null) {
+    return (
+      <TourProvider userId={user?.id ?? null}>
+        <LiveSetlistView key={eventId} eventId={eventId} />
+      </TourProvider>
+    );
+  }
 
   return (
+    <TourProvider userId={user?.id ?? null}>
     <Box sx={{ minHeight: "100dvh", display: "flex", flexDirection: "column" }}>
       <AppHeader user={user} />
       <Container maxWidth="md" component="main" sx={{ flexGrow: 1, py: { xs: 2, sm: 4 } }}>
         <LiveEvents />
       </Container>
     </Box>
+    </TourProvider>
   );
 }

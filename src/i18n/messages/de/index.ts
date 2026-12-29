@@ -7,5 +7,6 @@ import { live } from "./live";
 import { login } from "./login";
 import { server } from "./server";
 import { settings } from "./settings";
+import { tour } from "./tour";
 
-export const de: Messages = { common, header, login, download, live, settings, chordEditor, server };
+export const de: Messages = { common, header, login, download, live, settings, chordEditor, tour, server };

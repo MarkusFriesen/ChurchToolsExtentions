@@ -21,6 +21,7 @@ import FolderZipOutlined from "@mui/icons-material/FolderZipOutlined";
 import { useEventSongs } from "@/hooks/useEventSongs";
 import { exportSongBeamer, mergeSongs, saveFile } from "@/lib/client/api";
 import { colors } from "@/theme";
+import { tourMark } from "@/lib/client/tourSteps";
 import { useT } from "@/i18n/client";
 import { errorMessage } from "@/lib/errorMessage";
 
@@ -119,13 +120,7 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
     }
   }
 
-  if (eventId === null) {
-    return (
-      <Typography color="text.secondary" sx={{ py: 2 }}>
-        {t.download.songs.chooseEvent}
-      </Typography>
-    );
-  }
+  if (eventId === null) return null;
   if (loading) return <LinearProgress sx={{ my: 2 }} />;
   if (error) {
     return (
@@ -152,6 +147,7 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
   return (
     <Paper sx={{ overflow: "hidden" }}>
       <List
+        {...tourMark("songs")}
         subheader={
           <ListSubheader
             component="div"
@@ -160,6 +156,7 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
           >
             <Box sx={{ flex: 1, minWidth: 0 }}>{agenda.name}</Box>
             <Button
+              {...tourMark("songbeamer")}
               variant="outlined"
               size="small"
               startIcon={<FolderZipOutlined />}
@@ -167,7 +164,6 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
               loadingPosition="start"
               disabled={downloading}
               onClick={downloadSongBeamer}
-              title={t.download.songs.songBeamerTitle}
               aria-label={t.download.songs.songBeamerLabel(agenda.name)}
               sx={{ flexShrink: 0 }}
             >
@@ -176,7 +172,7 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
           </ListSubheader>
         }
       >
-        <ListItem disablePadding>
+        <ListItem disablePadding {...tourMark("select")}>
           <ListItemButton
             onClick={toggleAll}
             disabled={selectableRows.length === 0 || downloading}
@@ -248,6 +244,7 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
       <Box sx={{ m: 2, display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap" }}>
         <Box sx={{ position: "relative", width: "fit-content" }}>
           <Button
+            {...tourMark("pdf")}
             variant="contained"
             startIcon={<DownloadIcon />}
             disabled={downloading || loading || selectedRows.length === 0}

@@ -10,7 +10,9 @@ import CloudOffOutlinedIcon from "@mui/icons-material/CloudOffOutlined";
 import FilterListIcon from "@mui/icons-material/FilterList";
 import { useLiveEvents } from "@/hooks/live/useLiveEvents";
 import { DEFAULT_FILTER, filterSummary } from "@/lib/client/eventFilter";
+import { tourMark } from "@/lib/client/tourSteps";
 import { useI18n } from "@/i18n/client";
+import Tour from "@/components/tour/Tour";
 import InstallHint from "../pwa/InstallHint";
 import UpdateReady from "../pwa/UpdateReady";
 import EventFilterDialog from "./EventFilterDialog";
@@ -22,18 +24,16 @@ export default function LiveEvents() {
   const { list, filter, setFilter, error, offline, loading, showSaved, savedIds } = useLiveEvents();
   const [filterOpen, setFilterOpen] = useState(false);
 
-  let intro = t.intro;
-  if (offline) intro = t.introOffline;
-  else if (showSaved && list.length > 0) intro = loading ? t.introLoading : t.introSaved;
-
   return (
     <Box>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", mb: 0.5 }}>
+      <Tour name="events" />
+      <Box sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", mb: 2 }}>
         <Typography variant="h5" component="h2" sx={{ flex: 1, fontSize: { xs: "1.3rem", sm: "1.5rem" } }}>
           Live
         </Typography>
         {filter && !offline && (
           <Button
+            {...tourMark("filter")}
             variant="outlined"
             startIcon={<FilterListIcon />}
             onClick={() => setFilterOpen(true)}
@@ -44,10 +44,6 @@ export default function LiveEvents() {
           </Button>
         )}
       </Box>
-      <Typography color="text.secondary" sx={{ mb: 2 }}>
-        {intro}
-      </Typography>
-
       <UpdateReady />
       <InstallHint />
 
@@ -64,7 +60,12 @@ export default function LiveEvents() {
         </Typography>
       )}
 
-      <Box component="nav" aria-label={t.listLabel} sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+      <Box
+        {...tourMark("events")}
+        component="nav"
+        aria-label={t.listLabel}
+        sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}
+      >
         {list.map(({ event, songs }) => (
           <EventRow key={event.id} event={event} songs={songs} saved={savedIds.has(event.id)} />
         ))}

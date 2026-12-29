@@ -4,16 +4,18 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Box from "@mui/material/Box";
 import Grid from "@mui/material/Grid";
-import { startOfDay, startOfMonth } from "date-fns";
+import { addMonths, startOfDay, startOfMonth } from "date-fns";
 import Calendar from "@/components/Calendar";
 import EventSelector from "@/components/EventSelector";
 import SongSelector from "@/components/SongSelector";
+import Tour from "@/components/tour/Tour";
 import { useMonthEvents } from "@/hooks/useMonthEvents";
 import {
   dayKey,
   daysWithEvents as computeDaysWithEvents,
   eventsOnDay,
   monthKey,
+  nextEventDay,
   parseDayKey,
 } from "@/lib/client/dates";
 
@@ -63,6 +65,12 @@ export default function SongDownloader() {
     [dayData.events, selectedDayKey],
   );
 
+  // A day without events leads on to the next one that has some, in this month or the next.
+  const emptyDay = !dayData.loading && !dayData.error && dayEvents.length === 0;
+  const nextInMonth = emptyDay ? nextEventDay(dayData.events, selectedDayKey) : null;
+  const followingMonth = useMonthEvents(emptyDay && !nextInMonth ? monthKey(addMonths(selectedDay, 1)) : null);
+  const nextDay = emptyDay ? (nextInMonth ?? nextEventDay(followingMonth.events, selectedDayKey)) : null;
+
   // After the user picks an event, scroll the song list into view once it has loaded –
   // but only if it isn't visible yet (e.g. on phones it sits below calendar and events).
   const songsRef = useRef<HTMLDivElement>(null);
@@ -103,6 +111,8 @@ export default function SongDownloader() {
 
   return (
     <Grid container spacing={{ xs: 2, md: 3 }}>
+      <Tour name="download" />
+      <Tour name="songs" />
       <Grid size={{ xs: 12, md: 4 }}>
         <Calendar
           value={selectedDay}
@@ -121,6 +131,8 @@ export default function SongDownloader() {
           error={dayData.error}
           selectedEventId={selectedEventId}
           onSelect={selectEvent}
+          nextDay={parseDayKey(nextDay)}
+          onSelectDay={(day) => updateParams({ day: dayKey(day), event: null })}
         />
       </Grid>
       <Grid size={12}>

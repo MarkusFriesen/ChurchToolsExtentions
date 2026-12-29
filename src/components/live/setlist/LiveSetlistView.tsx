@@ -13,6 +13,8 @@ import { useStripGestures } from "@/hooks/live/useStripGestures";
 import { useTextSize } from "@/hooks/live/useTextSize";
 import { chordEditorHref } from "@/lib/client/chordProApi";
 import { nextScrollTop, scrollBehavior } from "@/lib/client/scrollStep";
+import { tourMark } from "@/lib/client/tourSteps";
+import Tour from "@/components/tour/Tour";
 import CueNotice from "./CueNotice";
 import FootswitchTest from "./FootswitchTest";
 import KeyPicker from "./KeyPicker";
@@ -122,13 +124,14 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
         eventName={setlist?.event.name}
         subtitle={subtitle}
         fullScreen={fullScreen}
+        canEdit={songs.some((s) => s.canEdit)}
         onOpenSongs={(anchor) => setOverlay({ kind: "songs", anchor })}
         onOpenKey={(anchor) => setOverlay({ kind: "key", anchor, song: songIndex })}
         onOpenSettings={(anchor) => setOverlay({ kind: "settings", anchor })}
       />
       <SetlistNotices loaded={loaded} />
 
-      <Box ref={swiperRef} {...gestures} onClick={onSheetClick} tabIndex={-1} sx={STRIP_SX}>
+      <Box ref={swiperRef} {...tourMark("sheet")} {...gestures} onClick={onSheetClick} tabIndex={-1} sx={STRIP_SX}>
         {viewport.w > 0 && songs.map((s, i) => (
           <SongSlide
             key={`${s.position}-${s.songId}`}
@@ -170,6 +173,7 @@ export default function LiveSetlistView({ eventId }: { eventId: number }) {
           onClose={closeOverlay}
         />
       )}
+      <Tour name="setlist" onEnd={focusKeys} />
       <FootswitchTest open={overlay?.kind === "footswitch"} onClose={closeOverlay} />
       <SongSettings
         anchorEl={anchorOf("settings")}

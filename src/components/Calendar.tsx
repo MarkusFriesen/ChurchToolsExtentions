@@ -6,6 +6,7 @@ import LinearProgress from "@mui/material/LinearProgress";
 import Paper from "@mui/material/Paper";
 import { DateCalendar } from "@mui/x-date-pickers/DateCalendar";
 import { dayKey } from "@/lib/client/dates";
+import { tourMark } from "@/lib/client/tourSteps";
 import { colors } from "@/theme";
 
 interface CalendarProps {
@@ -27,7 +28,7 @@ export default function Calendar({
   onMonthChange,
 }: CalendarProps) {
   return (
-    <Paper sx={{ overflow: "hidden", bgcolor: colors.surfaceContainer }}>
+    <Paper {...tourMark("calendar")} sx={{ overflow: "hidden", bgcolor: colors.surfaceContainer }}>
       <Box sx={{ height: 4 }}>{loading && <LinearProgress />}</Box>
       {error && (
         <Alert severity="error" sx={{ m: 1 }}>

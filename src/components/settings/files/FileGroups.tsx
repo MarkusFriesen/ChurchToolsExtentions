@@ -10,6 +10,7 @@ import { useOpenGroups } from "@/hooks/settings/useOpenGroups";
 import type { RowAction } from "@/lib/client/rowActions";
 import type { FileStatus, SongFileRow, StatusCounts } from "@/lib/syncTypes";
 import { colors } from "@/theme";
+import { tourMark } from "@/lib/client/tourSteps";
 import { useT } from "@/i18n/client";
 import FileRow from "./FileRow";
 import GroupHeader from "./GroupHeader";
@@ -47,7 +48,7 @@ export default function FileGroups({ q, counts, getRow, setNeeded, busyName, loc
   useEffect(() => setNeeded(neededKey), [neededKey, setNeeded]);
 
   return (
-    <Paper sx={{ overflow: "hidden" }}>
+    <Paper {...tourMark("files")} sx={{ overflow: "hidden" }}>
       <Box
         ref={listRef}
         role="list"

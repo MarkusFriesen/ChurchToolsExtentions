@@ -56,7 +56,7 @@ export default function EventRow({ event, songs, saved }: ListedEvent & { saved:
       {saved && (
         <Box
           component="span"
-          title={t.events.savedTitle}
+          title={t.events.saved}
           sx={{
             display: "flex",
             alignItems: "center",

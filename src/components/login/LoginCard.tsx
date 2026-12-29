@@ -29,7 +29,6 @@ const CARD_SX = {
 const APP_NAME_SX = {
   textAlign: "center",
   color: "text.secondary",
-  letterSpacing: "0.08em",
   fontWeight: 600,
   m: 0,
   mb: 1.5,
@@ -41,7 +40,7 @@ export default function LoginCard({ returnPath, churchToolsUrl, churchName, hasL
 
   return (
     <Box sx={{ width: "100%", maxWidth: 400 }}>
-      <Typography variant="overline" component="p" sx={APP_NAME_SX}>{branding.appName}</Typography>
+      <Typography component="p" sx={APP_NAME_SX}>{branding.appName}</Typography>
       <Box sx={CARD_SX}>
         <Box sx={{ p: 2.5, display: "flex", justifyContent: "center" }}>
           <Image

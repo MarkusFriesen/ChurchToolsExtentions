@@ -78,6 +78,11 @@ A settings page mirrors all song files (by default `.sng`) from ChurchTools into
 for example one that SongBeamer reads. It answers one question first, *"Is everything in sync?"*, and
 lists the exceptions on demand. Users with edit rights in ChurchTools can upload single files back.
 
+### 👋 Shows new people around
+
+Each page introduces itself in a few short steps the first time it is opened. Skip it whenever you like, and start it
+again in the settings.
+
 ### 🌍 English and German
 
 The app speaks the language of your browser (English for any language it doesn't know yet) and can be

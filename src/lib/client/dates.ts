@@ -59,6 +59,12 @@ export function daysWithEvents(events: CtEvent[]): Set<string> {
   return days;
 }
 
+/** The first local day (`YYYY-MM-DD`) after the given one on which an event starts. */
+export function nextEventDay(events: CtEvent[], day: string): string | null {
+  const later = [...daysWithEvents(events)].filter((d) => d > day);
+  return later.length ? later.sort()[0] : null;
+}
+
 /** Events starting on the given local day, sorted by start time. */
 export function eventsOnDay(events: CtEvent[], day: string): CtEvent[] {
   return events

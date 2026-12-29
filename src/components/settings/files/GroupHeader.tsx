@@ -21,13 +21,11 @@ interface GroupHeaderProps {
 export default function GroupHeader({ status, count, expanded, onToggle }: GroupHeaderProps) {
   const { settings: { fileStatus } } = useT();
   const { formatNumber } = useFormat();
-  const { label, description } = fileStatus[status];
 
   return (
     <ButtonBase
       onClick={onToggle}
       aria-expanded={expanded}
-      title={description}
       sx={{
         width: "100%",
         height: GROUP_HEIGHT,
@@ -46,7 +44,7 @@ export default function GroupHeader({ status, count, expanded, onToggle }: Group
         }}
       />
       <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: STATUS_DOT[status], flex: "none" }} />
-      <Typography variant="body2" sx={{ fontWeight: 700 }}>{label}</Typography>
+      <Typography variant="body2" sx={{ fontWeight: 700 }}>{fileStatus[status]}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ fontVariantNumeric: "tabular-nums" }}>
         {formatNumber(count)}
       </Typography>

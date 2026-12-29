@@ -2,7 +2,6 @@ import type { chordEditor as en } from "../en/chordEditor";
 
 export const chordEditor: typeof en = {
   title: "Akkordblätter",
-  intro: "Akkorde, Texte und Überschriften der ChordPro-Dateien in ChurchTools korrigieren.",
   open: "Akkordblätter bearbeiten",
   noPermission: "Akkordblätter darf nur bearbeiten, wer in ChurchTools Liederkategorien bearbeiten darf.",
 
@@ -12,7 +11,7 @@ export const chordEditor: typeof en = {
   loadList: "Liste laden",
   reloadList: "Liste neu laden",
   searchPlaceholder: "Lied oder Datei suchen",
-  firstOf: (shown, total) => `Die ersten ${shown} von ${total} Dateien. Weitere findest du über die Suche.`,
+  firstOf: (shown, total) => `Die ersten ${shown} von ${total} Dateien`,
   noFiles: "In ChurchTools gibt es keine ChordPro-Dateien (.cho oder .chordpro), die du bearbeiten darfst.",
 
   // --- editor ---
@@ -21,7 +20,7 @@ export const chordEditor: typeof en = {
   saved: (name) => `„${name}“ in ChurchTools gespeichert.`,
   restored: "Deine nicht gespeicherten Änderungen wurden wiederhergestellt.",
   detailNames: { key: "Tonart", tempo: "Tempo", time: "Taktart" },
-  detailsAdded: (details) => `Aus ChurchTools ergänzt, weil es in der Datei fehlte: ${details}. Speichere, um es in die Datei zu übernehmen.`,
+  detailsAdded: (details) => `Aus ChurchTools ergänzt: ${details}. Speichere, um es in die Datei zu übernehmen.`,
   checkKey: (added, other) =>
     `Prüfe die Tonart: Die Akkorde scheinen in ${other} notiert zu sein. Wenn das stimmt, trage ${other} statt ${added} ein, sonst transponiert Live das Lied falsch.`,
   discard: "Verwerfen",
