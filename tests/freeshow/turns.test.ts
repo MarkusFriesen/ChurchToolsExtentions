@@ -160,3 +160,17 @@ test('a slide with more letters stays longer', async (t) => {
   await tick(5000);
   assert.deepEqual(state.selected, ['a0', 'a1', 'a2']);
 });
+
+test('a repeat that the show has once: back to its first slide, unless somebody has turned ahead', async (t) => {
+  for (const ahead of [false, true]) {
+    const { state, take, tick } = setup(t);
+    state.way = [0, 1, 0, 1, 2];
+    state.letters = [10, 10, 10, 10, 10];
+    await take(cue(1, { start: true, now: section(0), next: next(1, 10_000) }));
+    await tick(1000);
+    if (ahead) state.screen = { showId: 'a', index: 2 };
+    for (let i = 0; i < 3; i++) await tick(2000);
+    assert.deepEqual(state.selected, ahead ? ['a0', 'a1'] : ['a0', 'a1', 'a0', 'a1', 'a2']);
+    mock.timers.reset();
+  }
+});

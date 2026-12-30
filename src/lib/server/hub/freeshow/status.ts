@@ -4,6 +4,7 @@ import { projectsNow, slideOnScreen } from './client';
 import { failedCues } from './forward';
 import { findProject, projectNameOf } from './serviceProject';
 import { findShow, showIdOf } from './songs';
+import { askForWords } from './trackWords';
 import { isOutdated } from './updateShow';
 
 /** From good to bad: the worst event counts. */
@@ -37,6 +38,7 @@ export async function freeShowStatus(events: Snapshot[]): Promise<FreeShowStatus
     // one event after the other: FreeShow may be busy with a slide
     for (const { setlist: { event, songs } } of events) {
       if (!songs.length) continue;
+      askForWords(event.id); // before the first song starts
       const shows = await Promise.all(songs.map((song) => findShow(song, SLIDES_FRESH_MS)));
       const missing = songs.filter((_, i) => !shows[i]).map((song) => song.title);
       if (missing.length) status.unmatched.push({ event: event.id, songs: missing });

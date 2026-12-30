@@ -4,6 +4,8 @@ import type { ImportProblem, LiveSong } from '@/lib/liveTypes';
 import type { Raw } from '../../raw';
 import { keptShow, setShow, showNow, slideOnScreen } from './client';
 import { clickPlays } from './forward';
+import { earlierWords } from './earlierWords';
+import { sheetOf } from './matchCache';
 import { withNewSlides } from './newSlides';
 import { readSlides } from './show';
 import { showTextOf } from './showText';
@@ -17,8 +19,10 @@ const LOADED_MS = 400;
 
 /** The show with the slides of today; null if it has them, or is not the import's own. */
 function newShow(song: LiveSong, show: unknown): Raw | null {
-  const planned = song.chordProStatus === 'ok' && song.chordPro && showTextOf(song.title, song.chordPro.text);
-  return planned ? withNewSlides(show, planned.sections, Date.now()) : null;
+  if (song.chordProStatus !== 'ok' || !song.chordPro) return null;
+  const { text } = song.chordPro;
+  const planned = showTextOf(song.title, text);
+  return planned && withNewSlides(show, planned.sections, earlierWords(sheetOf(text).sections), Date.now());
 }
 
 /** The hub page asks every few seconds: what was found out about a show, as long as FreeShow has no other one. */

@@ -2,7 +2,7 @@
 // so each slide gets as much of the time as it has of the letters. Pure functions; times are in ms on the clock of the
 // caller.
 
-import type { StreamedCue } from '@/lib/pageCue';
+import type { CueSection, StreamedCue } from '@/lib/pageCue';
 
 /** From the first click of a section to that of the next one; null: not known. */
 export interface Span { index: number; from: number | null; to: number | null }
@@ -12,6 +12,30 @@ export interface Spans { now: Span | null; next: Span | null }
 
 /** A cue may say a little early that a section sounds. */
 const EARLY_MS = 500;
+
+/** A section of the click track. `index`: its place there; `ms`: how long it is, if that is known. */
+export interface TimedSection extends CueSection { index: number; ms?: number }
+
+/**
+ * The sections of the song after a further cue, in their order. The first length counts, as the first cue has all of
+ * them at one tempo: a jump that waits makes the section that sounds shorter, but not what is sung in it.
+ */
+export function lengthsOf(cue: StreamedCue, before: readonly TimedSection[]): readonly TimedSection[] {
+  const { seq, now, next, ahead = [] } = cue;
+  // the first cue of a run comes when its first section starts; how long that has sounded at a later one is not said
+  const starts = [...(now && seq === 1 ? [{ ...now, inMs: 0 }] : []), ...(next ? [next, ...ahead] : [])];
+  const known = new Map(before.map((section) => [section.index, section]));
+  let changed = false;
+  for (const [i, { inMs, ...section }] of starts.entries()) {
+    const ms = i + 1 < starts.length ? starts[i + 1].inMs - inMs : undefined;
+    const old = known.get(section.index);
+    if (old?.ms !== undefined || (old && ms === undefined)) continue;
+    known.set(section.index, { ...section, ...(ms !== undefined && { ms }) });
+    changed = true;
+  }
+  // the same object as long as nothing is new, for what is kept about it (matchCache.ts)
+  return changed ? [...known.values()].sort((a, b) => a.index - b.index) : before;
+}
 
 /** What a slide without letters counts, about a line. */
 const EMPTY_SLIDE = 25;

@@ -125,7 +125,7 @@ test('a hub that starts in the middle of a song goes on only if the song is on t
 
 test('aim: the slide that is there already is not selected again; a repeated one goes on from the screen', () => {
   const following: Projector = { state: 'following' };
-  const target = { showId: 'a', found: [{ at: 2, letters: [9] }, { at: 4, letters: [9] }] };
+  const target = { showId: 'a', found: [{ slides: [2], letters: [9] }, { slides: [4], letters: [9] }] };
   assert.equal(aim(following, { showId: 'a', index: 2 }, { showId: 'a', found: target.found.slice(0, 1) }, false).select, null);
   assert.equal(aim(following, { showId: 'a', index: 3 }, target, false).select, 4);
   assert.equal(aim({ state: 'opening' }, { showId: 'a', index: 3 }, target, true).select, 2);

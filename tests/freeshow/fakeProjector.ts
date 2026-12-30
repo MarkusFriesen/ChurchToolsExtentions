@@ -2,7 +2,7 @@
 
 import { mock, type TestContext } from 'node:test';
 import type { StreamedCue } from '@/lib/pageCue';
-import { Forwarder } from '@/lib/server/hub/freeshow/forwarder';
+import { Forwarder, type Job } from '@/lib/server/hub/freeshow/forwarder';
 import type { Screen, Target } from '@/lib/server/hub/freeshow/projector';
 
 export const section = (index: number) => ({ kind: 'verse', n: index + 1, index }) as const;
@@ -14,7 +14,7 @@ export const cue = (seq: number, more: Partial<StreamedCue> = {}, play = 'a'): S
 const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 
 /** FreeShow with one show per run: verse n starts at slide n - 1, or later if the verses have several (`count`). */
-export function setup(t: TestContext) {
+export function setup(t: TestContext, find?: (job: Job) => Promise<Target | null>) {
   mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   t.after(() => mock.timers.reset());
   const state = {
@@ -26,22 +26,27 @@ export function setup(t: TestContext) {
     opened: [] as string[],
     /** Slides of each verse. */
     count: 1,
+    /** The way through them, if it is not one after the other. */
+    way: null as number[] | null,
     /** Letters of a slide, by its place in the verse. */
     letters: [10, 10, 10, 10],
     /** FreeShow answers only after this. */
     gate: Promise.resolve(),
   };
   const forwarder = new Forwarder({
-    find: async ({ cue: { play }, section }): Promise<Target | null> => {
-      if (!section) return { showId: play, found: [{ at: 0, letters: [0] }] };
+    find: find ?? (async ({ cue: { play }, section }): Promise<Target | null> => {
+      if (!section) return { showId: play, found: [{ slides: [0], letters: [0] }] };
       const { n = 0 } = section;
       return {
         showId: play,
         found: state.without.includes(n - 1)
           ? []
-          : [{ at: (n - 1) * state.count, letters: state.letters.slice(0, state.count) }],
+          : [{
+            slides: (state.way ?? [...Array(state.count).keys()]).map((slide) => (n - 1) * state.count + slide),
+            letters: state.letters.slice(0, state.way?.length ?? state.count),
+          }],
       };
-    },
+    }),
     screen: async () => {
       await state.gate;
       if (state.down) throw new Error('down');

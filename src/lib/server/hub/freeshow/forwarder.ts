@@ -5,9 +5,9 @@ import { isRunning } from '@/lib/clickRuns';
 import type { PlayedSection, StreamedCue } from '@/lib/pageCue';
 import { silentAfter } from '../../cueLead';
 import { aim, type Projector, type Screen, type Target } from './projector';
-import type { Stretch } from './match';
+import type { Stretch } from './path';
 import { nextStep, NO_RUN, type Run } from './schedule';
-import { nextTurn, spansOf, type Spans } from './turns';
+import { lengthsOf, nextTurn, spansOf, type Spans, type TimedSection } from './turns';
 
 /** So long before a slide is due its show is read again if it may have changed; FreeShow answers within a second. */
 const PREPARE_MS = 2000;
@@ -17,6 +17,8 @@ export interface Job {
   cue: StreamedCue;
   /** Missing: the song has no sections, and its first slide is to be shown. */
   section?: PlayedSection;
+  /** All sections of the song that the run has told of so far. */
+  song: readonly TimedSection[];
   /** The song starts with it. */
   opens: boolean;
   /** Not the first slide of the section but this one, counted from 0; the first one is on the screen. */
@@ -52,6 +54,7 @@ export class Forwarder {
   /** The start of a song without sections: no further section would try again if FreeShow does not answer. */
   private first: Job | null = null;
   private spans: Spans | null = null;
+  private song: readonly TimedSection[] = [];
   private place: Place | null = null;
   private turnTimer: ReturnType<typeof setTimeout> | undefined;
   private leadMs = 0;
@@ -76,19 +79,24 @@ export class Forwarder {
     this.leadMs = leadMs;
     const newRun = step.run.play !== before.play;
     if (step.stop || newRun) this.wanted = this.current = this.first = null;
-    if (newRun) this.spans = this.place = null;
+    if (newRun) {
+      this.spans = this.place = null;
+      this.song = [];
+    }
     if (step.stop) return;
+    this.song = lengthsOf(cue, this.song);
+    const { song } = this;
     this.spans = spansOf(cue, this.spans, this.slides.now());
     // Only its first cue lets a run take the projector. If this is not the first one, that one was lost; but right
     // after a start of the hub, the song may have been playing for long, and the projector may show something else.
     if (newRun) this.projector = { state: cue.start || before.play ? 'opening' : 'following' };
     const { show, later } = step;
-    if (step.first) this.want(this.first = { eventId, cue, opens: true });
+    if (step.first) this.want(this.first = { eventId, cue, song, opens: true });
     else if (this.first && this.projector.state === 'opening' && !this.working) this.want({ ...this.first, again: true });
-    if (show) this.want({ eventId, cue, ...show });
+    if (show) this.want({ eventId, cue, song, ...show });
     this.planTurn();
     if (!later) return;
-    const job: Job = { eventId, cue, section: later.section, opens: later.opens };
+    const job: Job = { eventId, cue, song, section: later.section, opens: later.opens };
     if (later.inMs > PREPARE_MS) {
       this.timers.push(setTimeout(() => { this.slides.find(job).catch(() => undefined); }, later.inMs - PREPARE_MS));
     }
@@ -164,8 +172,8 @@ export class Forwarder {
   }
 
   /**
-   * Turns to a further slide of the section on the screen, never back: who has turned by hand to that slide or beyond,
-   * or to another section of the song, keeps it until the next one is due.
+   * Turns to a further slide of the section on the screen. Who has turned ahead by hand, or to another section of the
+   * song, keeps that slide until a later one is due. Back it goes only for a repeat that the show has once.
    */
   private async turn(turn: number, job: Job): Promise<void> {
     const { place } = this;
@@ -177,7 +185,10 @@ export class Forwarder {
       this.place = null;
       return;
     }
-    const { at } = place.stretch;
-    if (screen.index >= at && screen.index < at + turn) await this.slides.select(place.showId, at + turn);
+    const { slides } = place.stretch;
+    const next = slides[turn];
+    if (screen.index !== next && slides.slice(0, turn).includes(screen.index)) {
+      await this.slides.select(place.showId, next);
+    }
   }
 }

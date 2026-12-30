@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import type { LiveSong } from '@/lib/liveTypes';
 import { FreeShowError, showNames, showSlides } from '@/lib/server/hub/freeshow/client';
-import { matchOf, sheetOf } from '@/lib/server/hub/freeshow/matchCache';
+import type { PlayedSection } from '@/lib/pageCue';
+import { matchOf, sheetOf, type Match } from '@/lib/server/hub/freeshow/matchCache';
 import { findShow } from '@/lib/server/hub/freeshow/songs';
 
 process.env.HUB_MODE = 'offline';
@@ -38,6 +39,9 @@ globalThis.fetch = async (_url, init) => {
     };
   return Response.json({ data });
 };
+
+const firstSlides = (match: Match, section: PlayedSection) =>
+  match.pathsFor(section).paths.map(({ slides }) => slides[0]);
 
 const settle = () => new Promise((resolve) => { setTimeout(resolve, 20); });
 const song = { title: 'Lied', chordProStatus: 'ok', chordPro: { text: TEXT } } as LiveSong;
@@ -88,9 +92,9 @@ test('a chord sheet is parsed once, and matched once with the same slides', asyn
   const match = matchOf(sections, slides);
   assert.equal(matchOf(sections, slides), match);
   assert.equal(match.shared, 2);
-  assert.deepEqual(match.slidesFor({ kind: 'chorus' }).map(({ at }) => at), [1]);
-  assert.equal(match.slidesFor({ kind: 'chorus' }), match.slidesFor({ kind: 'chorus' }));
-  assert.deepEqual(match.slidesFor({ kind: 'verse', n: 1 }).map(({ at }) => at), [0]);
+  assert.deepEqual(firstSlides(match, { kind: 'chorus', index: 1 }), [1]);
+  assert.equal(match.pathsFor({ kind: 'chorus', index: 1 }), match.pathsFor({ kind: 'chorus', index: 1 }));
+  assert.deepEqual(firstSlides(match, { kind: 'verse', n: 1, index: 0 }), [0]);
   assert.notEqual(matchOf(sections, [[CHORUS], [VERSE]]), match);
 });
 
@@ -109,5 +113,6 @@ test('a song finds its show, and the same match until the slides change', async 
   now += 5000;
   await findShow(song);
   await settle();
-  assert.deepEqual((await findShow(song))?.match.slidesFor({ kind: 'chorus' }).map(({ at }) => at), [0]);
+  const changed = await findShow(song);
+  assert.deepEqual(changed && firstSlides(changed.match, { kind: 'chorus', index: 1 }), [0]);
 });

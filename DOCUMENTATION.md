@@ -187,7 +187,7 @@ Configuration is done via environment variables. They are validated on first use
 | `HUB_PAIRING_CODE` | no | new at each start | Fixed code for joining the offline hub: 6 to 32 letters and digits; capital letters, spaces and hyphens do not matter. |
 | `HUB_CUE_ORIGINS` | no | – | Hub mode only: origins of the ClickTrack app, separated by commas, e.g. `https://click.example.org`. Its page may then send cues from a browser on the hub computer without the secret. Not set: off. |
 | `HUB_FREESHOW_URL` | no | – | Hub mode only: address of FreeShow's API on the hub computer, `http://localhost:5506`; it then [shows the slides with the click](#slides-in-freeshow). Only `localhost`, `127.0.0.1` or `[::1]` with a port; anything else is ignored with an error in the log. Not set: off. |
-| `HUB_CLICKTRACK_URL` | no | – | Hub mode only: address of ClickTrack in its own hub mode on the hub computer, `http://localhost:3001`; the hub page then shows [a QR code for the phone of the Music Director](#clicktrack-on-the-phone-of-the-music-director). Only `localhost`, `127.0.0.1` or `[::1]` with a port. Not set: off. |
+| `HUB_CLICKTRACK_URL` | no | – | Hub mode only: address of ClickTrack in its own hub mode on the hub computer, `http://localhost:3001`; the hub page then shows [a QR code for the phone of the Music Director](#clicktrack-on-the-phone-of-the-music-director), and [the slides in FreeShow](#slides-in-freeshow) follow the words that its click tracks have. Only `localhost`, `127.0.0.1` or `[::1]` with a port. Not set: off. |
 | `CLICKTRACK_ONLINE_URL` | no | – | Address of the online ClickTrack, `https://…` without a path. With `HUB_CLICKTRACK_URL` and `CLICKTRACK_CUE_SECRET`, "Download for offline" then [brings the click tracks along](#click-tracks-with-the-download). `http://` only for this computer (tests). Not set: off. |
 | `HUB_FREESHOW_LEAD_MS` | no | `1000` | How long before the first click of a section its slide appears, in milliseconds (0 to 3000). |
 | `HOSTNAME` | no | `0.0.0.0` | Address the server listens on; `0.0.0.0` = reachable from other devices. |
@@ -942,11 +942,19 @@ same cues as the chord sheets:
      most four rows. A line of more than 30 letters, which would not fit across the screen, is broken into two or three
      rows, rather after a comma than elsewhere, and its rows stay together. A section gets as few slides as possible,
      which are as equal as possible; all of them are in its group.
+   - **Repeats are written out**, so the slides come in the order in which they are sung: `|: Teil A :| Teil B` becomes
+     A, A, B. That goes for `|:` … `:|` and `||:` … `:||`, also as chords, for `2x`, `x2`, `(2x)`, `(wdh.)` and
+     `(Wiederholen)` (behind a line: that line; on a line of its own: the lines above it up to the empty line), and for
+     endings `(1.)` and `(2.)`. No slide has lines of two parts. A heading without words, like `Refrain` or
+     `Vers 1a` further down, gets the words of that section (of `1a` the first part, if repeats divide the verse).
+   - **What is only for the band is left out**: the marks, instructions like `(Zu Refrain 1a, a cappella)`, and brackets
+     that quote the last or the next sung word, like `[Bb](Wort.) [Eb]` in an interlude, where everything in brackets is
+     for the band. Echoes in a verse or chorus stay: `Du bist gut (du bist gut)`, `(Halleluja)`. The iPads show all of it.
    - Click it again after changes: it adds what is missing, and gives a show that an earlier import has made the slides it
-     would get today, in the same show. Only slides with the words of the chord sheet, section by section, count as
-     such: one that somebody has changed (words, order, look of single slides, media, actions, notes, layouts) stays as
-     it is. Slides that were only divided differently by hand do not. Nothing is changed in a show on the screen, or while
-     the click runs. Save afterwards (Ctrl+S). Other projects and the order in the project stay as they are, too. A new song gets its place after the song before it, a show that FreeShow had goes to the
+     would get today, in the same show; also one of version 1.0, which had marks and notes and no repeats written out.
+     Only slides with the words of the chord sheet, section by section, count as such: one that somebody has changed
+     (words, order, look of single slides, media, actions, notes, layouts) stays as it is. Slides that were only divided
+     differently by hand do not. Nothing is changed in a show on the screen, or while the click runs. Save afterwards (Ctrl+S). Other projects and the order in the project stay as they are, too. A new song gets its place after the song before it, a show that FreeShow had goes to the
      end. A show that was deleted leaves its entry in the project: to import all songs anew, delete the project, too.
    - The page names the songs that are left out: without a ChordPro file, or if a show has the title of the song but other
      words. A song without a ChordPro file is in the project if FreeShow has exactly one show of its title.
@@ -979,18 +987,31 @@ same cues as the chord sheets:
 - A song [without sections](#songs-without-a-click-track) shows its first slide. If it has no ChordPro file, that is the only
   show of its title.
 - With its start a song is also opened in FreeShow's own window, so that the operator sees all its slides.
-- **A section with several slides** is turned by the click, too: its slides are the one found for it and those after it
-  whose words are all in the section. Each gets as much of its time as it has of its letters, with the same lead; this
-  is an estimate, as the click does not know when which word is sung. While the length of a section is not known (the last one of the song, or one that repeats
-  until somebody goes on), only its first slide comes, and the others are turned by hand.
-- Turning slides of the song by hand is always possible. Within a section the click never goes back behind the slide on
-  the screen, and leaves another section of the song alone until the next section starts.
+- **How much of a section is sung** can differ: of `|: A :| B` the band may play A, an interlude, and then A and B, and
+  the click has two sections *Vers 1*. The hub goes by the first of these that says something:
+  1. The words that the section itself has in the click track. The hub asks the ClickTrack on its own computer for them
+     (`HUB_CLICKTRACK_URL`), at most once a minute, and never waits for them.
+  2. The lengths of all sections, as the first cue tells them: the hub looks for the pace at which they fit best. All
+     with its repeats is the plain way; without them, only a part, or what an earlier *Vers 1* has left count only if
+     they fit clearly better. The same goes for a short *Refrain 1* and a long *Refrain 2*.
+  3. Otherwise all of it.
+
+  By the lengths it stays a guess: two parts of the same length cannot be told apart, and a tempo that changes a lot in
+  the song misleads. Words in the click track are safe.
+- **A section with several slides** is turned by the click, too. Each gets as much of its time as it has of the letters
+  that are sung, with the same lead; this is an estimate, as the click does not know when which word is sung. In a show
+  that has a repeated part only once, the click goes back to its first slide. While the length of a section is not known
+  (the last one of the song, or one that repeats until somebody goes on), only its first slide comes, and the others are
+  turned by hand.
+- Turning slides of the song by hand is always possible. Within a section the click never takes back a slide that
+  somebody has turned to early, and leaves another section of the song alone until the next section starts.
 - **Whoever takes the projector keeps it**: when somebody puts another show on the output during a song, or clears it,
   the click changes no slide any more until the next song starts, which takes the projector again.
 - **The words decide, not the names of the slides**: the section is looked up in the chord sheet, then the slide that
   starts with the same words. Of several (a repeated chorus) the next one after the current slide is taken.
-- A section without words (intro, instrumental) moves the slides only if the show has the slides of each section of the
-  sheet in the same order, as an imported one has, or exactly one slide for each section.
+- A section without words (intro, instrumental, or one with only notes for the band) moves the slides only if the show
+  has the slides of each section of the sheet in the same order, as an imported one has, or exactly one slide for each
+  section.
 - **Rather nothing than something wrong**: without a show of that title with words of the chord sheet, or without a slide
   for the section, the slide stays as it is.
 - FreeShow never delays the iPads. If it does not answer, its slide is skipped and the next section tries again.

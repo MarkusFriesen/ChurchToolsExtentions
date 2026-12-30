@@ -1,7 +1,8 @@
 // Whether a run of the click may change the slide: the song takes the projector when it starts, but whoever puts
 // something else there afterwards, or clears it, is left alone until the next song starts. Pure functions.
 
-import { pickSlide, type Stretch } from './match';
+import { pickSlide } from './match';
+import type { Stretch } from './path';
 
 /** The slide on the screen; null: none. */
 export type Screen = { showId: string; index: number } | null;
@@ -36,7 +37,7 @@ export function aim(
     || (projector.state === 'waiting' && onScreen === projector.before);
   if (!allowed) return { projector: { state: 'released' }, select: null };
   const shown = screen && onScreen === target.showId ? screen.index : null;
-  const index = pickSlide(target.found.map(({ at }) => at), opens ? null : shown);
-  const stretch = target.found.find(({ at }) => at === index);
+  const index = pickSlide(target.found.map(({ slides }) => slides[0]), opens ? null : shown);
+  const stretch = target.found.find(({ slides }) => slides[0] === index);
   return { projector: { state: 'following' }, select: index === shown ? null : index, stretch };
 }

@@ -7,7 +7,9 @@ import { importEvents } from '@/lib/server/hub/freeshow/importSongs';
 import { matchOf, sheetOf } from '@/lib/server/hub/freeshow/matchCache';
 import { readSlides } from '@/lib/server/hub/freeshow/show';
 import { freeShowStatus } from '@/lib/server/hub/freeshow/status';
+import { showTextOf } from '@/lib/server/hub/freeshow/showText';
 import type { Snapshot } from '@/lib/server/hub/snapshots';
+import { EARLIER, NOTES, REPEATS } from './songs';
 
 process.env.HUB_MODE = 'offline';
 process.env.HUB_FREESHOW_URL = 'http://localhost:5506';
@@ -72,8 +74,34 @@ globalThis.fetch = async (_url, init) => {
   }
 };
 
-const song = (title: string) => ({ title, chordPro: { text: sheet(title) }, chordProStatus: 'ok' }) as LiveSong;
+const song = (title: string, text = sheet(title)) =>
+  ({ title, chordPro: { text }, chordProStatus: 'ok' }) as LiveSong;
 let count = 0;
+
+/** The show that FreeShow makes of an import with these slides, section by section. */
+function showWith(name: string, sections: string[][][]): Show {
+  const slides: Record<string, object> = {};
+  const order = sections.map((rows, i) => {
+    const [first, ...others] = rows.map((lines) => (lines.length ? [item(...lines)] : []));
+    const children = others.map((items, j) => {
+      slides[`${i}-${j}`] = { group: null, color: null, settings: {}, notes: '', items };
+      return `${i}-${j}`;
+    });
+    slides[i] = parent('Verse', null, first, children.length ? children : undefined);
+    return { id: String(i) };
+  });
+  return { ...oldShow(name), slides, layouts: { l: { name: 'Default', notes: '', slides: order } } };
+}
+
+/** An event with one song, whose show has these slides. */
+function setUpSong(text: string, sections: string[][][]) {
+  const id = `u${++count}`;
+  shows[id] = showWith(`Lied ${id}`, sections);
+  projects = { 'eventsong-1': { name: 'Umbenannt', shows: [{ id }] } };
+  const event = { id: 1, name: 'Event', startDate: '2027-01-03T10:00:00' };
+  const events = [{ savedAt: '', setlist: { event, songs: [song(`Lied ${id}`, text)] } } as unknown as Snapshot];
+  return { id, events, services: async () => (await freeShowStatus(events)).services };
+}
 
 /** An event whose songs FreeShow has in its project; the ids are others each time, as the client keeps shows. */
 function setUp(...change: ((show: Show) => void)[]) {
@@ -120,11 +148,43 @@ test('update: a show of an earlier import gets new slides in its place, once', a
   const { sections } = sheetOf(sheet('x'));
   const match = matchOf(sections, readSlides(after));
   const cues = [{ kind: 'intro' }, { kind: 'verse', n: 1 }, { kind: 'chorus' }, { kind: 'verse', n: 2 }] as const;
-  assert.deepEqual(cues.map((cue) => match.slidesFor(cue)[0]?.at), [0, 1, 3, 4]);
+  assert.deepEqual(cues.map((cue, index) => match.pathsFor({ ...cue, index }).paths[0]?.slides[0]), [0, 1, 3, 4]);
 
   assert.equal(await services(), 'complete');
   assert.deepEqual(await importEvents(events), nothing);
   assert.deepEqual(told, [id]);
+});
+
+test('update: shows of version 1.0 get their repeats written out, and lose marks and notes, once', async () => {
+  for (const [text, earlier] of [[REPEATS, EARLIER.REPEATS], [NOTES, EARLIER.NOTES]] as const) {
+    const today = showTextOf('Lied', text);
+    const { id, events, services } = setUpSong(text, earlier);
+    assert.deepEqual((await importEvents(events)).updated, [`Lied ${id}`]);
+    assert.deepEqual(readSlides(shows[id]), today?.slides);
+    // one group for each section: a repeat is no further verse
+    const groups = Object.values(shows[id].slides).filter((slide) => 'group' in slide && slide.group !== null);
+    assert.equal(groups.length, today?.sections.length);
+    assert.equal(await services(), 'complete');
+    assert.deepEqual((await importEvents(events)).updated, []);
+  }
+});
+
+test('update: version 1.0 shows that somebody has changed, and today\'s without a repeat, stay', async () => {
+  const [first, second] = EARLIER.REPEATS;
+  const today = showTextOf('Lied', REPEATS)?.sections ?? [];
+  for (const sections of [
+    // another word; the marks are gone by hand, and a line, too; a section more
+    [first, [[...second[0].slice(1), 'Als der Sommer kam ins Lande'], ...second.slice(1)]],
+    [first, second.slice(0, 2)],
+    [first, second, second],
+    // written out, but A only once
+    [today[0].slice(1), today[1]],
+  ]) {
+    const { id, events } = setUpSong(REPEATS, sections);
+    const before = structuredClone(shows[id]);
+    assert.deepEqual((await importEvents(events)).updated, []);
+    assert.deepEqual(shows[id], before);
+  }
 });
 
 test('update: a show that somebody has changed is left alone', async () => {

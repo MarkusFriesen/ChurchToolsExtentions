@@ -3,6 +3,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { asArray, isObject, str, type Raw } from '../../raw';
+import { lettersOn } from './earlierWords';
 import type { Slide } from './show';
 import { lettersOf } from './text';
 
@@ -66,20 +67,24 @@ function readOwn(show: Raw): { layoutId: string; sections: Section[]; look: Look
   return alike && Object.keys(slides).every((id) => used.has(id)) ? { layoutId, sections, look: looks[0] } : null;
 }
 
-const wordsOf = (slides: readonly Slide[]) => plain(slides.flat().join(' '));
+const wordsOf = (slides: readonly Slide[]) => slides.flat().map(lettersOn).join('');
 const rowsOf = (slides: readonly Slide[]) => JSON.stringify(slides.map((rows) => rows.map(plain)));
 
 /**
  * The show with the slides of `planned`, the sections of the sheet as the import divides them (showText.ts). Null if
- * there is nothing to do: it has them already, or it is not the import's own, section by section with the same words.
- * All but the slides stays, and so do the group, the color and the look of the text.
+ * there is nothing to do: it has them already, or it is not the import's own, section by section with the same words,
+ * those of today or all those of an `earlier` version. All but the slides stays, and so do the group, the color and the
+ * look of the text.
  */
-export function withNewSlides(show: unknown, planned: readonly Slide[][], now: number): Raw | null {
+export function withNewSlides(
+  show: unknown, planned: readonly Slide[][], earlier: readonly string[], now: number,
+): Raw | null {
   const own = isObject(show) ? readOwn(show) : null;
   if (!isObject(show) || !own || own.sections.length !== planned.length) return null;
   const { layoutId, sections, look } = own;
   const before = sections.map((section) => section.slides.map(({ rows }) => rows));
-  if (before.some((rows, i) => wordsOf(rows) !== wordsOf(planned[i]))) return null;
+  const words = before.map(wordsOf);
+  if (![planned.map(wordsOf), earlier].some((own) => words.every((of, i) => of === own[i]))) return null;
   if (before.every((rows, i) => rowsOf(rows) === rowsOf(planned[i]))) return null;
 
   const slides: Raw = {};

@@ -2,10 +2,12 @@
 // The slides are the same object until FreeShow has others (client.ts), the sections until the text is another one;
 // when either is gone, so is what was kept.
 
-import type { CueSection } from '@/lib/pageCue';
+import type { PlayedSection } from '@/lib/pageCue';
 import { parseChordPro, type SongSection } from '@/lib/chordpro/parse';
-import { sharedSections, slidesFor, type Stretch } from './match';
+import { findPaths, sharedSections, type Found } from './match';
+import { readByLength } from './readings';
 import type { Slide } from './show';
+import type { TimedSection } from './turns';
 
 export interface Sheet { title: string; sections: SongSection[] }
 
@@ -27,9 +29,11 @@ export function sheetOf(text: string): Sheet {
 export interface Match {
   /** See sharedSections. */
   shared: number;
-  /** See slidesFor (match.ts). */
-  slidesFor: (cue: CueSection) => readonly Stretch[];
+  /** See findPaths (match.ts). */
+  pathsFor: (section: PlayedSection, song?: readonly TimedSection[], own?: string | null) => Found;
 }
+
+const NO_SONG: readonly TimedSection[] = [];
 
 const matches = new WeakMap<Slide[], WeakMap<SongSection[], Match>>();
 
@@ -39,12 +43,15 @@ export function matchOf(sheet: SongSection[], slides: Slide[]): Match {
   matches.set(slides, bySheet);
   let match = bySheet.get(sheet);
   if (!match) {
-    const found = new Map<string, readonly Stretch[]>();
+    /** By the song, as far as a run has told of it. */
+    const songs = new WeakMap<readonly TimedSection[], { read: Map<number, string[]>; found: Map<string, Found> }>();
     match = {
       shared: sharedSections(sheet, slides),
-      slidesFor: (cue) => {
-        const key = `${cue.kind}:${cue.n ?? ''}`;
-        const known = found.get(key) ?? slidesFor(cue, sheet, slides);
+      pathsFor: (section, song = NO_SONG, own = null) => {
+        const { read, found } = songs.get(song) ?? { read: readByLength(song, sheet), found: new Map<string, Found>() };
+        songs.set(song, { read, found });
+        const key = JSON.stringify([section.index, section.kind, section.n, own]);
+        const known = found.get(key) ?? findPaths(section, own, read.get(section.index) ?? [], sheet, slides);
         found.set(key, known);
         return known;
       },

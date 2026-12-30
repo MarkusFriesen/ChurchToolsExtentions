@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseChordPro } from '@/lib/chordpro/parse';
+import { nameOfSection } from '@/lib/chordpro/sectionNames';
 import { pickSlide, sharedSections, slidesFor as findSlides } from '@/lib/server/hub/freeshow/match';
 import { readShowNames, readSlides } from '@/lib/server/hub/freeshow/show';
+import { showTextOf } from '@/lib/server/hub/freeshow/showText';
 import { lettersOf, sameLetters } from '@/lib/server/hub/freeshow/text';
+import { EARLIER, NOTES, REPEATS } from './songs';
 
 /** Where the slides of a section start. */
-const slidesFor = (...args: Parameters<typeof findSlides>) => findSlides(...args).map(({ at }) => at);
+const slidesFor = (...args: Parameters<typeof findSlides>) => findSlides(...args).map(({ slides }) => slides[0]);
 /** And how many they are. */
 const stretchesFor = (...args: Parameters<typeof findSlides>) =>
-  findSlides(...args).map(({ at, letters }) => ({ at, count: letters.length }));
+  findSlides(...args).map(({ slides, letters }) => ({ at: slides[0], count: letters.length }));
 
 const same = (a: string, b: string) => sameLetters(lettersOf(a), lettersOf(b));
 
@@ -191,6 +194,34 @@ test('stretches: wherever the lines are broken', () => {
     const further = Array.from({ length: Math.ceil(rows.length / 2) }, (_, i) => rows.slice(i * 2, i * 2 + 2));
     const slides = [first, ...further];
     const found = findSlides({ kind: 'verse', n: 1 }, LONG, [...slides, ...C]);
-    assert.deepEqual(found, [{ at: 0, letters: slides.map((s) => lettersOf(s.join('')).plain.length) }], `rows of ${n}`);
+    assert.deepEqual(found, [{ slides: [...slides.keys()], letters: slides.map((s) => lettersOf(s.join('')).plain.length) }], `rows of ${n}`);
   }
+});
+
+test('shows of any kind are found: today\'s import, that of version 1.0, and one with marks made by hand', () => {
+  for (const [text, earlier] of [[REPEATS, EARLIER.REPEATS], [NOTES, EARLIER.NOTES]] as const) {
+    const { sections } = parseChordPro(text);
+    const today = showTextOf('Lied', text);
+    const byHand = sections.map(({ lines }) => lines.flatMap((line) => (
+      line.type === 'lyrics' ? [line.segments.map((s) => `${s.chord?.match(/[:|]+/)?.[0] ?? ''}${s.text}`).join('')] : []
+    )));
+    for (const show of [today?.sections ?? [], earlier, byHand.map((slide) => [slide])]) {
+      const slides = show.flat();
+      let at = 0;
+      // each section starts where the show has it, also an interlude with nothing but a note
+      for (const [i, own] of show.entries()) {
+        const { kind = 'verse', numbers = [] } = nameOfSection(sections[i]) ?? {};
+        const [found] = findSlides({ kind, n: numbers[0] }, sections, slides);
+        assert.deepEqual([found?.slides[0], found?.slides.length], [at, own.length], sections[i].label);
+        at += own.length;
+      }
+      assert.equal(sharedSections(sections, slides), sections.filter(({ label }) => !/spiel|Outro/.test(label)).length);
+    }
+  }
+});
+
+test('a note for the band is no reason to show a verse that starts with it', () => {
+  const sheet = parseChordPro('Vers 1\nHier sind wir\n\nZwischenspiel\n[G](wir) [D]\n\nVers 2\nWir ziehen los').sections;
+  assert.deepEqual(slidesFor({ kind: 'interlude' }, sheet, [['Hier sind wir'], ['Wir ziehen los']]), []);
+  assert.deepEqual(slidesFor({ kind: 'interlude' }, sheet, [['Hier sind wir'], ['(wir)'], ['Wir ziehen los']]), [1]);
 });

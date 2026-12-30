@@ -9,10 +9,11 @@ import { FreeShowError, openShow, selectSlide, showSlides, slideOnScreen } from 
 import { Forwarder, type Job } from './forwarder';
 import type { Target } from './projector';
 import { findShow, showIdOf } from './songs';
+import { ownWords } from './trackWords';
 
-const FIRST_SLIDE = [{ at: 0, letters: [0] }];
+const FIRST_SLIDE = [{ slides: [0], letters: [0] }];
 
-async function find({ eventId, cue, section }: Job): Promise<Target | null> {
+async function find({ eventId, cue, song: sections, section }: Job): Promise<Target | null> {
   const songs = (await readSnapshot(eventId))?.setlist.songs ?? [];
   const song = songs[findSong(songs, { ...cue, index: songs.length })];
   if (!song) return null;
@@ -21,7 +22,8 @@ async function find({ eventId, cue, section }: Job): Promise<Target | null> {
     return showId === null ? null : { showId, found: (await showSlides(showId)).length ? FIRST_SLIDE : [] };
   }
   const show = await findShow(song);
-  return show && { showId: show.showId, found: show.match.slidesFor(section) };
+  const own = ownWords(eventId, cue, section);
+  return show && { showId: show.showId, found: show.match.pathsFor(section, sections, own).paths };
 }
 
 /** `failed`: sections that FreeShow did not get since the start, as it did not answer. */
