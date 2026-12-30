@@ -67,8 +67,13 @@ if (!process.exitCode) {
   const { pid, token } = readRunning();
   start(); // the icon once more
   if (readRunning().pid !== pid) fail('A second start did not find the first one');
-  const ping = await fetch(`http://127.0.0.1:${ports.launcher}/ping`, { headers: { 'x-songs-hub-token': token } });
-  const { url } = await ping.json();
+  // the launcher asks the hub itself, and may hear later than this script that it runs
+  let url = null;
+  for (let tries = 0; tries < 120 && url === null; tries++) {
+    if (tries) await wait(500);
+    const ping = await fetch(`http://127.0.0.1:${ports.launcher}/ping`, { headers: { 'x-songs-hub-token': token } });
+    ({ url } = await ping.json());
+  }
   if (url !== `${hub}/hub`) fail(`A second start would open ${url}`);
   if (await answers(ports.launcher, '/')) fail('The launcher shows a page although the hub runs');
 
