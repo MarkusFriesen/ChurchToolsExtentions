@@ -1,11 +1,10 @@
 import type { LiveEvent } from '@/lib/liveTypes';
-import { withChurchTools } from '@/lib/server/auth';
 import { isHubMode } from '@/lib/server/config';
 import { HttpError, json } from '@/lib/server/http';
 import { withHubUser } from '@/lib/server/hub/access';
-import { listSnapshots, toLiveEvent as snapshotEvent } from '@/lib/server/hub/snapshots';
-import { preloadSetlists, toLiveEvent, withSongs } from '@/lib/server/live';
-import { readEvents } from '@/lib/server/serviceData';
+import { listSnapshots, toLiveEvent } from '@/lib/server/hub/snapshots';
+import { preloadSetlists, withSongs } from '@/lib/server/live';
+import { withSource } from '@/lib/server/source';
 import { parseDateRange } from '@/lib/server/validation';
 
 export const runtime = 'nodejs';
@@ -33,7 +32,7 @@ function weekdayIn(timeZone: string): (startDate: string) => number {
 /** The events prepared for the offline hub that match the query, which the caller has checked. */
 async function preparedEvents(from: string, to: string, tz: string, onDay: (startDate: string) => boolean) {
   const dayOf = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
-  return (await listSnapshots()).map(snapshotEvent).filter(({ startDate }) => {
+  return (await listSnapshots()).map(toLiveEvent).filter(({ startDate }) => {
     if (Number.isNaN(Date.parse(startDate))) return false;
     const day = dayOf.format(new Date(startDate)); // YYYY-MM-DD
     return day >= from && day <= to && onDay(startDate);
@@ -56,15 +55,15 @@ export async function GET(request: Request): Promise<Response> {
       return json<LiveEvent[]>(await preparedEvents(from, to, tz, onDay));
     });
   }
-  return withChurchTools(async (churchTools) => {
+  return withSource(async (source) => {
     const { from, to, onDay } = parse();
-    const events = await readEvents(churchTools, from, to);
+    const services = await source.listServices(from, to);
     // filter by weekday before reading the agendas
-    const onDays = events.filter((e) => onDay(toLiveEvent(e).startDate));
-    const list = await withSongs(churchTools, onDays);
+    const onDays = services.filter((s) => onDay(s.startDate));
+    const list = await withSongs(source, onDays);
     const withSongsIds = new Set(list.map((e) => e.id));
     // goes on in the background after the response
-    void preloadSetlists(churchTools, onDays.filter((e) => withSongsIds.has(toLiveEvent(e).id)));
+    void preloadSetlists(source, onDays.filter((s) => withSongsIds.has(s.id)));
     return json<LiveEvent[]>(list);
   });
 }

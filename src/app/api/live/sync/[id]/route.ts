@@ -13,12 +13,11 @@ import {
   SyncError,
   type SyncEventName,
 } from '@/lib/server/liveSync';
-import { withChurchTools } from '@/lib/server/auth';
 import { isHubMode } from '@/lib/server/config';
 import { getHubUser, withHubUser } from '@/lib/server/hub/access';
 import { readSnapshot } from '@/lib/server/hub/snapshots';
-import { requireEventAccess } from '@/lib/server/serviceData';
 import { getSession } from '@/lib/server/session';
+import { withSource } from '@/lib/server/source';
 import { getMessages } from '@/i18n/server';
 import { parseEventId } from '@/lib/server/validation';
 import { errorMessage } from '@/lib/errorMessage';
@@ -69,8 +68,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
       if (!(await readSnapshot(eventId))) throw new HttpError(404, (m) => m.eventNotPrepared);
     }));
   }
-  return withChurchTools((churchTools) =>
-    openStream(request, id, churchTools.user, (eventId) => requireEventAccess(churchTools, eventId)));
+  return withSource((source, user) => openStream(request, id, user, (eventId) => source.requireServiceAccess(eventId)));
 }
 
 /** `requireAccess` throws unless the user may open the event. */

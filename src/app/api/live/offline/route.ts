@@ -1,9 +1,9 @@
 import type { OfflineCopies } from '@/lib/liveTypes';
-import { withChurchTools } from '@/lib/server/auth';
 import { getHubLinkUrl, isHubMode } from '@/lib/server/config';
 import { json } from '@/lib/server/http';
 import { withHubUser } from '@/lib/server/hub/access';
 import { canWriteSnapshots, listSnapshots, listUpcoming, toOfflineCopy } from '@/lib/server/hub/snapshots';
+import { withSource } from '@/lib/server/source';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -16,7 +16,7 @@ export async function GET(): Promise<Response> {
       return json<OfflineCopies>({ canPrepare: false, copies: [], nothingPrepared });
     });
   }
-  return withChurchTools(async () => {
+  return withSource(async () => {
     const canPrepare = await canWriteSnapshots();
     const copies = canPrepare ? (await listSnapshots()).map(toOfflineCopy) : [];
     return json<OfflineCopies>({ canPrepare, copies, hubLink: getHubLinkUrl() ?? undefined });

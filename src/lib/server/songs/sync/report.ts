@@ -1,6 +1,6 @@
 import { LOCALES, type Locale } from '@/i18n/config';
 import { messages } from '@/i18n/messages';
-import { getCtErrorMessage, getStatus } from '../../churchtools';
+import { getCtErrorMessage, getStatus } from '../../errors';
 import { HttpError, type ServerText } from '../../http';
 import type { JobText, StoredSyncJob } from '../store';
 

@@ -1,6 +1,6 @@
 import type { SongBeamerExportRequest } from '@/lib/types';
 import { withChurchTools } from '@/lib/server/auth';
-import { fileResponse, sanitizeFileName } from '@/lib/server/download';
+import { fileResponse, sanitizeFileName } from '@/lib/server/attachment';
 import { HttpError, readJsonObject } from '@/lib/server/http';
 import { MAX_EXPORT_EVENTS, bundleExports, exportEvent, type SongBeamerExport } from '@/lib/server/songbeamer';
 import { parseEventId } from '@/lib/server/validation';

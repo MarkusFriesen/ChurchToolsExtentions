@@ -350,7 +350,7 @@ addresses like 192.168.2.40, and start the dev server again. The variable has no
 ## Cache for services and files
 
 ChurchTools limits how many requests it answers (`429 Too many requests`). What the app reads for the services is therefore
-kept in the server's memory (`src/lib/server/ctCache.ts`, `serviceData.ts`), so a whole band opening the same event
+kept in the server's memory (`src/lib/server/ctCache.ts`, `source/churchtools/serviceData.ts`), so a whole band opening the same event
 causes one request instead of one per device.
 
 - **Refresh**: events, agendas and their songs are read again at most every 15 seconds, when somebody asks for them.
@@ -500,15 +500,24 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     │       │   ├── fileView.ts        #   file list (status, paging)
     │       │   ├── fileActions.ts     #   download, load, upload of one file
     │       │   ├── remoteFiles.ts     #   finds listed files by name, their category
-    │       │   ├── chordpro.ts        #   ChordPro files: list, open and save for the editor
-    │       │   └── access.ts          #   song permissions (view/edit songcategory)
+    │       │   ├── chordpro.ts        #   ChordPro files: text, limits, requests of the editor
+    │       │   ├── permissions.ts     #   what song permissions allow
+    │       │   └── access.ts          #   reading them from ChurchTools (view/edit songcategory)
+    │       ├── source/                # where services and songs come from:
+    │       │   ├── types.ts           #   ChurchSource, the interface event list, Live, PDF and editor read through
+    │       │   ├── index.ts           #   withSource: the source for the routes, as the logged-in user sees it
+    │       │   └── churchtools/       #   ChurchTools as the source:
+    │       │       ├── source.ts      #     its ChurchSource
+    │       │       ├── serviceData.ts #     events, agendas, songs and files through the cache; who shares what
+    │       │       ├── chordSheets.ts #     the editor's files: list, open and save
+    │       │       └── mappers.ts     #     ChurchTools payloads -> types of the source
     │       ├── config.ts              # env validation (lazy)
     │       ├── session.ts             # iron-session setup
     │       ├── auth.ts                # getCurrentUser, withChurchTools (per-request client + 401 handling)
     │       ├── attemptLimit.ts        # limit of failed logins
-    │       ├── churchtools.ts         # client/cookie-jar creation, event paging, error helpers
+    │       ├── churchtools.ts         # client/cookie-jar creation, event paging
+    │       ├── errors.ts              # status and message of failed ChurchTools requests
     │       ├── ctCache.ts             # in-memory cache for ChurchTools answers (refresh, 429, size limit)
-    │       ├── serviceData.ts         # events, agendas, songs and files through the cache; who shares what
     │       ├── liveSync.ts            # page sync: the rooms
     │       ├── liveCue.ts             # page cues from ClickTrack (api/live/cue/[id]): secret, checks
     │       ├── cueLead.ts             # page cues: whose cues count, limits
@@ -516,8 +525,8 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     │       ├── cueMemory.ts, lastCue.ts # page cues: passes them on; sender gone; what a device that joins gets
     │       ├── hub/                   # offline hub: prepared events, pairing code, who is on the computer itself
     │       │   └── freeshow/          #   slides in FreeShow: its API, finding show and slide, timing, importing songs
-    │       ├── mappers.ts             # ChurchTools payloads -> shared types
-    │       ├── download.ts            # URL validation, cookie-aware downloads, file names, attachment responses
+    │       ├── download.ts            # URL validation, cookie-aware downloads from ChurchTools
+    │       ├── attachment.ts          # file names and attachment responses
     │       ├── pdf.ts                 # PDF check and merge
     │       ├── songbeamer.ts          # SongBeamer agenda export and bundling of several exports
     │       ├── http.ts                # JSON helpers, error-to-response mapping, CSRF checks, body limits

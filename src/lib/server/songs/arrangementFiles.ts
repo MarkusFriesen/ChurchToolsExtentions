@@ -1,7 +1,7 @@
 import type { ChurchToolsClient } from '@churchtools/churchtools-client';
-import { describeError, getCtErrorMessage, getStatus } from '../churchtools';
+import { describeError, getCtErrorMessage, getStatus } from '../errors';
 import { HttpError } from '../http';
-import { songFilesChanged } from '../serviceData';
+import { songFilesChanged } from '../source/churchtools/serviceData';
 
 /** The files of a song arrangement in ChurchTools: listing and replacing them. */
 

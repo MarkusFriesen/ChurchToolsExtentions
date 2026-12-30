@@ -1,7 +1,7 @@
 import { isAxiosError } from 'axios';
 import type { ApiError } from '@/lib/types';
 import { ConfigError } from './config';
-import { describeError, getCtErrorMessage, getStatus } from './churchtools';
+import { describeError, getCtErrorMessage, getStatus } from './errors';
 import { noteRateLimit } from './ctCache';
 import { readLimited } from './readLimited';
 import { messages, type Messages } from '@/i18n/messages';

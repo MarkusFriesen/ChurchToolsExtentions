@@ -1,6 +1,6 @@
 import { FILE_STATUSES, type FileStatus, type SongFileRow, type SongFilesPage, type StatusCounts, type SyncOverview } from '@/lib/syncTypes';
 import { HttpError } from '../http';
-import { canEditCategory, canUploadToStore, canViewCategory, type SongPermissions } from './access';
+import { canEditCategory, canUploadToStore, canViewCategory, type SongPermissions } from './permissions';
 import { remoteDiffers } from './manifestEntry';
 import { groupRemote, sameName } from './remoteFiles';
 import * as store from './store';

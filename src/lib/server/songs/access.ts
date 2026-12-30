@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
 import type { ChurchToolsClient } from '@churchtools/churchtools-client';
 import type { SessionUser } from '@/lib/types';
-import { fetchWhoAmI, getStatus } from '../churchtools';
+import { fetchWhoAmI } from '../churchtools';
+import { getStatus } from '../errors';
 import { cached, markChanged } from '../ctCache';
 import { HttpError } from '../http';
+import type { SongPermissions } from './permissions';
 
 /**
  * Song permissions of the current user, read from ChurchTools (`GET /api/permissions/global`,
@@ -16,13 +18,6 @@ import { HttpError } from '../http';
  */
 
 export const ACCESS_TTL_MS = 5 * 60_000;
-
-export interface SongPermissions {
-  /** Category ids the user may view (includes the editable ones). */
-  view: number[];
-  /** Category ids the user may edit. */
-  edit: number[];
-}
 
 interface Access {
   permissions: SongPermissions;
@@ -87,16 +82,6 @@ export async function requireSongAccess(
   if (permissions.view.length === 0) throw new HttpError(403, (m) => m.noSongViewPermission);
   return permissions;
 }
-
-/** Files of unknown category (e.g. uploaded into the store) are visible to everybody with song access. */
-export const canViewCategory = (p: SongPermissions, categoryId: number | null | undefined): boolean =>
-  categoryId == null || p.view.includes(categoryId);
-
-export const canEditCategory = (p: SongPermissions, categoryId: number | null | undefined): boolean =>
-  categoryId != null && p.edit.includes(categoryId);
-
-/** Uploading into the store needs the edit right for at least one song category. */
-export const canUploadToStore = (p: SongPermissions): boolean => p.edit.length > 0;
 
 /** Forces the next request of the user to check ChurchTools again (e.g. after a 401 in the sync job). */
 export function forgetSongAccess(userId: number): void {

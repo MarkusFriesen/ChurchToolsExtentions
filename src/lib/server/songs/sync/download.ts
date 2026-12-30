@@ -1,5 +1,5 @@
 import type { CookieJar } from 'tough-cookie';
-import { describeError } from '../../churchtools';
+import { describeError } from '../../errors';
 import { downloadChurchToolsFile, resolveChurchToolsUrl } from '../../download';
 import { HttpError, renderText } from '../../http';
 import { toManifestEntry } from '../manifestEntry';

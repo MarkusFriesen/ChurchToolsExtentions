@@ -1,10 +1,11 @@
 import type { ChurchToolsClient } from '@churchtools/churchtools-client';
 import type { CookieJar } from 'tough-cookie';
 import { unzipSync, zipSync, type Zippable } from 'fflate';
-import { getStatus } from './churchtools';
-import { downloadChurchToolsFile, resolveChurchToolsUrl, sanitizeFileName } from './download';
+import { getStatus } from './errors';
+import { sanitizeFileName } from './attachment';
+import { downloadChurchToolsFile, resolveChurchToolsUrl } from './download';
 import { HttpError } from './http';
-import { toAgenda } from './mappers';
+import { toAgenda } from './source/churchtools/mappers';
 
 /**
  * SongBeamer export of event agendas (port of the C# `EventSynchronizer.DownloadSongBeamerScheduleFromEvent`).
