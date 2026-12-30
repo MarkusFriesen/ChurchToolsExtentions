@@ -6,8 +6,10 @@
 // Being in memory, it needs the app to run as one instance (one container), as it does.
 
 import { randomUUID } from 'node:crypto';
-import type {
-  LiveSyncMove, LiveSyncPosition, LiveSyncPresence, LiveSyncSignal, LiveSyncView, LiveSyncViewChange,
+import {
+  MAX_SEQ_STEP,
+  type LiveSyncMove, type LiveSyncPosition, type LiveSyncPresence, type LiveSyncSignal, type LiveSyncView,
+  type LiveSyncViewChange,
 } from '@/lib/liveTypes';
 import type { LiveCue, StreamedCue } from '@/lib/pageCue';
 import { messages } from '@/i18n/messages';
@@ -115,7 +117,7 @@ export function joinRoom(
   const { seq, ...device } = client;
   const entry: SyncClient = { ...device, lastMoveAt: 0 };
   // after a restart of the app the room starts at 0, but the devices do not
-  room.seq = Math.max(room.seq, seq);
+  room.seq = Math.max(room.seq, Math.min(seq, room.seq + MAX_SEQ_STEP));
   room.clients.set(client.id, entry);
   // before anything with a time in it
   entry.send('hello', bootId);
@@ -154,13 +156,14 @@ function member(eventId: number, clientId: string, userId: number): { room: Room
 
 /**
  * A device turned the page: becomes the group's place and goes to all other devices, with what the device sees there.
- * `seq` is the number of the page turn; one that is not newer than the group's place (it came late) is ignored. Older
- * app versions send none and are always the newest.
+ * `seq` is the number of the page turn; one that is not newer than the group's place (it came late) is ignored, and one
+ * that is too far ahead is refused. Older app versions send none and are always the newest.
  */
 export function publishMove(
   eventId: number, clientId: string, userId: number, pos: LiveSyncPosition, view?: LiveSyncView, seq?: number,
 ): void {
   const { room, client } = member(eventId, clientId, userId);
+  if (seq !== undefined && seq > room.seq + MAX_SEQ_STEP) throw new SyncError(400, (m) => m.invalidPosition);
   const before = room.state;
   if (seq !== undefined && before) {
     const at = before.seq ?? 0;

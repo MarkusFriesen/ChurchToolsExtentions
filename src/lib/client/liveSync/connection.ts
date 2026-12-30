@@ -18,6 +18,7 @@ import { ServerOutbox } from "./serverOutbox";
 import { openServerStream } from "./serverStream";
 import type { LiveSyncState, LiveSyncStatus } from "./state";
 import { steadyNow } from "./steadyClock";
+import { TurnNumbers } from "./turnNumbers";
 
 interface Handlers {
   move: (move: LiveSyncMove, initial: boolean) => void;
@@ -64,8 +65,7 @@ export class LiveSyncConnection {
   private freshViews = false;
   private sentState = "";
 
-  /** Highest number of a page turn seen so far. */
-  private seq = 0;
+  private readonly numbers = new TurnNumbers();
   /** The group's place, and whether another device or the server knows it. */
   private current: { move: LiveSyncMove; at: number; shared: boolean } | null = null;
   private lastView: LiveSyncView | null = null;
@@ -103,7 +103,7 @@ export class LiveSyncConnection {
 
   /** This device turned the page: tells the others, who follow, and what it sees there. */
   move(pos: LiveSyncPosition, view: LiveSyncView): void {
-    const move: LiveSyncMove = { pos, by: "", from: this.id, view, seq: ++this.seq };
+    const move: LiveSyncMove = { pos, by: "", from: this.id, view, seq: this.numbers.next() };
     this.lastView = view;
     const reached = this.direct.send({ t: "move", move });
     if (reached) setTimeout(() => { if (this.current?.move === move) this.direct.send({ t: "move", move }); }, REPEAT_MS);
@@ -128,12 +128,12 @@ export class LiveSyncConnection {
     this.source?.close();
     this.joined = false;
     this.startedAt = this.heardAt = Date.now();
-    const query = new URLSearchParams({ client: this.id, seq: String(this.seq), direct: directSupported() ? "1" : "0" });
+    const query = new URLSearchParams({ client: this.id, seq: String(this.numbers.highest), direct: directSupported() ? "1" : "0" });
     const source = openServerStream(`/api/live/sync/${this.eventId}?${query}`, {
       hello: (boot) => this.clocks.hello(boot),
       ping: (sentAt) => { if (this.clocks.current.heard(sentAt, steadyNow())) this.on.clock(); },
       state: (move) => this.join(move),
-      move: (move) => this.receive(move),
+      move: (move) => { this.numbers.fromServer(move.seq); this.receive(move); },
       view: (change) => {
         // a direct report came first and may be newer
         if (!this.direct.isOpen(change.id)) this.on.view(change);
@@ -172,7 +172,7 @@ export class LiveSyncConnection {
       this.lost(true);
       return;
     }
-    this.seq = Math.max(this.seq, data.seq ?? 0);
+    this.numbers.fromServer(data.seq);
     // what a directly connected device sees it says itself, sooner
     this.known = new Map(data.clients.filter((c) => c.id !== this.id)
       .map((c) => [c.id, this.direct.isOpen(c.id) ? { ...c, view: undefined } : c]));
@@ -191,7 +191,7 @@ export class LiveSyncConnection {
 
   /** Where the group is according to the server, right after connecting. */
   private join(move: LiveSyncMove): void {
-    this.seq = Math.max(this.seq, move.seq ?? 0);
+    this.numbers.fromServer(move.seq);
     const { current } = this;
     if (current) {
       const own = current.move;
@@ -211,7 +211,6 @@ export class LiveSyncConnection {
   // --- page turns of the others ---------------------------------------------------------------------------
 
   private receive(move: LiveSyncMove): void {
-    this.seq = Math.max(this.seq, move.seq ?? 0);
     if (move.from === this.id) return;
     if (this.current && !isAfter(stampOf(move), stampOf(this.current.move))) return;
     this.follow(move, false);
@@ -225,8 +224,9 @@ export class LiveSyncConnection {
 
   /** The server has a page turn of this device: the others can hear of it. */
   private delivered(body: object): void {
-    const { current } = this;
-    if (current && "seq" in body && current.move.seq === body.seq) current.shared = true;
+    if (!("seq" in body) || typeof body.seq !== "number") return;
+    this.numbers.fromServer(body.seq);
+    if (this.current?.move.seq === body.seq) this.current.shared = true;
   }
 
   private receiveDirect(from: string, data: Record<string, unknown>): void {
@@ -234,7 +234,7 @@ export class LiveSyncConnection {
       this.on.view({ id: from, view: data.view });
     } else if (data.t === "move" && isRecord(data.move)) {
       const { pos, seq, from: by, view } = data.move;
-      if (!isPosition(pos) || !isCount(seq) || typeof by !== "string") return;
+      if (!isPosition(pos) || !isCount(seq) || typeof by !== "string" || !this.numbers.fromDevice(seq)) return;
       this.receive({ pos, by: this.names.get(by) ?? "", from: by, seq, view: isView(view) ? view : undefined });
     }
   }
