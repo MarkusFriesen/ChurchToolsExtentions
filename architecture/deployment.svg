@@ -1,152 +1,154 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 770" width="1280" height="770" role="img" aria-labelledby="title desc">
-<title id="title">Songs and ClickTrack: how everything is set up</title>
-<desc id="desc">Three zones and ChurchTools. Cloud or server: a reverse proxy in front of the containers EventSong and ClickTrack, which ask ChurchTools over https. Church computer: Songs Hub runs the EventSong hub on port 3000 and the ClickTrack hub on port 3992; next to them a data folder, a browser and FreeShow on port 5506. Phones and tablets: the drummer’s phone and the tablets join over the Wi-Fi. Only while online: the browser on the church computer opens the hub page and signs in, the EventSong hub downloads services from ChurchTools into the data folder, fetches their click tracks from the online ClickTrack and gives them to the ClickTrack hub. During the service: the phone controls the ClickTrack hub, which sends cues to the EventSong hub, which moves the tablets and FreeShow, which shows the slides on the projector.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 966" width="1080" height="966" role="img" aria-labelledby="title desc">
+<title id="title">Songs and ClickTrack at church: before and during the service</title>
+<desc id="desc">Two situations on the same church computer. On it runs one program, Songs Hub, with EventSong on port 3000, whose page /hub is there for everything, and ClickTrack on port 3992; FreeShow runs next to it. Before the service, with internet: “Download for offline” on the page /hub brings lyrics and chords from ChurchTools and click tracks from the ClickTrack on the church’s server; EventSong gives the click tracks to the ClickTrack on the computer and the songs to FreeShow, and everything is saved in the data folder. At home, phones, tablets and computers use the EventSong and the ClickTrack on the server, which ask ChurchTools. During the service, without internet: the phone of the Music Director and the iPads of the band are in the church Wi-Fi. Play on the phone goes to ClickTrack on the computer, from there to EventSong, which turns the pages on the iPads and the slides in FreeShow, which shows them on the projector.</desc>
 <defs>
-<marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#22303a"/></marker>
+<marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#22303a"/></marker>
 <style>
 text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: #1b2529; }
-.h { font-size: 20px; font-weight: 700; } .zt { font-size: 15px; font-weight: 700; } .t { font-size: 14px; font-weight: 700; }
-.s { font-size: 12.5px; } .l { font-size: 12.5px; font-weight: 600; }
+.h { font-size: 22px; font-weight: 700; } .ph { font-size: 17px; font-weight: 700; } .ps { font-size: 14.5px; }
+.zt { font-size: 16px; font-weight: 700; } .gt { font-size: 14px; font-weight: 700; fill: #005266; }
+.t { font-size: 15px; font-weight: 700; } .s { font-size: 13.5px; } .l { font-size: 13.5px; font-weight: 600; }
 .z { stroke-width: 1.5; } .cloud { fill: #eaf1fb; stroke: #5b7fb5; } .pc { fill: #fdf5e6; stroke: #b98a2e; } .dev { fill: #ecf6ee; stroke: #5a9367; }
+.group { fill: #eef8fa; stroke: #006780; stroke-width: 1.5; } .server { fill: #dbe7f7; stroke: #5b7fb5; stroke-width: 1.2; }
 .b { fill: #fff; stroke: #4a5a63; stroke-width: 1.3; } .own { fill: #d8eef3; stroke: #006780; stroke-width: 2; } .ext { fill: #eef0f2; }
 .i { fill: none; stroke: #22303a; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .i .f { fill: #22303a; }
 .a { fill: none; stroke: #22303a; stroke-width: 1.8; } .d { stroke-dasharray: 7 5; }
-.lk { fill: none; stroke: #8a4b00; stroke-width: 1.4; } .lf { fill: #8a4b00; }
+.n { fill: #006780; } .nt { font-size: 12.5px; font-weight: 700; fill: #fff; }
 </style>
 </defs>
-<rect width="1280" height="770" fill="#fff"/>
-<text x="20" y="36" class="h">Songs and ClickTrack: how everything is set up</text>
-<!-- Cloud / server -->
-<rect x="20" y="100" width="300" height="384" rx="14" class="z cloud"/>
-<text x="36" y="127" class="zt">Cloud / server</text>
-<rect x="85" y="150" width="170" height="112" rx="8" class="b "/>
-<g class="i" transform="translate(154 160)"><path d="M4 16h8M20 7h8M20 16h8M20 25h8M12 16l8-9M12 16h8M12 16l8 9"/><circle cx="12" cy="16" r="3" class="f"/></g>
-<text x="170" y="212" class="t" text-anchor="middle">Reverse proxy</text>
-<text x="170" y="230" class="s" text-anchor="middle">https 443</text>
-<text x="170" y="247" class="s" text-anchor="middle">e.g. Traefik</text>
-<rect x="32" y="350" width="132" height="112" rx="8" class="b "/>
-<g class="i" transform="translate(82 360)"><path d="M7 3h14l5 5v21H7z"/><path d="M21 3v5h5M11 14h11M11 19h11M11 24h7"/></g>
-<text x="98" y="412" class="t" text-anchor="middle">EventSong</text>
-<text x="98" y="430" class="s" text-anchor="middle">container, 3000</text>
-<text x="98" y="447" class="s" text-anchor="middle">volume: songs</text>
-<rect x="176" y="350" width="132" height="112" rx="8" class="b "/>
-<g class="i" transform="translate(226 360)"><path d="M11 4h10l6 24H5z"/><path d="M16 23L25 7M8 20h16"/></g>
-<text x="242" y="412" class="t" text-anchor="middle">ClickTrack</text>
-<text x="242" y="430" class="s" text-anchor="middle">container, 3000</text>
-<text x="242" y="447" class="s" text-anchor="middle">volume: data</text>
-<path d="M98 262V349" class="a d" marker-end="url(#h)"/>
-<path d="M242 262V349" class="a d" marker-end="url(#h)"/>
-<text x="170" y="310" class="l" text-anchor="middle">http 3000</text>
-<g transform="translate(116 467)"><path d="M2.500 5V3.500a2.500 2.500 0 0 1 5 0V5" class="lk"/><rect x="1" y="5" width="8" height="6.500" rx="1" class="lf"/></g>
-<text x="130" y="478" class="s">secrets in .env</text>
-<rect x="32" y="550" width="276" height="112" rx="8" class="b ext"/>
-<g class="i" transform="translate(154 560)"><path d="M9 25a6 6 0 0 1-.5-12A8.500 8.500 0 0 1 25 12.500 6.300 6.300 0 0 1 24 25z"/></g>
-<text x="170" y="612" class="t" text-anchor="middle">ChurchTools</text>
-<text x="170" y="630" class="s" text-anchor="middle">services, songs, people</text>
-<text x="170" y="647" class="s" text-anchor="middle">the source for both apps</text>
-<path d="M98 462V549" class="a d" marker-end="url(#h)"/>
-<path d="M242 462V549" class="a d" marker-end="url(#h)"/>
-<text x="170" y="515" class="l" text-anchor="middle">https 443</text>
-<text x="170" y="532" class="s" text-anchor="middle">sign-in, songs</text>
-<!-- church computer -->
-<rect x="420" y="100" width="490" height="584" rx="14" class="z pc"/>
-<text x="436" y="127" class="zt">Church computer (no internet during the service)</text>
-<rect x="440" y="150" width="175" height="112" rx="8" class="b "/>
-<g class="i" transform="translate(511.5 160)"><rect x="3" y="5" width="26" height="22" rx="2"/><path d="M3 12h26M7 8.5h.1M11 8.5h.1"/></g>
-<text x="527.5" y="212" class="t" text-anchor="middle">Chrome or Edge</text>
-<text x="527.5" y="230" class="s" text-anchor="middle">hub page: sign-in,</text>
-<text x="527.5" y="247" class="s" text-anchor="middle">download, settings</text>
-<rect x="715" y="150" width="175" height="112" rx="8" class="b own"/>
-<g class="i" transform="translate(786.5 160)"><path d="M11 4h10l6 24H5z"/><path d="M16 23L25 7M8 20h16"/></g>
-<text x="802.5" y="212" class="t" text-anchor="middle">ClickTrack hub</text>
-<text x="802.5" y="230" class="s" text-anchor="middle">port 3992</text>
-<text x="802.5" y="247" class="s" text-anchor="middle">open to the Wi-Fi</text>
-<rect x="440" y="350" width="175" height="112" rx="8" class="b own"/>
-<g class="i" transform="translate(511.5 360)"><path d="M3 25V8a2 2 0 0 1 2-2h7l3 4h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></g>
-<text x="527.5" y="412" class="t" text-anchor="middle">Data folder</text>
-<text x="527.5" y="430" class="s" text-anchor="middle">prepared services,</text>
-<text x="527.5" y="447" class="s" text-anchor="middle">click tracks, secrets</text>
-<rect x="715" y="350" width="175" height="112" rx="8" class="b own"/>
-<g class="i" transform="translate(786.5 360)"><path d="M7 3h14l5 5v21H7z"/><path d="M21 3v5h5M11 14h11M11 19h11M11 24h7"/></g>
-<text x="802.5" y="412" class="t" text-anchor="middle">EventSong hub</text>
-<text x="802.5" y="430" class="s" text-anchor="middle">port 3000</text>
-<text x="802.5" y="447" class="s" text-anchor="middle">open to the Wi-Fi</text>
-<rect x="715" y="550" width="175" height="112" rx="8" class="b "/>
-<g class="i" transform="translate(786.5 560)"><rect x="3" y="5" width="26" height="17" rx="2"/><path d="M16 22v5M10 27h12M9 11h14M9 16h9"/></g>
-<text x="802.5" y="612" class="t" text-anchor="middle">FreeShow</text>
-<text x="802.5" y="630" class="s" text-anchor="middle">API, port 5506</text>
-<text x="802.5" y="647" class="s" text-anchor="middle">this computer only</text>
-<!-- phones and tablets -->
-<rect x="1050" y="100" width="210" height="384" rx="14" class="z dev"/>
-<text x="1066" y="127" class="zt">Phones and tablets</text>
-<rect x="1070" y="150" width="170" height="112" rx="8" class="b "/>
-<g class="i" transform="translate(1139 160)"><rect x="9" y="2" width="14" height="28" rx="3"/><path d="M14 26h4"/></g>
-<text x="1155" y="212" class="t" text-anchor="middle">Drummer’s phone</text>
-<text x="1155" y="230" class="s" text-anchor="middle">plays the click,</text>
-<text x="1155" y="247" class="s" text-anchor="middle">controls the songs</text>
-<rect x="1070" y="350" width="170" height="112" rx="8" class="b "/>
-<g class="i" transform="translate(1139 360)"><rect x="5" y="3" width="22" height="26" rx="2"/><path d="M10 9h12M10 14h12M10 19h7M15 25.5h2"/></g>
-<text x="1155" y="412" class="t" text-anchor="middle">Tablets</text>
-<text x="1155" y="430" class="s" text-anchor="middle">song sheets,</text>
-<text x="1155" y="447" class="s" text-anchor="middle">pages turn together</text>
-<rect x="1070" y="550" width="170" height="112" rx="8" class="b "/>
-<g class="i" transform="translate(1139 560)"><rect x="3" y="10" width="26" height="13" rx="2"/><circle cx="21" cy="16.5" r="4"/><path d="M7 14h6M7 18h4M8 23v3M24 23v3"/></g>
-<text x="1155" y="612" class="t" text-anchor="middle">Projector</text>
-<text x="1155" y="630" class="s" text-anchor="middle">slides for the</text>
-<text x="1155" y="647" class="s" text-anchor="middle">congregation</text>
-<rect x="925" y="258" width="110" height="92" rx="8" class="b "/>
-<g class="i" transform="translate(964 268)"><path d="M4 13a17 17 0 0 1 24 0M8 17.500a11.500 11.500 0 0 1 16 0M12 22a6 6 0 0 1 8 0"/><circle cx="16" cy="26" r="1.500" class="f"/></g>
-<text x="980" y="320" class="t" text-anchor="middle">Wi-Fi router</text>
-<text x="980" y="338" class="s" text-anchor="middle">no internet</text>
-<!-- only while online -->
-<path d="M1155 100V72H170V149" class="a d" marker-end="url(#h)" marker-start="url(#h)"/>
-<text x="665" y="65" class="l" text-anchor="middle">at home and at rehearsals: https 443, both apps in the browser or installed</text>
-<path d="M255 230H360V490H650V424H714" class="a d" marker-end="url(#h)" marker-start="url(#h)"/>
-<text x="522" y="481" class="l" text-anchor="middle">https 443: click tracks</text>
-<text x="522" y="508" class="s" text-anchor="middle">as the person who is signed in</text>
-<path d="M308 606H665V442H714" class="a d" marker-end="url(#h)" marker-start="url(#h)"/>
-<text x="522" y="597" class="l" text-anchor="middle">https 443: services</text>
-<text x="522" y="624" class="s" text-anchor="middle">sign-in, download for offline</text>
-<path d="M830 349V263" class="a d" marker-end="url(#h)"/>
-<text x="840" y="303" class="s">click</text>
-<text x="840" y="319" class="s">tracks</text>
+<rect width="1080" height="966" rx="12" fill="#fff"/>
+<text x="20" y="36" class="h">Songs and ClickTrack at church</text>
+<!-- before the service -->
+<text x="20" y="90" class="ph">Before the service, with internet</text>
+<text x="304" y="90" class="ps">“Download for offline” on the page /hub brings lyrics, chords and click tracks</text>
+<rect x="20" y="104" width="380" height="384" rx="14" class="z cloud"/>
+<text x="36" y="129" class="zt">Online</text>
+<rect x="36" y="174" width="164" height="112" rx="8" class="b"/>
+<g class="i" transform="translate(102 183)"><path d="M4 16L16 5l12 11M7 14v14h18V14M13 28v-8h6v8"/></g>
+<text x="118" y="234" class="t" text-anchor="middle">At home</text>
+<text x="118" y="254" class="s" text-anchor="middle">phone, tablet, PC</text>
+<text x="118" y="272" class="s" text-anchor="middle">in the browser</text>
+<rect x="220" y="174" width="164" height="112" rx="8" class="b ext"/>
+<g class="i" transform="translate(286 183)"><path d="M9 25a6 6 0 0 1-.5-12A8.500 8.500 0 0 1 25 12.500 6.300 6.300 0 0 1 24 25z"/></g>
+<text x="302" y="234" class="t" text-anchor="middle">ChurchTools</text>
+<text x="302" y="254" class="s" text-anchor="middle">services, songs,</text>
+<text x="302" y="272" class="s" text-anchor="middle">people</text>
+<rect x="28" y="318" width="364" height="158" rx="10" class="server"/>
+<text x="42" y="339" class="gt">The church’s server</text>
+<rect x="40" y="350" width="160" height="112" rx="8" class="b"/>
+<g class="i" transform="translate(104 359)"><path d="M7 3h14l5 5v21H7z"/><path d="M21 3v5h5M11 14h11M11 19h11M11 24h7"/></g>
+<text x="120" y="410" class="t" text-anchor="middle">EventSong</text>
+<text x="120" y="430" class="s" text-anchor="middle">lyrics and chords</text>
+<text x="120" y="448" class="s" text-anchor="middle">container</text>
+<rect x="220" y="350" width="160" height="112" rx="8" class="b"/>
+<g class="i" transform="translate(284 359)"><path d="M11 4h10l6 24H5z"/><path d="M16 23L25 7M8 20h16"/></g>
+<text x="300" y="410" class="t" text-anchor="middle">ClickTrack</text>
+<text x="300" y="430" class="s" text-anchor="middle">click tracks</text>
+<text x="300" y="448" class="s" text-anchor="middle">container</text>
+<path d="M118 286V317" class="a d" marker-end="url(#h)"/>
+<text x="128" y="307" class="s">https</text>
+<path d="M302 286V317" class="a d" marker-end="url(#h)"/>
+<text x="312" y="307" class="s">https</text>
+<rect x="590" y="104" width="470" height="384" rx="14" class="z pc"/>
+<text x="606" y="129" class="zt">Church computer</text>
+<rect x="606" y="142" width="216" height="332" rx="10" class="group"/>
+<text x="620" y="162" class="gt">Songs Hub: one program</text>
+<rect x="620" y="174" width="188" height="112" rx="8" class="b own"/>
+<g class="i" transform="translate(698 183)"><path d="M7 3h14l5 5v21H7z"/><path d="M21 3v5h5M11 14h11M11 19h11M11 24h7"/></g>
+<text x="714" y="234" class="t" text-anchor="middle">EventSong</text>
+<text x="714" y="254" class="s" text-anchor="middle">port 3000</text>
+<text x="714" y="272" class="s" text-anchor="middle">page /hub</text>
+<rect x="620" y="350" width="188" height="112" rx="8" class="b own"/>
+<g class="i" transform="translate(698 359)"><path d="M11 4h10l6 24H5z"/><path d="M16 23L25 7M8 20h16"/></g>
+<text x="714" y="410" class="t" text-anchor="middle">ClickTrack</text>
+<text x="714" y="430" class="s" text-anchor="middle">port 3992</text>
+<text x="714" y="448" class="s" text-anchor="middle">for the phone</text>
+<rect x="900" y="174" width="144" height="112" rx="8" class="b"/>
+<g class="i" transform="translate(956 183)"><rect x="3" y="5" width="26" height="17" rx="2"/><path d="M16 22v5M10 27h12M9 11h14M9 16h9"/></g>
+<text x="972" y="234" class="t" text-anchor="middle">FreeShow</text>
+<text x="972" y="254" class="s" text-anchor="middle">shows for</text>
+<text x="972" y="272" class="s" text-anchor="middle">all songs</text>
+<rect x="900" y="350" width="144" height="112" rx="8" class="b"/>
+<g class="i" transform="translate(956 359)"><path d="M3 25V8a2 2 0 0 1 2-2h7l3 4h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></g>
+<text x="972" y="410" class="t" text-anchor="middle">Data folder</text>
+<text x="972" y="430" class="s" text-anchor="middle">everything for</text>
+<text x="972" y="448" class="s" text-anchor="middle">the service</text>
+<path d="M384 208H619" class="a d" marker-end="url(#h)"/>
+<text x="495" y="199" class="l" text-anchor="middle">lyrics and chords</text>
+<path d="M380 406H530V252H619" class="a d" marker-end="url(#h)"/>
+<text x="463" y="397" class="l" text-anchor="middle">click tracks</text>
+<path d="M714 286V349" class="a" marker-end="url(#h)"/>
+<text x="724" y="322" class="l">click tracks</text>
+<path d="M808 230H899" class="a" marker-end="url(#h)"/>
+<text x="861" y="221" class="l" text-anchor="middle">songs</text>
+<path d="M822 406H899" class="a" marker-end="url(#h)"/>
+<text x="861" y="397" class="l" text-anchor="middle">saves</text>
 <!-- during the service -->
-<path d="M615 206H665V370H714" class="a" marker-end="url(#h)"/>
-<text x="655" y="302" class="l" text-anchor="end">http 3000</text>
-<text x="655" y="318" class="s" text-anchor="end">this computer only</text>
-<path d="M615 406H714" class="a" marker-end="url(#h)" marker-start="url(#h)"/>
-<text x="665" y="397" class="s" text-anchor="middle">services</text>
-<path d="M765 262V349" class="a" marker-end="url(#h)"/>
-<text x="755" y="302" class="l" text-anchor="end">http 3000</text>
-<text x="755" y="318" class="s" text-anchor="end">cues</text>
-<g transform="translate(773 292)"><path d="M2.500 5V3.500a2.500 2.500 0 0 1 5 0V5" class="lk"/><rect x="1" y="5" width="8" height="6.500" rx="1" class="lf"/></g>
-<text x="786" y="303" class="s">secret</text>
-<path d="M802 462V549" class="a" marker-end="url(#h)"/>
-<text x="792" y="502" class="l" text-anchor="end">http 5506</text>
-<text x="792" y="518" class="s" text-anchor="end">slides</text>
-<path d="M891 206H1069" class="a" marker-end="url(#h)" marker-start="url(#h)"/>
-<text x="980" y="197" class="l" text-anchor="middle">http 3992</text>
-<text x="980" y="224" class="s" text-anchor="middle">click, play, stop</text>
-<g transform="translate(937 230)"><path d="M2.500 5V3.500a2.500 2.500 0 0 1 5 0V5" class="lk"/><rect x="1" y="5" width="8" height="6.500" rx="1" class="lf"/></g>
-<text x="950" y="241" class="s">pairing code</text>
-<path d="M891 406H1069" class="a" marker-end="url(#h)" marker-start="url(#h)"/>
-<text x="980" y="397" class="l" text-anchor="middle">http 3000</text>
-<text x="980" y="424" class="s" text-anchor="middle">sheets, cues</text>
-<g transform="translate(937 430)"><path d="M2.500 5V3.500a2.500 2.500 0 0 1 5 0V5" class="lk"/><rect x="1" y="5" width="8" height="6.500" rx="1" class="lf"/></g>
-<text x="950" y="441" class="s">pairing code</text>
-<path d="M890 606H1069" class="a" marker-end="url(#h)"/>
-<text x="980" y="597" class="l" text-anchor="middle">HDMI</text>
-<text x="980" y="624" class="s" text-anchor="middle">second screen</text>
+<text x="20" y="526" class="ph">During the service, without internet</text>
+<text x="330" y="526" class="ps">“Play” on the phone turns the pages on the iPads and the slides in FreeShow</text>
+<rect x="20" y="540" width="380" height="384" rx="14" class="z dev"/>
+<text x="36" y="565" class="zt">On stage</text>
+<rect x="36" y="610" width="348" height="112" rx="8" class="b"/>
+<g class="i" transform="translate(50 642) scale(1.5)"><rect x="5" y="3" width="22" height="26" rx="2"/><path d="M10 9h12M10 14h12M10 19h7M15 25.5h2"/></g>
+<text x="112" y="644" class="t">iPads of the band</text>
+<text x="112" y="666" class="s">lyrics and chords,</text>
+<text x="112" y="685" class="s">the pages turn by themselves;</text>
+<text x="112" y="704" class="s">joined with the QR code “Song lyrics”</text>
+<rect x="36" y="786" width="348" height="112" rx="8" class="b"/>
+<g class="i" transform="translate(50 818) scale(1.5)"><rect x="9" y="2" width="14" height="28" rx="3"/><path d="M14 26h4"/></g>
+<text x="112" y="820" class="t">Phone of the Music Director</text>
+<text x="112" y="842" class="s">plays the click: play, stop,</text>
+<text x="112" y="861" class="s">songs, sections, tempo;</text>
+<text x="112" y="880" class="s">joined with the QR code “ClickTrack”</text>
+<rect x="590" y="540" width="470" height="384" rx="14" class="z pc"/>
+<text x="606" y="565" class="zt">Church computer</text>
+<rect x="606" y="578" width="216" height="332" rx="10" class="group"/>
+<text x="620" y="598" class="gt">Songs Hub: one program</text>
+<rect x="620" y="610" width="188" height="112" rx="8" class="b own"/>
+<g class="i" transform="translate(698 619)"><path d="M7 3h14l5 5v21H7z"/><path d="M21 3v5h5M11 14h11M11 19h11M11 24h7"/></g>
+<text x="714" y="670" class="t" text-anchor="middle">EventSong</text>
+<text x="714" y="690" class="s" text-anchor="middle">port 3000</text>
+<text x="714" y="708" class="s" text-anchor="middle">page /hub</text>
+<rect x="620" y="786" width="188" height="112" rx="8" class="b own"/>
+<g class="i" transform="translate(698 795)"><path d="M11 4h10l6 24H5z"/><path d="M16 23L25 7M8 20h16"/></g>
+<text x="714" y="846" class="t" text-anchor="middle">ClickTrack</text>
+<text x="714" y="866" class="s" text-anchor="middle">port 3992</text>
+<text x="714" y="884" class="s" text-anchor="middle">for the phone</text>
+<rect x="900" y="610" width="144" height="112" rx="8" class="b"/>
+<g class="i" transform="translate(956 619)"><rect x="3" y="5" width="26" height="17" rx="2"/><path d="M16 22v5M10 27h12M9 11h14M9 16h9"/></g>
+<text x="972" y="670" class="t" text-anchor="middle">FreeShow</text>
+<text x="972" y="690" class="s" text-anchor="middle">port 5506, only</text>
+<text x="972" y="708" class="s" text-anchor="middle">this computer</text>
+<rect x="900" y="786" width="144" height="112" rx="8" class="b"/>
+<g class="i" transform="translate(956 795)"><rect x="3" y="10" width="26" height="13" rx="2"/><circle cx="21" cy="16.5" r="4"/><path d="M7 14h6M7 18h4M8 23v3M24 23v3"/></g>
+<text x="972" y="846" class="t" text-anchor="middle">Projector</text>
+<text x="972" y="866" class="s" text-anchor="middle">slides for the</text>
+<text x="972" y="884" class="s" text-anchor="middle">congregation</text>
+<rect x="425" y="704" width="140" height="92" rx="8" class="b"/>
+<g class="i" transform="translate(479 707)"><path d="M4 13a17 17 0 0 1 24 0M8 17.500a11.500 11.500 0 0 1 16 0M12 22a6 6 0 0 1 8 0"/><circle cx="16" cy="26" r="1.500" class="f"/></g>
+<text x="495" y="760" class="t" text-anchor="middle">Church Wi-Fi</text>
+<text x="495" y="780" class="s" text-anchor="middle">no internet</text>
+<path d="M384 842H619" class="a" marker-end="url(#h)"/>
+<circle cx="440" cy="826" r="10" class="n"/><text x="440" y="830.5" class="nt" text-anchor="middle">1</text>
+<text x="456" y="831" class="l">Play</text>
+<text x="495" y="861" class="s" text-anchor="middle">http 3992</text>
+<path d="M714 786V723" class="a" marker-end="url(#h)"/>
+<circle cx="700" cy="754" r="10" class="n"/><text x="700" y="758.5" class="nt" text-anchor="middle">2</text>
+<text x="724" y="759" class="l">click</text>
+<path d="M620 666H385" class="a" marker-end="url(#h)"/>
+<circle cx="440" cy="650" r="10" class="n"/><text x="440" y="654.5" class="nt" text-anchor="middle">3</text>
+<text x="456" y="655" class="l">pages</text>
+<text x="495" y="685" class="s" text-anchor="middle">http 3000</text>
+<path d="M808 666H899" class="a" marker-end="url(#h)"/>
+<circle cx="837" cy="650" r="10" class="n"/><text x="837" y="654.5" class="nt" text-anchor="middle">3</text>
+<text x="851" y="655" class="l">slides</text>
+<path d="M972 722V785" class="a" marker-end="url(#h)"/>
+<text x="982" y="758" class="l">HDMI</text>
 <!-- legend -->
-<rect x="20" y="704" width="1240" height="46" rx="8" fill="none" stroke="#9aa7ae"/>
-<path d="M40 727H100" class="a" marker-end="url(#h)"/>
-<text x="110" y="731" class="s">during the service</text>
-<path d="M260 727H320" class="a d" marker-end="url(#h)"/>
-<text x="330" y="731" class="s">only while online</text>
-<rect x="480" y="716" width="34" height="22" rx="5" class="b own"/>
-<text x="524" y="731" class="s">part of Songs Hub (installer)</text>
-<rect x="745" y="716" width="34" height="22" rx="5" class="b ext"/>
-<text x="789" y="731" class="s">external service</text>
-<g transform="translate(935 721)"><path d="M2.500 5V3.500a2.500 2.500 0 0 1 5 0V5" class="lk"/><rect x="1" y="5" width="8" height="6.500" rx="1" class="lf"/></g>
-<text x="952" y="731" class="s">protected by a secret or a code</text>
+<path d="M20 946H76" class="a d" marker-end="url(#h)"/>
+<text x="86" y="950.5" class="s">needs the internet</text>
+<path d="M250 946H306" class="a" marker-end="url(#h)"/>
+<text x="316" y="950.5" class="s">needs no internet</text>
+<rect x="474" y="935" width="34" height="22" rx="5" class="b own"/>
+<text x="518" y="950.5" class="s">comes with the installer of Songs Hub</text>
 </svg>

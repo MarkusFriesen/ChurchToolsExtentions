@@ -1,119 +1,133 @@
 # How everything is set up
 
-![The server, the church computer, and the phones and tablets, with what they send each other](deployment.svg)
+![Before the service, with internet: the church computer downloads lyrics, chords and click tracks. During the service, without internet: Play on the phone of the Music Director turns the pages on the iPads and the slides in FreeShow.](deployment.svg)
 
-Two apps, each in two places:
+- **EventSong** ("Songs") shows the lyrics and chords; its pages turn together on all devices. **ClickTrack** plays the
+  click and, while a song plays, turns those pages.
+- **Before the service**, one click on the church computer, "Download for offline", brings lyrics, chords and click tracks.
+- **During the service** nothing needs the internet. The **Music Director** is the person whose phone runs ClickTrack and
+  controls click, pages and slides.
 
-- **EventSong** ("Songs"): the song sheets for the band. Its pages turn together on all devices.
-- **ClickTrack**: the click for the drummer. While a song plays, it turns the pages in EventSong.
-- On a **server** both work with ChurchTools, for everybody with an account, from everywhere.
-- On the **church computer** both run as **Songs Hub**, without internet, and move the slides in FreeShow as well.
+| Where | What runs there | How it gets there |
+|---|---|---|
+| ChurchTools | services, songs, people: the source of everything | you have it |
+| The church's server | EventSong and ClickTrack for everybody with a ChurchTools account | [two containers](#1-the-server) |
+| Church computer | **Songs Hub**, one program with EventSong and ClickTrack in it; FreeShow next to it | [an installer](#2-the-church-computer) |
+| iPads, phone of the Music Director | nothing but the browser | [a QR code](#3-ipads-and-the-phone-of-the-music-director) |
 
-ChurchTools stays the source of all songs and services. With good internet at church, the server alone is enough for sheets
-and click; the church computer is for churches without it, and for FreeShow.
+With good internet at church, the server is enough for lyrics and click. The church computer is for churches without it, and
+for the slides in FreeShow.
 
-> The release pipeline has not run on GitHub yet, and the macOS app has never been built or opened. The parts for Windows
-> were tried on one computer, but without the installer itself.
+## 1. The server
 
-## 1. Cloud: the server
+Needs Linux with Docker and a reverse proxy with https; the examples use Traefik. No database server.
 
-Needs a Linux server with Docker and a reverse proxy with https; the examples use Traefik. One container for each app, no
-database server.
-
-1. **DNS**: one name for each app, such as `songs.example.org` and `click.example.org`.
+1. **DNS**: a name for each app, such as `songs.example.org` and `click.example.org`.
 2. **Files**: for each app a folder with its `deploy/docker-compose.yml` and a `.env`:
 
-   | | EventSong | ClickTrack |
+   | In `.env` | EventSong | ClickTrack |
    |---|---|---|
-   | Public name (for Traefik) | `APP_HOST` | `APP_DOMAIN` |
-   | ChurchTools | `CHURCHTOOLS_URL` | `CHURCHTOOLS_URL` |
+   | Public name | `APP_HOST` | `APP_DOMAIN` |
+   | ChurchTools, the same for both | `CHURCHTOOLS_URL` | `CHURCHTOOLS_URL` |
    | Secret of its own, at least 32 characters | `SESSION_SECRET` | `SESSION_SECRET` |
-   | Turning pages with the click (optional) | `CLICKTRACK_CUE_SECRET` | `EVENTSONG_URL`, `EVENTSONG_CUE_SECRET` (the same value) |
+   | The click turns the pages (optional) | `CLICKTRACK_CUE_SECRET` | `EVENTSONG_URL`, `EVENTSONG_CUE_SECRET` (the same value) |
    | Link to the hub at church (optional) | `HUB_LINK_URL` | |
 
-3. **Images**: from a release, either way:
-   - `docker pull ghcr.io/markusfriesen/event-song-downloader:1.0.0`, then `docker tag` it as `event-song-downloader:latest`, the
-     name in the compose file. The same for `ghcr.io/markusfriesen/clicktrack`, as `clicktrack:latest`. A private package needs `docker login ghcr.io` first.
-   - or download the `…-linux-amd64.tar.gz` of the release, copy it to the server, `docker load -i <file>`.
-4. **Start**: `docker-compose up -d`, then open `https://songs.example.org/api/health`: `{"ok":true}`.
-5. **Update**: get the new image in the same way, then `docker-compose rm -sf && docker-compose up -d`. EventSong first, then
-   ClickTrack. Back up ClickTrack's volume `data`: it holds the tracks.
+3. **Image** of a release:
 
-In detail: [README.Production.md](../README.Production.md) (server, `.env`, updates, rollback),
-[Releases](../DOCUMENTATION.md#releases), [Configuration](../DOCUMENTATION.md#configuration), and [ClickTrack's README](https://github.com/MarkusFriesen/ClickTrack#readme).
+   ```bash
+   docker pull ghcr.io/markusfriesen/event-song-downloader:<version>
+   docker tag ghcr.io/markusfriesen/event-song-downloader:<version> event-song-downloader:latest
+   ```
 
-![From a tag to the server and the church computer](release.svg)
+   The same for `ghcr.io/markusfriesen/clicktrack`, as `clicktrack:latest`. Without access to ghcr.io, copy the
+   `…-linux-amd64.tar.gz` of the release to the server and `docker load -i` it.
+4. **Start**: `docker-compose up -d`. Then `https://songs.example.org/api/health` answers `{"ok":true}`.
 
-## 2. Local: the church computer
+**Update**: step 3 with the new version, then `docker-compose rm -sf && docker-compose up -d`. EventSong first, then
+ClickTrack. Back up ClickTrack's volume `data` before: it holds the click tracks.
 
-A Windows 10/11 or Mac computer in the church Wi-Fi, connected to the projector if FreeShow is used.
+More: [README.Production.md](../README.Production.md), [Configuration](../DOCUMENTATION.md#configuration),
+[ClickTrack's guide](https://github.com/MarkusFriesen/ClickTrack/blob/main/docs/guide.md#deploy).
 
-**Once, with internet**
+## 2. The church computer
 
-1. **Install Songs Hub** from the release page: `Songs-Hub-<version>-windows-x64.exe` or the `.dmg` for the Mac. The installers
-   are not signed, so the system warns: [what to click](../DOCUMENTATION.md#installing-the-hub-on-the-church-computer).
-2. **Set up**: the first start opens the settings and asks for the address of ChurchTools and of the online ClickTrack.
-3. **Firewall**: allow *Node.js JavaScript Runtime* for private networks when Windows asks.
-4. **FreeShow** on the same computer: switch on *Settings → Connections → API (WebSocket/REST)*, then
-   [close its ports to the network](../DOCUMENTATION.md#slides-in-freeshow) (step 4 there), because the API has no password.
-5. **Wi-Fi**: a router is enough, internet is not needed. No guest network and no "client isolation". Give the computer a fixed
-   address in the router, or the devices have to join again when it changes.
+Windows 10 or 11, or a Mac, in the church Wi-Fi and connected to the projector.
 
-**Before each service, with internet**
+1. **Install Songs Hub** from the [releases](https://github.com/MarkusFriesen/EventSong/releases):
+   `Songs-Hub-<version>-windows-x64.exe`, or the `.dmg` for a Mac. It is not signed, so the system warns:
+   [what to click](../DOCUMENTATION.md#installing-the-hub-on-the-church-computer).
+2. **Enter two addresses** in the settings that open: ChurchTools, and the ClickTrack on your server.
+3. **Firewall**: when Windows asks, allow *Node.js JavaScript Runtime* in private networks.
+4. **FreeShow**: switch on *Settings → Connections → API (WebSocket/REST)* and
+   [close its ports to the network](../DOCUMENTATION.md#slides-in-freeshow) (step 4 there), as the API has no password.
+5. **Wi-Fi**: any router, also without internet. No guest network, no "client isolation". Give the computer a fixed address in
+   the router, or the devices have to join again when it changes.
 
-1. On the hub page: **Sign in with ChurchTools** (*Mit ChurchTools anmelden*), then **Download for offline** (*Für offline
-   herunterladen*) at the service.
-2. It says "Click tracks included" when they came along. If not, open the online ClickTrack in Chrome or Edge on this computer,
-   enter `http://localhost:3000` under stage menu → *Local EventSong hub*, allow access to the local network, and open the
-   service: the top bar says "Hub and click tracks ready" when the tracks are on the computer.
-3. Also there: **Set up the service in FreeShow** (*Gottesdienst in FreeShow anlegen*). Save in FreeShow.
-4. Nothing may be missing at the service. After changes in ChurchTools do it again.
+The icon of Songs Hub starts everything in the background and opens <http://localhost:3000/hub> in the browser. That page
+is for everything: QR codes, connections, events, downloads, and in its header the settings and the button that turns
+Songs Hub off. Only this computer can open it.
 
-**At church**: start Songs Hub, if it does not start with the computer, and FreeShow. The hub page opens with the two QR codes.
+**Update**: run the new installer over the old version; on a Mac, turn Songs Hub off first and replace the app. Settings and
+downloaded services stay.
 
-In detail: [Installing the hub](../DOCUMENTATION.md#installing-the-hub-on-the-church-computer),
-[What the hub page says](../DOCUMENTATION.md#what-the-hub-page-says).
+## 3. iPads and the phone of the Music Director
 
-## 3. Phones and tablets
-
-**At home and at rehearsals**: open `https://songs.example.org` or `https://click.example.org`, sign in with the ChurchTools
-account, and add it to the home screen. Services that were opened stay on the device.
-
-**At church, with the hub**: connect the device to the church Wi-Fi and scan a QR code of the hub page with the camera.
+Connect the device to the church Wi-Fi and scan a QR code on the hub page with its camera. Nothing is installed. The device
+stays joined for at least two weeks, also when the computer restarts; after that scan again.
 
 | QR code | For | Then |
 |---|---|---|
-| **Song lyrics** (German: *Songtexte*) | tablets and phones with song sheets | open the service, switch on **Sync pages** once |
-| **ClickTrack** | the drummer's phone | open the service, press Play |
+| **Song lyrics** (German: *Songtexte*) | the iPads of the band | open the service and switch on **Sync pages** (*Seite synchronisieren*) once |
+| **ClickTrack** | the phone of the Music Director | open the service, press Play |
 
-- Each code has its own pairing code, so a tablet cannot start the click. A device stays joined after a restart of the hub.
-- The **drummer's phone** plays the click itself and has full control: play, stop, songs, sections, tempo. Tablets and
-  slides follow it. If it loses the Wi-Fi, the click plays on and the pages have to be turned by hand after a while.
-- **Plain http**: on the local network there is no https. The browser then neither keeps the screen on nor installs the app
-  nor stores it. Set the automatic lock of every device to *Never* for the service, and do not reload pages without the hub.
-- An app on the home screen belongs to the server, not to the hub: at church use the page that the QR code opens.
+- Set the automatic lock of every device to *Never* for the service: in the hub the browser cannot keep the screen on.
+- Do not use an app on the home screen at church: it belongs to the server. For home and rehearsals it is the right one:
+  open `https://songs.example.org` or `https://click.example.org`, sign in, and add it to the home screen.
 
-In detail: [Offline hub](../DOCUMENTATION.md#offline-hub), [Click on the drummer's phone](../DOCUMENTATION.md#click-on-the-drummers-phone),
-and *The drummer's phone without internet* in [ClickTrack's guide](https://github.com/MarkusFriesen/ClickTrack/blob/main/docs/guide.md).
+## Before each service, with internet
 
-## What talks to what
+On the church computer, on the hub page:
 
-| From | To | How | What | Who may |
+1. **Sign in with ChurchTools** (*Mit ChurchTools anmelden*).
+2. **Download for offline** (*Für offline herunterladen*) at the service. It should say "Click tracks included"
+   (*Klick-Tracks dabei*) and name nothing that is missing; if it does, see
+   [what the hub page says](../DOCUMENTATION.md#what-the-hub-page-says).
+3. **Set up the service in FreeShow** (*Gottesdienst in FreeShow anlegen*), then save in FreeShow.
+
+After changes in ChurchTools or ClickTrack, do it again.
+
+## On the day, without internet
+
+1. Turn on the router, the computer and the projector. Start FreeShow, and Songs Hub if it does not start by itself.
+2. On the hub page, look at the connections: *ClickTrack: Ready* (*Bereit*) and *Slides in FreeShow: Connected*
+   (*Verbunden*).
+3. Open the service on the iPads and on the phone.
+4. The Music Director presses Play. The pages on the iPads and the slides in FreeShow follow. A song whose click track has no
+   sections is turned by hand; the hub page says so.
+
+If the phone loses the Wi-Fi, its click plays on, but after about 12 seconds pages and slides have to be turned by hand
+until it is back. If an iPad loses it, that iPad follows the plan of the song.
+
+## Who talks to whom
+
+| From | To | Port | What | Protected by |
 |---|---|---|---|---|
-| Phones, tablets, browsers | reverse proxy → EventSong, ClickTrack on the server | https 443, inside http 3000 | everything, while online | a ChurchTools account |
-| EventSong, ClickTrack on the server | ChurchTools | https 443 | sign-in, services, songs | the person who is signed in |
-| ClickTrack on the server | EventSong on the server | `EVENTSONG_URL` | cues | shared secret |
-| Browser on the church computer | EventSong hub | http 3000, loopback | hub page, sign-in, downloads, settings, turning off | this computer |
-| EventSong hub | ChurchTools | https 443 | sign-in, coming services, download for offline, PDFs | the person who is signed in on the church computer |
-| EventSong hub | ClickTrack on the server | https 443 | click tracks of a downloaded service | the ChurchTools session of the same person |
-| EventSong hub | ClickTrack hub | http 3992, loopback | hand-over of these click tracks | shared secret, made by Songs Hub |
-| If that fails: browser on the church computer, page of the online ClickTrack | ClickTrack hub | http 3992 | hand-over of the click tracks | this computer, page of the address given at set-up |
-| The same page | EventSong hub | http 3000 | which services are there; cues when the click plays in this browser | this computer, page of the address given at set-up |
-| Tablets | EventSong hub | http 3000, Wi-Fi | sheets, page turns, cues | pairing code |
-| Drummer's phone | ClickTrack hub | http 3992, Wi-Fi | click tracks, cues | pairing code of ClickTrack |
-| ClickTrack hub | EventSong hub | http 3000, loopback | cues | shared secret, made by Songs Hub |
-| EventSong hub | FreeShow | http 5506, loopback | slides, new shows | no password: close the port to the network |
-| Second start of Songs Hub, installer | running Songs Hub | http 3110, loopback only | which page to open, stop; a page only if the hub cannot start | token in the data folder |
+| Devices at home | EventSong, ClickTrack on the server | https 443 | everything | ChurchTools account |
+| EventSong, ClickTrack on the server | ChurchTools | https 443 | sign-in, services, songs | session of the person |
+| ClickTrack on the server | EventSong on the server | `EVENTSONG_URL` | click | shared secret |
+| Songs Hub (EventSong) | ChurchTools | https 443 | sign-in, lyrics, chords, PDFs | session of the person |
+| Songs Hub (EventSong) | ClickTrack on the server | https 443 | click tracks of a download | the same session |
+| Browser on the church computer | Songs Hub (EventSong) | 3000 | hub page | only this computer |
+| iPads | Songs Hub (EventSong) | 3000, Wi-Fi | lyrics, chords, page turns | pairing code |
+| Phone of the Music Director | Songs Hub (ClickTrack) | 3992, Wi-Fi | click tracks, Play | pairing code of its own |
+| EventSong and ClickTrack in Songs Hub | each other | 3000, 3992 | click tracks, click | secret, made by Songs Hub |
+| Songs Hub (EventSong) | FreeShow | 5506 | songs, slides | nothing: close the port to the network |
 
-The hub pages with the QR codes open only on the church computer itself. The ports can be changed in `config.json` of Songs
-Hub, except that FreeShow sets its own.
+The ports can be changed in [`config.json`](../DOCUMENTATION.md#installing-the-hub-on-the-church-computer).
+
+## Where the versions come from
+
+![A tag starts the checks, then the installers and the Docker image are built; the installers go to the release page, the image to ghcr.io](release.svg)
+
+How to publish one: [Releases](../DOCUMENTATION.md#releases).
