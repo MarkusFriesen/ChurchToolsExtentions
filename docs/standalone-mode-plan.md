@@ -16,13 +16,18 @@ Each step is at least one commit on the branch `feature/standalone-mode`. Tick i
 - [ ] Step 4: Service editor, Live and PDF
 - [ ] Step 5: Backup and restore
 - [ ] Step 6: Tour, texts and setup guide
+- [ ] Breeze: test the access (before any code)
+- [ ] Breeze: Breeze as a source (needs steps 1 and 2 only)
 
-## Why not Breeze
+## Breeze
 
-The starting point was a church that uses Breeze ChMS (now Tithely Church Management). Its
-[documented API](https://app.breezechms.com/api) has events, people and volunteers, but no songs, service plans, song
-files or login per person. Nearly everything this app does needs those. Standalone mode helps that church and any
-other one. If Breeze ever offers such an API, it can become another source behind the interface of step 1.
+The starting point was a church that uses Breeze ChMS (now Tithely Church Management). The first version of this plan
+said that Breeze offers no songs or service plans. **That was wrong** (corrected 2026-12-30): the
+[documented API](https://app.breezechms.com/api) lacks them, but Breeze answers with the complete plan of an event as
+JSON, "api version 2023-06-09": songs in order, planned key, PDF and ChordPro files. The documentation this answer
+links to (SwaggerHub) is not public, so the endpoint counts as undocumented and can change without notice.
+
+If the access test below succeeds, a Breeze church needs steps 1 and 2 and the Breeze step, not steps 3 to 5.
 
 ## Decisions
 
@@ -167,6 +172,46 @@ Commit: `Add backup and restore for standalone mode`
 
 Commit: `Finish standalone mode: tour, texts and setup guide`
 
+## Breeze as a source (size M to L, after step 2)
+
+### Test the access first
+
+- [ ] Find the address of the request that returns the plan (browser tools, "Network")
+- [ ] Does it answer with only the church's API key (header `Api-Key`), without a browser login? If not, stop: the app
+      must not sign in with people's Breeze passwords
+- [ ] Do the files on `files.breezechms.com` need a login, and does the API key count there?
+- [ ] Ask Breeze support for the documentation of version 2023-06-09 and whether this use is allowed
+
+### How the answer fits the app
+
+| Breeze | App | Note |
+|---|---|---|
+| `event_instance_id` | event ID | already 9 digits, the most the app accepts: raise the limit (`parseEventId`, `LiveContent`) |
+| `start_datetime`, `duration` | start, end | no time zone: needs a setting for the church's time zone |
+| `segments` with type `song` | songs of the service | not sorted: order by `sort_order` |
+| `song_version.song_id`, `.id`, `.version_name` | song, arrangement | |
+| `meta.song_key` | key | the key planned for this service |
+| `attachments` | files | `uploaded_at` tells versions apart for the cache |
+| not in the answer | tempo, time signature | from the ChordPro text, if it states them |
+
+- ChordPro files end in `.txt`: `isChordPro` does not recognise them today.
+- Files are on another host than the church's address: allow exactly that host, and send the API key there only if the
+  test shows it is needed.
+- A song removed from the song library stays in the plan as type `general` without files: show it by its title.
+
+### Build
+
+- [ ] `APP_MODE=breeze` with the church's address and API key as server settings; the key never reaches the browser
+- [ ] Accounts of step 2 for the login, as the API key belongs to the church and not to a person
+- [ ] List of services from the documented `/api/events`, the plan per event
+- [ ] Cache and few requests at once: about 20 requests a minute are reported as the limit
+- [ ] Read only. Saving chord sheets to Breeze, song sync and SongBeamer export are left out
+- [ ] A clear message if Breeze changes the format, and a mock of the answer with made-up songs for testing
+
+**Done when** Live, group sync, offline use and PDF work with a real Breeze service.
+
+Commit: `Add Breeze as a source for services and songs`
+
 ## Tests
 
 The project has no automated tests. Add small ones for what must not break: storage (damaged file, two editors, IDs),
@@ -180,6 +225,7 @@ ChurchTools mode against the mock after every step.
 - **Several arrangements per song, and a key per service.** Musicians can still change the key on their device.
 - **Moving a church from ChurchTools to standalone.**
 
-## Open question
+## Open questions
 
+- Does Breeze accept the API key for plans and files (see "Test the access first")?
 - Does the church this is for use SongBeamer? If so, the export belongs in the plan.
