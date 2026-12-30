@@ -832,7 +832,7 @@ The page shows states only; this is what they mean and what to do. It updates it
 The drummer can run ClickTrack on his phone: the phone plays the click, and the iPads and FreeShow follow it. A page
 from the internet may not call a computer in the Wi-Fi, so the hub computer serves ClickTrack to the phone itself.
 
-1. Start ClickTrack on the hub computer in its hub mode (see its README), for example on port 3001, with
+1. Start ClickTrack on the hub computer in its hub mode (see [its guide](https://github.com/MarkusFriesen/ClickTrack/blob/main/docs/guide.md)), for example on port 3001, with
    `EVENTSONG_URL=http://localhost:3000` and an `EVENTSONG_CUE_SECRET`.
 2. Start the hub with `HUB_CLICKTRACK_URL=http://localhost:3001` and the same secret as `CLICKTRACK_CUE_SECRET`.
 3. While the computer is online, open the service in the normal ClickTrack in a browser on the hub computer, with
@@ -928,7 +928,7 @@ same cues as the chord sheets:
 
 Every push runs the checks (`.github/workflows/ci.yml`: types, lint, tests, build). A tag `v<version>` makes a release
 (`release.yml`): the same checks, then the installers, then the Docker image, and last the release page with all files. If
-one step fails, the later ones do not run. **These pipelines have not run on GitHub yet**; the first tag is their first test.
+one step fails, the later ones do not run. **`release.yml` has not run on GitHub yet**; the first tag is its first test.
 
 | Result | Where |
 |---|---|
@@ -942,18 +942,16 @@ checks and the installers; the Docker image takes the newest one of the major ve
 
 ### Once: ClickTrack for the installers
 
-ClickTrack is a repository of its own. In this repository, under *Settings → Secrets and variables → Actions*:
-
-- **Variables** → `CLICKTRACK_REPOSITORY` = `MarkusFriesen/ClickTrack` (owner/name). Without it the installers contain only
-  EventSong, and the release says so.
-- **Secrets** → `CLICKTRACK_TOKEN`, only if that repository is private: a fine-grained personal access token for that one
-  repository with *Contents: Read-only*.
+[ClickTrack](https://github.com/MarkusFriesen/ClickTrack) is a repository of its own. In this repository, under *Settings → Secrets and variables →
+Actions → Variables*, add `CLICKTRACK_REPOSITORY` = `MarkusFriesen/ClickTrack`. Without it the installers contain only
+EventSong, and the release says so. Only if that repository became private would the pipeline need a secret, too:
+`CLICKTRACK_TOKEN`, a fine-grained personal access token for it with *Contents: Read-only*.
 
 `hub/clicktrack.version` names the tag of ClickTrack that goes into the installers.
 
 ### Publish a version
 
-1. If ClickTrack has changed: publish it first (see *Releases* in its README) and write its tag into
+1. If ClickTrack has changed: publish it first (see [Releases](https://github.com/MarkusFriesen/ClickTrack#releases) there) and write its tag into
    `hub/clicktrack.version`.
 2. Set the version, commit, push, and wait for the green check under *Actions*:
 

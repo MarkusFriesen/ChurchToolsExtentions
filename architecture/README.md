@@ -12,7 +12,7 @@ Two apps, each in two places:
 ChurchTools stays the source of all songs and services. With good internet at church, the server alone is enough for sheets
 and click; the church computer is for churches without it, and for FreeShow.
 
-> The release pipelines have not run on GitHub yet, and the macOS app has never been built or opened. The parts for Windows
+> The release pipeline has not run on GitHub yet, and the macOS app has never been built or opened. The parts for Windows
 > were tried on one computer, but without the installer itself.
 
 ## 1. Cloud: the server
@@ -33,15 +33,14 @@ database server.
 
 3. **Images**: from a release, either way:
    - `docker pull ghcr.io/markusfriesen/event-song-downloader:1.0.0`, then `docker tag` it as `event-song-downloader:latest`, the
-     name in the compose file. The same for `clicktrack`. A private package needs `docker login ghcr.io` first.
+     name in the compose file. The same for `ghcr.io/markusfriesen/clicktrack`, as `clicktrack:latest`. A private package needs `docker login ghcr.io` first.
    - or download the `…-linux-amd64.tar.gz` of the release, copy it to the server, `docker load -i <file>`.
 4. **Start**: `docker-compose up -d`, then open `https://songs.example.org/api/health`: `{"ok":true}`.
 5. **Update**: get the new image in the same way, then `docker-compose rm -sf && docker-compose up -d`. EventSong first, then
    ClickTrack. Back up ClickTrack's volume `data`: it holds the tracks.
 
 In detail: [README.Production.md](../README.Production.md) (server, `.env`, updates, rollback),
-[Releases](../DOCUMENTATION.md#releases), [Configuration](../DOCUMENTATION.md#configuration), and *Deploy* and *Releases* in
-ClickTrack's README.
+[Releases](../DOCUMENTATION.md#releases), [Configuration](../DOCUMENTATION.md#configuration), and [ClickTrack's README](https://github.com/MarkusFriesen/ClickTrack#readme).
 
 ![From a tag to the server and the church computer](release.svg)
 
@@ -95,7 +94,7 @@ account, and add it to the home screen. Services that were opened stay on the de
 - An app on the home screen belongs to the server, not to the hub: at church use the page that the QR code opens.
 
 In detail: [Offline hub](../DOCUMENTATION.md#offline-hub), [Click on the drummer's phone](../DOCUMENTATION.md#click-on-the-drummers-phone),
-and *The drummer's phone without internet* in ClickTrack's README.
+and *The drummer's phone without internet* in [ClickTrack's guide](https://github.com/MarkusFriesen/ClickTrack/blob/main/docs/guide.md).
 
 ## What talks to what
 
