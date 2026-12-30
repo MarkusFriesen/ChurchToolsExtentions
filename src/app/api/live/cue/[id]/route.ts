@@ -1,9 +1,9 @@
 import { CUE_LIMITS, type StreamedCue } from '@/lib/pageCue';
 import { getCueSecret, getHubCueOrigins, isHubMode } from '@/lib/server/config';
 import { HttpError, readJsonObject } from '@/lib/server/http';
-import { byHand } from '@/lib/server/hub/byHand';
 import { handleCrossOrigin, noteCue, preflight, requireClickTrackPage } from '@/lib/server/hub/clickTrack';
 import { forwardCue } from '@/lib/server/hub/freeshow/forward';
+import { nowPlaying } from '@/lib/server/hub/nowPlaying';
 import { readSnapshot } from '@/lib/server/hub/snapshots';
 import { parseCue, requireCueSecret } from '@/lib/server/liveCue';
 import { publishCue } from '@/lib/server/liveSync';
@@ -42,7 +42,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     /** The rest of what the hub computer does with a cue. */
     const pass = (counted: StreamedCue) => {
       forwardCue(eventId, counted);
-      byHand.take(eventId, counted);
+      nowPlaying.take(eventId, counted);
     };
     const counts = publishCue(eventId, cue, sender, keep, keep ? pass : undefined);
     if (isHubMode()) noteCue();

@@ -81,7 +81,7 @@ test('uploads: only from a page of this app, also behind the proxy of the online
 
 /** Routes that check by themselves who asks, or that have nothing to protect. */
 const OTHERS = [
-  'api/auth/logout', 'api/auth/me', 'api/branding', 'api/branding/logo', 'api/health', 'api/hub/by-hand',
+  'api/auth/logout', 'api/auth/me', 'api/branding', 'api/branding/logo', 'api/health', 'api/hub/now-playing',
   'api/hub/freeshow/import', 'api/hub/off', 'api/hub/settings', 'api/hub/settings/autostart',
   'api/hub/settings/restart', 'api/hub/status', 'api/live/cue/[id]', 'hub/join',
 ];

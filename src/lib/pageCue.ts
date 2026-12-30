@@ -10,6 +10,11 @@ export type CueKind = (typeof CUE_KINDS)[number];
 
 /** A section as the click track calls it, e.g. verse 2. */
 export interface CueSection { kind: CueKind; n?: number }
+
+/** What people call it, e.g. "Verse 2". */
+export const cueName = (names: Record<CueKind, string>, { kind, n }: CueSection): string =>
+  (n === undefined ? names[kind] : `${names[kind]} ${n}`);
+
 /** `index`: its place in the track, which tells a repeated chorus from the first one. */
 export interface PlayedSection extends CueSection { index: number }
 /** `inMs`: milliseconds until its first click. */

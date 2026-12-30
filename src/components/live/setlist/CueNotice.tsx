@@ -5,7 +5,7 @@ import Box from "@mui/material/Box";
 import Snackbar from "@mui/material/Snackbar";
 import type { CueMismatch } from "@/hooks/live/useClickCues";
 import { useT } from "@/i18n/client";
-import type { CueSection } from "@/lib/pageCue";
+import { cueName, type CueSection } from "@/lib/pageCue";
 
 const SHOWN_MS = 9000;
 /** So many missing sections are named, the others are counted. */
@@ -23,9 +23,8 @@ interface CueNoticeProps {
  */
 export default function CueNotice({ mismatch, onClose }: CueNoticeProps) {
   const { live: { cue: t } } = useT();
-  const nameOf = ({ kind, n }: CueSection) => (n === undefined ? t.sections[kind] : `${t.sections[kind]} ${n}`);
   const list = (missing: CueSection[]) =>
-    t.someMissing(missing.slice(0, NAMED).map(nameOf).join(", "), Math.max(0, missing.length - NAMED));
+    t.someMissing(missing.slice(0, NAMED).map((s) => cueName(t.sections, s)).join(", "), Math.max(0, missing.length - NAMED));
   const text = mismatch && (mismatch.missing === "all" ? t.noneMatch : list(mismatch.missing));
 
   // the live region is always there, so that screen readers announce what appears in it
