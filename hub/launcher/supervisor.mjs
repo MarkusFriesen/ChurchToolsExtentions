@@ -8,6 +8,8 @@ const LONGEST_RETRY_MS = 30_000;
 /** a server that ran so long starts again at once */
 const STABLE_MS = 60_000;
 const STOP_MS = 4000;
+/** a server that does not answer for so long after its start is stuck, though a slow computer may still get there */
+const STUCK_MS = 45_000;
 
 /** @param {number} attempt 0 for the first one */
 export const retryDelay = (attempt) => Math.min(LONGEST_RETRY_MS, FIRST_RETRY_MS * 2 ** attempt);
@@ -38,6 +40,7 @@ export class Supervisor {
     /** @type {NodeJS.Timeout | undefined} */
     this.timer = undefined;
     this.attempt = 0;
+    this.stuck = false;
     this.stopping = false;
     this.checkingPort = false;
   }
@@ -48,8 +51,9 @@ export class Supervisor {
     this.onChange();
   }
 
-  /** It cannot run: another program has the port, or it keeps ending. */
+  /** It cannot run: another program has the port, it keeps ending, or it never answers. */
   get failing() {
+    if (this.stuck) return true;
     // a port may still be in use for a moment by the server that has just ended
     return this.attempt >= (this.state === 'portTaken' ? 2 : FAILED_STARTS) && this.state !== 'running';
   }
@@ -67,6 +71,7 @@ export class Supervisor {
       return;
     }
     if (this.stopping) return;
+    this.stuck = false;
     this.enter('starting');
     const child = spawn(process.execPath, ['--import', GUARD, 'server.js'], {
       cwd: folder,
@@ -102,9 +107,15 @@ export class Supervisor {
     this.timer = setTimeout(() => void this.start(), retryDelay(this.attempt++));
   }
 
-  /** Tries at once instead of waiting for its turn. */
+  /** Tries at once instead of waiting for its turn, or starts one that is stuck anew. */
   tryNow() {
-    if (this.stopping || this.checkingPort || (this.state !== 'portTaken' && this.state !== 'ended')) return;
+    if (this.stopping || this.checkingPort) return;
+    if (this.stuck && this.child) {
+      this.attempt = 0;
+      this.child.kill('SIGKILL'); // its end starts the next one
+      return;
+    }
+    if (this.state !== 'portTaken' && this.state !== 'ended') return;
     clearTimeout(this.timer);
     this.attempt = 0;
     void this.start();
@@ -112,13 +123,20 @@ export class Supervisor {
 
   /** @param {import('node:child_process').ChildProcess} child */
   async waitUntilUp(child) {
+    const started = Date.now();
     while (this.child === child && !this.stopping) {
       const up = await fetch(`http://127.0.0.1:${this.plan.port}/api/health`, { signal: AbortSignal.timeout(2000) })
         .then((response) => response.ok, () => false);
       if (up && this.child === child && !this.stopping) {
+        this.stuck = false;
         this.enter('running');
         this.say(`${this.plan.id}: running`);
         return;
+      }
+      if (!this.stuck && this.child === child && !this.stopping && Date.now() - started > STUCK_MS) {
+        this.stuck = true;
+        this.say(`${this.plan.id}: does not answer`);
+        this.enter('starting');
       }
       await new Promise((resolve) => setTimeout(resolve, 250));
     }

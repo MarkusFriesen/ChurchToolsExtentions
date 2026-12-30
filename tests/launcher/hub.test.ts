@@ -85,3 +85,23 @@ test('a hub that keeps ending is a trouble, too', async () => {
   assert.equal(hub.isUp, false);
   await hub.stop();
 });
+
+test('a hub that never answers well is a trouble, and trying again starts it anew', async (t) => {
+  const port = await freePort();
+  const hub = await makeHub(port);
+  t.after(() => hub.stop());
+  const file = path.join(hub.folders.eventSong, 'server.js');
+  fs.writeFileSync(file, SERVER.replace('(request, response) => ', '$&(response.statusCode = 500) && '));
+  hub.start();
+  await until(() => hub.servers.get('hub')?.child?.pid !== undefined);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  assert.equal(hub.inTrouble, false); // it may only be slow
+  const now = Date.now;
+  t.mock.method(Date, 'now', () => now() + 46_000);
+  await until(() => hub.inTrouble);
+  assert.equal(hub.states()[0].state, 'starting');
+  fs.writeFileSync(file, SERVER);
+  hub.servers.get('hub')?.tryNow();
+  await until(() => hub.isUp);
+  assert.equal(hub.inTrouble, false);
+});
