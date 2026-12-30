@@ -2,7 +2,7 @@
 // over the channel between the two processes, which no other program has. They are checked here again: the hub is the
 // one server that others can reach.
 import { readAddresses } from './addresses.mjs';
-import { findChurchTools } from './churchTools.mjs';
+import { findChurchTools, findClickTrack } from './services.mjs';
 
 /** @typedef {import('../../src/lib/hubSettings').LauncherAnswers} Answers */
 
@@ -11,25 +11,37 @@ import { findChurchTools } from './churchTools.mjs';
  * @returns {import('./supervisor.mjs').OnMessage}
  */
 export function createAnswers({ hub, autostart, quit }) {
-  /** @type {Record<string, (question: Record<string, unknown>) => Promise<object>>} */
+  /**
+   * `afterwards`: what may only happen once the answer is out, as it stops the server that passes it on to the page.
+   * @type {Record<string,
+   *   (question: Record<string, unknown>, afterwards: (step: () => void) => void) => Promise<object>>}
+   */
   const answers = {
-    start: async () => ({ askAutostart: autostart.mustAsk && !hub.config.autostartAsked }),
+    mustAskAutostart: async () => ({ askAutostart: autostart.mustAsk && !hub.config.autostartAsked }),
     settings: async () => ({
       run: hub.servers.get('hub')?.child?.pid ?? 0,
       addresses: { churchTools: hub.config.churchTools, clickTrackOnline: hub.config.clickTrackOnline },
       servers: hub.states(),
       autostart: await autostart.read(),
     }),
-    save: async ({ addresses }) => {
+    save: async ({ addresses }, afterwards) => {
       const read = readAddresses(addresses);
       if ('problems' in read) return read;
-      if (await findChurchTools(read.addresses.churchTools) === 'wrong') {
-        return { problems: { churchTools: 'notChurchTools' } };
-      }
-      return { restarts: hub.change(read.addresses) };
+      const { churchTools, clickTrackOnline } = read.addresses;
+      const found = await Promise.all([
+        findChurchTools(churchTools), clickTrackOnline ? findClickTrack(clickTrackOnline) : 'unknown',
+      ]);
+      const problems = {
+        ...(found[0] === 'wrong' && { churchTools: 'notChurchTools' }),
+        ...(found[1] === 'wrong' && { clickTrackOnline: 'noClickTrack' }),
+      };
+      if (Object.keys(problems).length) return { problems };
+      hub.save(read.addresses);
+      afterwards(() => void hub.update());
+      return { restarts: hub.outdated().some(({ id }) => id === 'hub') };
     },
-    restart: async ({ server }) => {
-      if (server === 'clickTrack') hub.servers.get('clickTrack')?.tryNow();
+    startClickTrack: async () => {
+      hub.servers.get('clickTrack')?.tryNow();
       return { ok: true };
     },
     autostart: async ({ on }) => {
@@ -39,15 +51,19 @@ export function createAnswers({ hub, autostart, quit }) {
       }
       return { autostart: await autostart.read() };
     },
-    quit: async () => ({ ok: true }),
+    quit: async (_, afterwards) => {
+      afterwards(quit);
+      return { ok: true };
+    },
   };
 
   return (message, reply) => {
     if (message === null || typeof message !== 'object') return;
     const { songsHub, ask, ...question } = /** @type {Record<string, unknown>} */ (message);
     if (typeof songsHub !== 'string' || typeof ask !== 'string' || !Object.hasOwn(answers, ask)) return;
-    answers[ask](question).then(
-      (answer) => reply({ songsHub, answer }, () => { if (ask === 'quit') quit(); }),
+    let afterwards = () => undefined;
+    answers[ask](question, (step) => { afterwards = step; }).then(
+      (answer) => reply({ songsHub, answer }, () => afterwards()),
       (err) => {
         hub.log.line(`${ask}: ${err instanceof Error ? err.message : 'unknown error'}`);
         reply({ songsHub }, () => undefined);
