@@ -10,7 +10,7 @@ const en = {
   stop: 'Quit',
   open: 'Open',
   stopped: 'Songs Hub has quit',
-  servers: { hub: 'Offline hub', clickTrack: 'ClickTrack', online: 'Download for offline', handover: 'ClickTrack online' },
+  servers: { hub: 'Offline hub', clickTrack: 'ClickTrack', handover: 'ClickTrack online' },
   states: { starting: 'Starting', running: 'Running', ended: 'Restarting', stopped: 'Off', absent: 'Not installed' },
   /** @param {number} port */
   portTaken: (port) => `Port ${port} is in use`,
@@ -19,6 +19,7 @@ const en = {
     invalid: 'Not a valid address',
     notHttps: 'The address must start with https://',
     notPlain: 'Only the address, without a path or user name',
+    notChurchTools: 'No ChurchTools at this address',
   },
   errors: {
     /** @param {number} port @param {string} file */
@@ -41,9 +42,7 @@ const de = {
   stop: 'Beenden',
   open: 'Öffnen',
   stopped: 'Songs Hub ist beendet',
-  servers: {
-    hub: 'Offline-Hub', clickTrack: 'ClickTrack', online: 'Für offline herunterladen', handover: 'ClickTrack online',
-  },
+  servers: { hub: 'Offline-Hub', clickTrack: 'ClickTrack', handover: 'ClickTrack online' },
   states: {
     starting: 'Startet', running: 'Läuft', ended: 'Startet neu', stopped: 'Aus', absent: 'Nicht installiert',
   },
@@ -53,6 +52,7 @@ const de = {
     invalid: 'Keine gültige Adresse',
     notHttps: 'Die Adresse muss mit https:// beginnen',
     notPlain: 'Nur die Adresse, ohne Pfad und Benutzernamen',
+    notChurchTools: 'Kein ChurchTools unter dieser Adresse',
   },
   errors: {
     launcherPort: (port, file) => `Port ${port} wird von einem anderen Programm benutzt.\n\n${file}`,

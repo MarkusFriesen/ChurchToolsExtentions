@@ -16,24 +16,22 @@ function plan(raw: object, withClickTrack: boolean, env: Record<string, string> 
   return Object.fromEntries(plans.map((server) => [server.id, server]));
 }
 
-test('the hub and ClickTrack are open to the Wi-Fi, the online EventSong is not', () => {
-  const { hub, clickTrack, online } = plan({}, true);
+test('one EventSong and one ClickTrack, open to the Wi-Fi', () => {
+  const plans = plan({}, true);
+  assert.deepEqual(Object.keys(plans), ['hub', 'clickTrack']);
+  const { hub, clickTrack } = plans;
   assert.deepEqual([hub.host, hub.port, hub.env.HOSTNAME, hub.env.PORT], ['0.0.0.0', 3000, '0.0.0.0', '3000']);
   assert.deepEqual([clickTrack.host, clickTrack.port], ['0.0.0.0', 3992]);
-  assert.deepEqual([online.host, online.port, online.env.HOSTNAME], ['127.0.0.1', 3100, '127.0.0.1']);
 });
 
-test('the hub never knows ChurchTools; only the online EventSong does, and it is not a hub', () => {
-  const { hub, clickTrack, online } = plan({}, true);
+test('both run as hubs, and only EventSong knows ChurchTools, if there is one', () => {
+  const { hub, clickTrack } = plan({}, true);
   assert.equal(hub.env.HUB_MODE, 'offline');
   assert.equal(clickTrack.env.HUB_MODE, 'offline');
-  assert.equal(hub.env.CHURCHTOOLS_URL, undefined);
+  assert.equal(hub.env.CHURCHTOOLS_URL, 'https://a.church.tools');
+  assert.ok(!('CHURCHTOOLS_URL' in plan({ churchTools: '' }, true).hub.env));
   assert.equal(clickTrack.env.CHURCHTOOLS_URL, undefined);
-  assert.equal(online.env.HUB_MODE, undefined);
-  assert.equal(online.env.CHURCHTOOLS_URL, 'https://a.church.tools');
-  assert.equal(online.env.COOKIE_SECURE, 'false');
-  assert.equal(online.env.HUB_DATA_DIR, hub.env.HUB_DATA_DIR);
-  assert.equal(online.env.SESSION_SECRET, hub.env.SESSION_SECRET);
+  assert.notEqual(clickTrack.env.SESSION_SECRET, hub.env.SESSION_SECRET);
   assert.notEqual(clickTrack.env.HUB_DATA_DIR, hub.env.HUB_DATA_DIR);
 });
 
@@ -55,16 +53,15 @@ test('the online ClickTrack may send cues and hand services over only when its a
 });
 
 test('without ClickTrack in the installation EventSong runs alone, and FreeShow can be off', () => {
-  const { hub, clickTrack, online } = plan({ freeShowPort: null }, false);
+  const { hub, clickTrack } = plan({ freeShowPort: null }, false);
   assert.equal(clickTrack, undefined);
-  assert.ok(online);
   assert.equal(hub.env.HUB_CLICKTRACK_URL, undefined);
   assert.equal(hub.env.CLICKTRACK_CUE_SECRET, undefined);
   assert.equal(hub.env.HUB_FREESHOW_URL, undefined);
 });
 
 test('settings of the computer do not reach the servers, the rest does', () => {
-  const { hub, online } = plan({}, true, {
+  const { hub } = plan({}, true, {
     Path: '/usr/bin', HUB_PAIRING_CODE: 'ABCDEF', NODE_OPTIONS: '--inspect', COOKIE_SECURE: 'true', hostname: 'pc',
     NODE_ENV: 'development', NEXT_PRIVATE_WORKER: '1',
   });
@@ -72,7 +69,7 @@ test('settings of the computer do not reach the servers, the rest does', () => {
   for (const name of ['HUB_PAIRING_CODE', 'NODE_OPTIONS', 'COOKIE_SECURE', 'hostname', 'NEXT_PRIVATE_WORKER']) {
     assert.equal(hub.env[name], undefined, name);
   }
-  assert.equal(online.env.NODE_ENV, 'production');
+  assert.equal(hub.env.NODE_ENV, 'production');
 });
 
 test('a server that keeps ending is started less and less often', () => {

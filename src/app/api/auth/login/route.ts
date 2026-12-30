@@ -24,7 +24,7 @@ function credential(value: unknown, field: string): string {
 
 export async function POST(request: Request): Promise<Response> {
   return handleRoute(async () => {
-    requireOnline();
+    await requireOnline();
     const body = await readJsonObject(request);
     const username = credential(body.username, 'username');
     const password = credential(body.password, 'password');

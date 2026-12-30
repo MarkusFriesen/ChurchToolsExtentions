@@ -8,7 +8,7 @@ import { Supervisor } from './supervisor.mjs';
 
 /** @typedef {import('./servers.mjs').ServerId} ServerId */
 /** @type {ServerId[]} */
-const ORDER = ['hub', 'clickTrack', 'online'];
+const ORDER = ['hub', 'clickTrack'];
 /** @type {Record<import('./supervisor.mjs').ServerState, import('./page.mjs').Row['tone']>} */
 const TONES = { starting: 'wait', running: 'ok', portTaken: 'problem', ended: 'problem', stopped: 'off' };
 
@@ -65,7 +65,7 @@ export class Hub {
   /** @param {ServerId} id */
   url(id) {
     const { ports } = this.config;
-    const pages = { hub: '/hub', clickTrack: '/', online: '/live' };
+    const pages = { hub: '/hub', clickTrack: '/' };
     return `http://localhost:${ports[id]}${pages[id]}`;
   }
 

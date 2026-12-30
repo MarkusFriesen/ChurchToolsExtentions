@@ -6,9 +6,9 @@ export const header = {
   settings: "Settings",
   logout: "Sign out",
   pageTitles: {
-    download: "Event Song Downloader",
-    login: "Sign in – Event Song Downloader",
-    settings: "Song synchronization – Event Song Downloader",
-    chordSheets: "Chord sheets – Event Song Downloader",
+    download: "Download – Songs",
+    login: "Sign in – Songs",
+    settings: "Song synchronization – Songs",
+    chordSheets: "Chord sheets – Songs",
   },
 };

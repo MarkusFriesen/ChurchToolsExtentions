@@ -1,13 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fetchOfflineCopies, prepareOffline } from "@/lib/client/api";
+import { fetchOfflineCopies } from "@/lib/client/api";
 import { getPref, setPref } from "@/lib/client/liveStore";
-import { errorMessage } from "@/lib/errorMessage";
 import { parseHubLink } from "@/lib/hubLink";
-import type { OfflineCopies, OfflineCopy } from "@/lib/liveTypes";
-
-export interface OfflineState { copy?: OfflineCopy; working: boolean; error?: string; prepare: () => void }
+import type { OfflineCopies } from "@/lib/liveTypes";
+import { usePrepareOffline, type OfflineState } from "./usePrepareOffline";
 
 /** The device keeps the hub's address: at church it may have no internet to ask the server for it. */
 const HUB_LINK_PREF = "hubLink";
@@ -21,8 +19,7 @@ export function useOfflineCopies() {
   const [answer, setCopies] = useState<OfflineCopies>({ canPrepare: false, copies: [] });
   const { canPrepare, copies, nothingPrepared = false } = answer;
   const [hubLink, setHubLink] = useState<string | null>(null);
-  const [working, setWorking] = useState<ReadonlySet<number>>(new Set());
-  const [errors, setErrors] = useState<Record<number, string | undefined>>({});
+  const stateOf = usePrepareOffline(copies);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -43,27 +40,9 @@ export function useOfflineCopies() {
     return () => controller.abort();
   }, []);
 
-  async function prepare(eventId: number) {
-    setWorking((ids) => new Set(ids).add(eventId));
-    setErrors((all) => ({ ...all, [eventId]: undefined }));
-    try {
-      const copy = await prepareOffline(eventId);
-      setCopies((all) => ({ ...all, copies: [...all.copies.filter((c) => c.id !== eventId), copy] }));
-    } catch (err) {
-      setErrors((all) => ({ ...all, [eventId]: errorMessage(err) }));
-    } finally {
-      setWorking((ids) => new Set([...ids].filter((id) => id !== eventId)));
-    }
-  }
-
   return {
     hubLink,
     nothingPrepared,
-    stateOf: (eventId: number): OfflineState | null => (canPrepare ? {
-      copy: copies.find((c) => c.id === eventId),
-      working: working.has(eventId),
-      error: errors[eventId],
-      prepare: () => void prepare(eventId),
-    } : null),
+    stateOf: (eventId: number): OfflineState | null => (canPrepare ? stateOf(eventId) : null),
   };
 }

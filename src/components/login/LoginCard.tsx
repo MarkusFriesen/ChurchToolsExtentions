@@ -4,7 +4,6 @@ import Image from "next/image";
 import Box from "@mui/material/Box";
 import Divider from "@mui/material/Divider";
 import Typography from "@mui/material/Typography";
-import { branding } from "@/lib/branding";
 import { useT } from "@/i18n/client";
 import ChurchLogo from "./ChurchLogo";
 import LoginForm from "./LoginForm";
@@ -26,21 +25,12 @@ const CARD_SX = {
   overflow: "hidden",
 };
 
-const APP_NAME_SX = {
-  textAlign: "center",
-  color: "text.secondary",
-  fontWeight: 600,
-  m: 0,
-  mb: 1.5,
-};
-
-/** The login page's content: app, ChurchTools and church names around the login form. */
+/** The login page's content: ChurchTools and the church's name above the login form. */
 export default function LoginCard({ returnPath, churchToolsUrl, churchName, hasLogo }: LoginCardProps) {
   const { login: { form: t } } = useT();
 
   return (
     <Box sx={{ width: "100%", maxWidth: 400 }}>
-      <Typography component="p" sx={APP_NAME_SX}>{branding.appName}</Typography>
       <Box sx={CARD_SX}>
         <Box sx={{ p: 2.5, display: "flex", justifyContent: "center" }}>
           <Image

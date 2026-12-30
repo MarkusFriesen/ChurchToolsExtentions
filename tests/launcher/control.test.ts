@@ -40,6 +40,14 @@ function ask(method: string, url: string, headers: Record<string, string> = {}, 
     request.end(body);
   });
 }
+// stands for ChurchTools
+const churchTools = http.createServer((request, response) => {
+  response.writeHead(request.url === '/api/info' ? 200 : 404);
+  response.end(JSON.stringify({ version: '3', siteName: 'Church' }));
+}).listen(0, '127.0.0.1');
+await new Promise((resolve) => churchTools.once('listening', resolve));
+after(() => churchTools.close());
+const churchToolsUrl = `http://127.0.0.1:${(churchTools.address() as AddressInfo).port}`;
 const own = { origin: `http://127.0.0.1:${port}`, 'content-type': 'application/x-www-form-urlencoded' };
 
 test('without an address the launcher shows the set-up form', async () => {
@@ -64,8 +72,12 @@ test('a wrong address comes back with the reason and escaped; a good one is save
   assert.equal(wrong.status, 400);
   assert.ok(!wrong.body.includes('"><script>'));
   assert.match(wrong.body, /Not a valid address/);
-  assert.equal((await ask('POST', '/settings', own, 'churchTools=a.church.tools')).location, '/');
-  assert.equal(loadConfig(data.config).churchTools, 'https://a.church.tools');
+  const other = await ask('POST', '/settings', own, `churchTools=${encodeURIComponent(`http://127.0.0.1:${port}`)}`);
+  assert.equal(other.status, 400);
+  assert.match(other.body, /No ChurchTools at this address/);
+  assert.equal(loadConfig(data.config).churchTools, '');
+  assert.equal((await ask('POST', '/settings', own, `churchTools=${encodeURIComponent(churchToolsUrl)}`)).location, '/');
+  assert.equal(loadConfig(data.config).churchTools, churchToolsUrl);
   const status = await ask('GET', '/');
   assert.match(status.body, /Not installed/); // ClickTrack
   assert.ok(!status.body.includes(loadSecrets(data.secrets).cue));

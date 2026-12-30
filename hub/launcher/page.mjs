@@ -4,7 +4,7 @@
  * @typedef {import('./texts.mjs').Texts} Texts
  * @typedef {{ name: string, state: string, tone: 'ok' | 'wait' | 'problem' | 'off', url?: string }} Row
  * @typedef {{ churchTools: string, clickTrackOnline: string }} Addresses
- * @typedef {Partial<Record<keyof Addresses, import('./addresses.mjs').AddressProblem>>} Problems
+ * @typedef {Partial<Record<keyof Addresses, import('./addresses.mjs').AddressProblem | 'notChurchTools'>>} Problems
  */
 
 /** @param {string} text */

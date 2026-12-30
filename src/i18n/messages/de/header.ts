@@ -7,9 +7,9 @@ export const header: typeof en = {
   settings: "Einstellungen",
   logout: "Abmelden",
   pageTitles: {
-    download: "Event Song Downloader",
-    login: "Anmelden – Event Song Downloader",
-    settings: "Liedersynchronisierung – Event Song Downloader",
-    chordSheets: "Akkordblätter – Event Song Downloader",
+    download: "Download – Songs",
+    login: "Anmelden – Songs",
+    settings: "Liedersynchronisierung – Songs",
+    chordSheets: "Akkordblätter – Songs",
   },
 };

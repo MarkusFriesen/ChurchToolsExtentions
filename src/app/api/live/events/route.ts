@@ -39,7 +39,10 @@ async function preparedEvents(from: string, to: string, tz: string, onDay: (star
   });
 }
 
-/** Events in the range on the given weekdays that have at least one song in their agenda. */
+/**
+ * Events in the range on the given weekdays that have at least one song in their agenda. In hub mode the prepared ones;
+ * with `source=churchtools` also there those of ChurchTools, for its own computer.
+ */
 export async function GET(request: Request): Promise<Response> {
   const parse = () => {
     const params = new URL(request.url).searchParams;
@@ -49,7 +52,7 @@ export async function GET(request: Request): Promise<Response> {
     const weekdayOf = weekdayIn(tz);
     return { from, to, tz, onDay: (startDate: string) => days.has(weekdayOf(startDate)) };
   };
-  if (isHubMode()) {
+  if (isHubMode() && new URL(request.url).searchParams.get('source') !== 'churchtools') {
     return withHubUser(async () => {
       const { from, to, tz, onDay } = parse();
       return json<LiveEvent[]>(await preparedEvents(from, to, tz, onDay));

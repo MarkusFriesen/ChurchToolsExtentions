@@ -69,8 +69,10 @@ export const tour: typeof en = {
       },
       events: {
         title: hub.page.events,
-        text: `Kommen aus ${header.sections.live}: dort mit Internet „${hub.prepare.download}“ wählen, bevor der Hub startet.`,
+        text: `„${hub.prepare.download}“ speichert ein Event auf diesem Computer. Dann öffnet es sich ohne Internet, hier und auf allen Geräten.`,
       },
+      signIn: { title: hub.page.signIn, text: "Dann stehen hier auch die kommenden Events, bereit zum Herunterladen." },
+      download: { title: header.sections.download, text: "Die Lieder eines Events als ein PDF oder für SongBeamer." },
     },
     setlist: {
       swipe: {

@@ -15,25 +15,31 @@ import LogoutIcon from "@mui/icons-material/Logout";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import { logout } from "@/lib/client/api";
 import { tourMark } from "@/lib/client/tourSteps";
-import { branding } from "@/lib/branding";
 import { colors } from "@/theme";
 import type { SessionUser } from "@/lib/types";
 import { useT } from "@/i18n/client";
 
-/** The app's two sections: the PDF/SongBeamer download and the Live chord sheets. */
-const SECTIONS = [
-  { href: "/", key: "download", match: (p: string) => p === "/" },
-  { href: "/live", key: "live", match: (p: string) => p.startsWith("/live") },
-] as const;
-/** In the offline hub only Live works; its own page opens only on its computer. */
-const HUB_SECTION = { href: "/hub", key: "hub", match: (p: string) => p.startsWith("/hub") } as const;
+const DOWNLOAD = { href: "/", key: "download", match: (p: string) => p === "/" } as const;
+const LIVE = { href: "/live", key: "live", match: (p: string) => p.startsWith("/live") } as const;
+const HUB = { href: "/hub", key: "hub", match: (p: string) => p.startsWith("/hub") } as const;
+
+/**
+ * The sections a person can open: the PDF/SongBeamer download and the Live chord sheets. In the offline hub its devices
+ * have only Live; its own computer has the hub's page, and the download if the hub knows a ChurchTools.
+ */
+function sectionsFor(user: SessionUser | null) {
+  if (user?.hub === "device") return [LIVE];
+  if (user?.hub === "computer") return user.churchTools ? [HUB, DOWNLOAD] : [HUB];
+  return [DOWNLOAD, LIVE];
+}
 
 /** `user` is null in the Live section while the device is offline and does not know who is logged in. */
 export default function AppHeader({ user }: { user: SessionUser | null }) {
   const t = useT();
   const [loggingOut, setLoggingOut] = useState(false);
   const pathname = usePathname();
-  const sections = !user?.hub ? SECTIONS : [SECTIONS[1], ...(user.hub === "computer" ? [HUB_SECTION] : [])];
+  const sections = sectionsFor(user);
+  const canLogOut = user?.hub !== "computer" || user.churchTools === "signedIn";
   const onSettings = pathname.startsWith("/settings");
 
   async function handleLogout() {
@@ -44,14 +50,13 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
       // Navigate to the login page regardless; an invalid session is redirected anyway.
     }
     // Hard navigation on purpose: resets all client state.
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.assign("/login");
+    window.location.assign(user?.hub === "computer" ? "/hub" : "/login");
   }
 
   return (
     <AppBar position="sticky">
       <Toolbar sx={{ height: 64, gap: { xs: 1, sm: 2 }, px: { xs: 1.5, sm: 3 } }}>
-        <Link href="/" aria-label={t.header.home} style={{ display: "flex", flexShrink: 0 }}>
+        <Link href={sections[0].href} aria-label={t.header.home} style={{ display: "flex", flexShrink: 0 }}>
           <Image
             src="/icon-192.png"
             alt="Songs"
@@ -69,10 +74,6 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
           noWrap
         >
           Songs
-          <Box component="span" sx={{ fontWeight: 400, color: "text.secondary" }}>
-            {" – "}
-            {branding.appName}
-          </Box>
         </Typography>
         <Box component="nav" aria-label={t.header.sectionsLabel} sx={{ display: "flex", gap: 0.5, flexGrow: 1 }}>
           {sections.map((s) => {
@@ -118,12 +119,12 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
             <SettingsOutlinedIcon />
           </IconButton>
         </Tooltip>}
-        {user?.hub !== "computer" && <Tooltip title={t.header.logout}>
+        {canLogOut && <Tooltip title={t.header.logout}>
           <IconButton onClick={handleLogout} disabled={loggingOut} aria-label={t.header.logout} sx={{ display: { xs: "inline-flex", sm: "none" } }}>
             <LogoutIcon />
           </IconButton>
         </Tooltip>}
-        {user?.hub !== "computer" && <Button
+        {canLogOut && <Button
           onClick={handleLogout}
           disabled={loggingOut}
           sx={{

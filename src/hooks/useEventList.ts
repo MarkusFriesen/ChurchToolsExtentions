@@ -16,16 +16,27 @@ export interface ListedEvent { event: Omit<LiveEvent, "songs">; songs: number }
 
 export type EventListState = ReturnType<typeof useEventList>;
 
-/**
- * The upcoming events with songs, as filtered on this device (one filter for the download page and Live). `offline`:
- * without a connection, the events saved on the device are listed. `all`: without the filter.
- */
-export function useEventList({ offline: listSaved, all = false }: { offline: boolean; all?: boolean }) {
+interface EventListOptions {
+  /** Without a connection, the events saved on the device are listed. */
+  offline: boolean;
+  /** Without the filter. */
+  all?: boolean;
+  /** Also in the offline hub the events of ChurchTools, not the prepared ones. */
+  fromChurchTools?: boolean;
+  /** Asks for nothing and lists nothing, e.g. while nobody is signed in. */
+  paused?: boolean;
+}
+
+/** The upcoming events with songs, as filtered on this device (one filter for all lists). */
+export function useEventList({
+  offline: listSaved, all = false, fromChurchTools = false, paused = false,
+}: EventListOptions) {
   const [chosen, setFilterState] = useState<EventFilter | null>(null);
   const [events, setEvents] = useState<LiveEvent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
   const [saved, setSaved] = useState<ListedEvent[]>([]);
+  const [tries, setTries] = useState(0);
 
   useEffect(() => {
     void getPref<EventFilter>(FILTER_PREF, DEFAULT_FILTER).then((f) => setFilterState({ ...DEFAULT_FILTER, ...f }));
@@ -37,11 +48,12 @@ export function useEventList({ offline: listSaved, all = false }: { offline: boo
   const weeks = filter?.weeks;
   const daysKey = filter ? [...filter.days].sort().join(",") : undefined;
   useEffect(() => {
-    if (!weeks || !daysKey) return;
+    if (!weeks || !daysKey || paused) return;
     const controller = new AbortController();
     const from = addDays(new Date(), -DAYS_BACK);
     const to = addDays(new Date(), weeks * 7);
-    fetchLiveEvents(ymd(from), ymd(to), daysKey.split(",").map(Number), controller.signal)
+    const days = daysKey.split(",").map(Number);
+    fetchLiveEvents({ from: ymd(from), to: ymd(to), days, fromChurchTools }, controller.signal)
       .then((list) => {
         setOffline(false);
         setError(null);
@@ -53,7 +65,7 @@ export function useEventList({ offline: listSaved, all = false }: { offline: boo
         else setError(errorMessage(err));
       });
     return () => controller.abort();
-  }, [weeks, daysKey, listSaved]);
+  }, [weeks, daysKey, listSaved, fromChurchTools, paused, tries]);
 
   const setFilter = (next: EventFilter) => {
     setFilterState(next);
@@ -73,11 +85,15 @@ export function useEventList({ offline: listSaved, all = false }: { offline: boo
     list,
     filter,
     /** The filter can be changed. */
-    canFilter: !all && !offline,
+    canFilter: !all && !offline && !paused,
     setFilter,
     error,
+    retry: () => {
+      setError(null);
+      setTries((n) => n + 1);
+    },
     offline,
-    loading: !offline && !error && (filter === null || events === null),
+    loading: !paused && !offline && !error && (filter === null || events === null),
     /** The list is of the saved events, not of ChurchTools. */
     showSaved,
     savedIds: new Set(saved.map((s) => s.event.id)),

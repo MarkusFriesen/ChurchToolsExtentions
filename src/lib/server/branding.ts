@@ -1,4 +1,5 @@
-import { getBrandingConfig, isHubMode, type BrandingConfig } from './config';
+import { getBrandingConfig, hasChurchTools, isHubMode, type BrandingConfig } from './config';
+import { isHubComputer } from './hub/access';
 import { readLimited } from './readLimited';
 
 export interface ChurchBranding {
@@ -15,8 +16,12 @@ const SUCCESS_TTL_MS = 60 * 60 * 1000;
 const FAILURE_TTL_MS = 60 * 1000;
 const INFO_TIMEOUT_MS = 5_000;
 const LOGO_TIMEOUT_MS = 10_000;
+/** The hub is mostly without internet: its pages do not wait long for a name and a logo. */
+const HUB_TIMEOUT_MS = 1_500;
 const LOGO_MAX_BYTES = 2 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
+
+const waitAtMost = (ms: number) => AbortSignal.timeout(isHubMode() ? HUB_TIMEOUT_MS : ms);
 
 const NEUTRAL: ChurchBranding = { churchName: 'ChurchTools', churchShortName: '' };
 
@@ -37,8 +42,9 @@ function warnOnce(message: string): void {
   console.warn(`[branding] ${message}`);
 }
 
-function readConfig(): BrandingConfig | null {
-  if (isHubMode()) return null; // no internet: CHURCH_NAME or the neutral name, and no logo
+async function readConfig(): Promise<BrandingConfig | null> {
+  // the hub's devices get CHURCH_NAME or the neutral name, and no logo
+  if (isHubMode() && !(hasChurchTools() && (await isHubComputer()))) return null;
   try {
     return getBrandingConfig();
   } catch (err) {
@@ -57,7 +63,7 @@ async function fetchChurchToolsInfo(baseUrl: string): Promise<ChurchBranding | n
       headers: { Accept: 'application/json' },
       redirect: 'error',
       cache: 'no-store',
-      signal: AbortSignal.timeout(INFO_TIMEOUT_MS),
+      signal: waitAtMost(INFO_TIMEOUT_MS),
     });
     if (!res.ok) {
       warnOnce(`ChurchTools /api/info answered with HTTP ${res.status}; using neutral church name.`);
@@ -80,7 +86,7 @@ async function fetchChurchToolsInfo(baseUrl: string): Promise<ChurchBranding | n
 
 /** Church name for the login screen: CHURCH_NAME, else ChurchTools /api/info, else a neutral default. Never throws. */
 export async function getBranding(): Promise<ChurchBranding> {
-  const config = readConfig();
+  const config = await readConfig();
   const key = cacheKey(config);
   const now = Date.now();
   if (brandingCache && brandingCache.key === key && brandingCache.expires > now) return brandingCache.value;
@@ -103,7 +109,7 @@ export async function getBranding(): Promise<ChurchBranding> {
 }
 
 async function downloadLogo(startUrl: string, allowedOrigin: string | null): Promise<ChurchLogo | null> {
-  const signal = AbortSignal.timeout(LOGO_TIMEOUT_MS);
+  const signal = waitAtMost(LOGO_TIMEOUT_MS);
   let current = new URL(startUrl);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     if (current.protocol !== 'http:' && current.protocol !== 'https:') {
@@ -151,7 +157,7 @@ async function downloadLogo(startUrl: string, allowedOrigin: string | null): Pro
 
 /** Logo image: CHURCH_LOGO_URL, else ChurchTools /logo. Returns null if none is available. Never throws. */
 export async function getLogo(): Promise<ChurchLogo | null> {
-  const config = readConfig();
+  const config = await readConfig();
   const key = cacheKey(config);
   const now = Date.now();
   if (logoCache && logoCache.key === key && logoCache.expires > now) return logoCache.value;

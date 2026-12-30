@@ -10,7 +10,7 @@ export class ConfigError extends Error {
 }
 
 export interface AppConfig {
-  /** ChurchTools base URL without trailing slash; empty in hub mode. */
+  /** ChurchTools base URL without trailing slash; empty in a hub that has none. */
   churchToolsUrl: string;
   /** Origin (scheme + host + port) of the ChurchTools instance. */
   churchToolsOrigin: string;
@@ -114,11 +114,24 @@ export function getCueSecret(): string | null {
 }
 
 /**
- * The server runs as the offline hub (HUB_MODE=offline): it shows only the events prepared on its disk and never asks
- * ChurchTools. Independent of the other variables, read on each call.
+ * The server runs as the offline hub (HUB_MODE=offline): its devices see only the events prepared on its disk. With
+ * CHURCHTOOLS_URL the browser on its own computer can also sign in to ChurchTools and prepare them (hub/access.ts).
+ * Independent of the other variables, read on each call.
  */
 export function isHubMode(): boolean {
   return process.env.HUB_MODE?.trim().toLowerCase() === 'offline';
+}
+
+/** Whether this server knows a ChurchTools at all: always, except for a hub without CHURCHTOOLS_URL. */
+export const hasChurchTools = (): boolean => !isHubMode() || getConfig().churchToolsUrl !== '';
+
+/** The hub works without ChurchTools: a wrong address must not stop it when the band is waiting (startHub logs it). */
+function readHubChurchToolsUrl(): { url: string; origin: string } {
+  try {
+    return readChurchToolsUrl();
+  } catch {
+    return { url: '', origin: '' };
+  }
 }
 
 /** Absolute path of the events prepared for the offline hub (HUB_DATA_DIR, default `./data/hub`). Read on each call. */
@@ -195,9 +208,8 @@ export function getFreeShowLeadMs(): number {
 export function getConfig(): AppConfig {
   if (cached) return cached;
 
-  // the hub has no ChurchTools, even if the address is still in its .env
   const hub = isHubMode();
-  const { url, origin } = hub ? { url: '', origin: '' } : readChurchToolsUrl();
+  const { url, origin } = hub ? readHubChurchToolsUrl() : readChurchToolsUrl();
   const sessionSecret = process.env.SESSION_SECRET ?? '';
   if (sessionSecret.length < 32) throw new ConfigError('Environment variable SESSION_SECRET is required and must be at least 32 characters long.');
 

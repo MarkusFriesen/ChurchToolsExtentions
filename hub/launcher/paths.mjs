@@ -27,7 +27,7 @@ export function dataPaths(root) {
     secrets: path.join(root, 'secrets.json'),
     running: path.join(root, 'running.json'),
     logs: path.join(root, 'logs'),
-    /** prepared events, written by the online EventSong and read by the hub */
+    /** the prepared events */
     events: path.join(root, 'eventsong', 'events'),
     songs: path.join(root, 'eventsong', 'songs'),
     clickTrack: path.join(root, 'clicktrack'),

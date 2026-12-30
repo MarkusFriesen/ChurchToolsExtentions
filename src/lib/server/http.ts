@@ -20,12 +20,14 @@ export function renderText(text: ServerText, m: Messages['server']): string {
 
 /** An error that maps directly to an HTTP response. Its `message` is the English text (for logs). */
 export class HttpError extends Error {
-  constructor(
-    readonly status: number,
-    readonly text: ServerText,
-  ) {
+  readonly status: number;
+  readonly text: ServerText;
+
+  constructor(status: number, text: ServerText) {
     super(renderText(text, messages.en.server));
     this.name = 'HttpError';
+    this.status = status;
+    this.text = text;
   }
 
   /** The text in the language of the current request. */
@@ -77,6 +79,18 @@ export function requireSameOrigin(request: Request): void {
   if (originHost.toLowerCase() !== host.toLowerCase()) throw forbidden();
 }
 
+/**
+ * Whether a page of this app sent the request, or no page at all: browsers name the origin of every POST and, with
+ * `Sec-Fetch-Site`, where any other request comes from. Another port of the same host is another origin.
+ */
+export function isOwnPage(headers: Headers): boolean {
+  const site = headers.get('sec-fetch-site');
+  if (site && site !== 'same-origin' && site !== 'none') return false;
+  const origin = headers.get('origin');
+  if (origin === null) return true;
+  return URL.canParse(origin) && new URL(origin).host === headers.get('host')?.toLowerCase();
+}
+
 /** Enough for every request of the app except saving a chord sheet. */
 const MAX_JSON_BYTES = 256 * 1024;
 
@@ -115,6 +129,9 @@ export async function handleRoute(fn: () => Promise<Response>): Promise<Response
     if (getStatus(err) === 429) {
       noteRateLimit();
       return jsonError(429, await new HttpError(429, (m) => m.churchToolsBusy).localized());
+    }
+    if (isAxiosError(err) && !err.response) {
+      return jsonError(502, await new HttpError(502, (m) => m.churchToolsUnreachable).localized());
     }
     if (isAxiosError(err) || getStatus(err) !== undefined) {
       return jsonError(502, getCtErrorMessage(err) ?? 'ChurchTools request failed');

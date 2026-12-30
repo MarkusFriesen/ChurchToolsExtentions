@@ -9,7 +9,6 @@ import AppHeader from "@/components/AppHeader";
 import TourProvider from "@/components/tour/TourProvider";
 import SongDownloader from "@/components/SongDownloader";
 import { getCurrentUser } from "@/lib/server/auth";
-import { isHubMode } from "@/lib/server/config";
 import { getBranding } from "@/lib/server/branding";
 import { I18nProvider } from "@/i18n/client";
 import { getLocaleInfo, getMessages } from "@/i18n/server";
@@ -19,9 +18,11 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function Home() {
-  if (isHubMode()) redirect("/live"); // downloads need ChurchTools
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  // downloads need ChurchTools, which only the hub's own computer has
+  if (user?.hub === "device") redirect("/live");
+  if (user?.hub && !user.churchTools) redirect("/hub");
+  if (!user || user.churchTools === "signedOut") redirect("/login");
   // the church's name as its ChurchTools instance (or CHURCH_NAME) gives it; cached in memory
   const { churchShortName } = await getBranding();
   const i18n = await getLocaleInfo();

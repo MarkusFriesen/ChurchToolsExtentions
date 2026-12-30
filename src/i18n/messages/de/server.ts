@@ -2,6 +2,7 @@ import type { server as en } from "../en/server";
 
 export const server: typeof en = {
   churchToolsBusy: "ChurchTools bekommt gerade zu viele Anfragen. Bitte versuche es gleich noch einmal.",
+  churchToolsUnreachable: "ChurchTools antwortet nicht",
 
   // --- ChurchTools file downloads ---
   invalidFileUrl: "Ungültige Datei-URL",

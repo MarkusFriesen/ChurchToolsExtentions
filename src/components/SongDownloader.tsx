@@ -11,7 +11,7 @@ import { useT } from "@/i18n/client";
 /** The upcoming services; the songs of one open right below it, one service at a time (`?event=` in the address). */
 export default function SongDownloader() {
   const t = useT();
-  const state = useEventList({ offline: false });
+  const state = useEventList({ offline: false, fromChurchTools: true });
   const openId = Number(useSearchParams().get("event")) || null;
 
   // Closing a service above moves the one just tapped up, maybe off the screen: the page scrolls along with it.

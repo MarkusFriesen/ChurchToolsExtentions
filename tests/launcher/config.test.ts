@@ -62,6 +62,12 @@ test('config.json keeps what is set and gets defaults for the rest', () => {
   assert.equal(isComplete(config), true);
 });
 
+test('a config.json of version 1.0, with the port of the server that is gone, still works', () => {
+  const ports = { hub: 3000, clickTrack: 3992, online: 3100, launcher: 3110 };
+  assert.deepEqual(parseConfig({ churchTools: 'https://a.church.tools', ports }).ports, DEFAULT_PORTS);
+  assert.equal(parseConfig({ ports: { hub: 3100, online: 3100 } }).ports.hub, 3100);
+});
+
 test('a wrong config.json is named and never overwritten', () => {
   const file = path.join(temporary(), 'config.json');
   for (const text of ['{', '[]', '{"ports":{"hub":80}}', '{"ports":{"hub":"3000"}}', '{"freeShowPort":0}']) {
@@ -69,7 +75,7 @@ test('a wrong config.json is named and never overwritten', () => {
     assert.throws(() => loadConfig(file), ConfigFileError, text);
     assert.equal(fs.readFileSync(file, 'utf8'), text);
   }
-  assert.throws(() => parseConfig({ ports: { hub: 3100 } }), /different/);
+  assert.throws(() => parseConfig({ ports: { hub: 3110 } }), /different/);
   assert.throws(() => parseConfig({ churchTools: 'http://a.church.tools' }), /churchTools/);
 });
 

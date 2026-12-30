@@ -19,6 +19,14 @@ export class NetworkError extends Error {
   }
 }
 
+/** Nobody is signed in to ChurchTools any more, on a page that also works without. */
+class SignedOutError extends Error {
+  constructor() {
+    super(getClientMessages().hub.page.signedOut);
+    this.name = "SignedOutError";
+  }
+}
+
 interface RequestOptions {
   /** Auth endpoints must not trigger the "redirect to /login on 401" behaviour. */
   isAuthEndpoint?: boolean;
@@ -60,6 +68,8 @@ export async function request(
   }
 
   if (response.status === 401 && !isAuthEndpoint) {
+    // the hub's page stays: it is needed during the service, and offers the login itself
+    if (window.location.pathname === "/hub") throw new SignedOutError();
     // Hard navigation on purpose: resets all client state. The Live section comes back to where it was after the login.
     const here = window.location.pathname + window.location.search;
     window.location.assign(here.startsWith("/live") ? `/login?next=${encodeURIComponent(here)}` : "/login");
@@ -133,13 +143,20 @@ export function fetchSongs(eventId: number, signal?: AbortSignal): Promise<Song[
   return requestJson<Song[]>(`/api/events/${eventId}/songs`, undefined, { signal });
 }
 
-/** Events of the event list: in the range, on the given weekdays (0 = Sunday), with at least one song. */
-export function fetchLiveEvents(from: string, to: string, days: number[], signal?: AbortSignal): Promise<LiveEvent[]> {
+/**
+ * Events of the event list: in the range, on the given weekdays (0 = Sunday), with at least one song. The offline hub
+ * lists the prepared ones, or with `fromChurchTools` on its own computer those of ChurchTools.
+ */
+export function fetchLiveEvents(
+  { from, to, days, fromChurchTools }: { from: string; to: string; days: number[]; fromChurchTools: boolean },
+  signal?: AbortSignal,
+): Promise<LiveEvent[]> {
   const query = new URLSearchParams({
     from,
     to,
     days: days.join(","),
     tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    ...(fromChurchTools && { source: "churchtools" }),
   });
   return requestJson<LiveEvent[]>(`/api/live/events?${query}`, undefined, { signal });
 }

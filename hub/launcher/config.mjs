@@ -5,13 +5,13 @@ import path from 'node:path';
 import { readAddress } from './addresses.mjs';
 
 /**
- * @typedef {{ hub: number, clickTrack: number, online: number, launcher: number }} Ports
+ * @typedef {{ hub: number, clickTrack: number, launcher: number }} Ports
  * @typedef {{ churchTools: string, clickTrackOnline: string, ports: Ports, freeShowPort: number | null }} HubConfig
  * @typedef {{ eventSongSession: string, clickTrackSession: string, cue: string }} HubSecrets
  */
 
 /** @type {Ports} */
-export const DEFAULT_PORTS = { hub: 3000, clickTrack: 3992, online: 3100, launcher: 3110 };
+export const DEFAULT_PORTS = { hub: 3000, clickTrack: 3992, launcher: 3110 };
 /** REST port of FreeShow's API */
 const DEFAULT_FREESHOW_PORT = 5506;
 
@@ -29,7 +29,8 @@ export class ConfigFileError extends Error {
 const isPort = (value) => Number.isInteger(value) && Number(value) >= 1024 && Number(value) <= 65535;
 
 /**
- * Checks what config.json holds and fills in what is missing. Throws with the name of the wrong entry.
+ * Checks what config.json holds and fills in what is missing. Throws with the name of the wrong entry. Entries it does
+ * not know are left out, such as "ports.online" of version 1.0.
  * @param {unknown} raw
  * @returns {HubConfig}
  */

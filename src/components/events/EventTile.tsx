@@ -11,9 +11,9 @@ import { colors } from "@/theme";
 import { useI18n } from "@/i18n/client";
 
 interface EventTileProps extends ListedEvent {
-  /** The tile is a link … */
+  /** The tile is a link, … */
   href?: string;
-  /** … or it opens and closes something right below it, the element with the id `controls`. */
+  /** … it opens and closes something right below it, the element with the id `controls`, or it only shows the event. */
   open?: boolean;
   controls?: string;
   onClick?: (e: MouseEvent<HTMLElement>) => void;
@@ -21,30 +21,24 @@ interface EventTileProps extends ListedEvent {
   children?: ReactNode;
 }
 
+const TILE_SX = {
+  width: "100%",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "flex-start",
+  textAlign: "left",
+  gap: 2,
+  p: 2,
+  borderRadius: "12px",
+  bgcolor: colors.surfaceContainer,
+} as const;
+
 /** One event in a list of events: date, name, time and number of songs. */
 export default function EventTile({ event, songs, href, open = false, controls, onClick, children }: EventTileProps) {
   const { t: { events: t }, dateLocale } = useI18n();
   const start = new Date(event.startDate);
-  const action = href
-    ? { component: Link, href }
-    : { onClick, "aria-expanded": open, "aria-controls": open ? controls : undefined };
-  return (
-    <ButtonBase
-      {...action}
-      sx={{
-        width: "100%",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "flex-start",
-        textAlign: "left",
-        gap: 2,
-        p: 2,
-        borderRadius: open ? "11px 11px 0 0" : "12px",
-        bgcolor: open ? colors.accentLow : colors.surfaceContainer,
-        transition: "background-color 120ms",
-        "&:hover": { bgcolor: open ? colors.accentLow : colors.surfaceHigh },
-      }}
-    >
+  const content = (
+    <>
       <Box sx={{ minWidth: 56, textAlign: "center", flexShrink: 0 }}>
         <Typography
           variant="caption"
@@ -68,6 +62,23 @@ export default function EventTile({ event, songs, href, open = false, controls, 
         </Typography>
       </Box>
       {children}
+    </>
+  );
+  if (!href && !onClick) return <Box sx={TILE_SX}>{content}</Box>;
+  const action = href
+    ? { component: Link, href }
+    : { onClick, "aria-expanded": open, "aria-controls": open ? controls : undefined };
+  return (
+    <ButtonBase
+      {...action}
+      sx={{
+        ...TILE_SX,
+        ...(open && { borderRadius: "11px 11px 0 0", bgcolor: colors.accentLow }),
+        transition: "background-color 120ms",
+        "&:hover": { bgcolor: open ? colors.accentLow : colors.surfaceHigh },
+      }}
+    >
+      {content}
     </ButtonBase>
   );
 }

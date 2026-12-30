@@ -72,8 +72,10 @@ export const tour = {
       },
       events: {
         title: hub.page.events,
-        text: `They come from ${header.sections.live}: choose “${hub.prepare.download}” there while online, before the hub starts.`,
+        text: `“${hub.prepare.download}” saves an event on this computer. Then it opens without internet, here and on all devices.`,
       },
+      signIn: { title: hub.page.signIn, text: "Then the coming events are listed here too, ready to download." },
+      download: { title: header.sections.download, text: "The songs of an event as one PDF, or for SongBeamer." },
     },
     setlist: {
       swipe: {

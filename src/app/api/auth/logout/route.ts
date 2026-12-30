@@ -1,3 +1,4 @@
+import { requireOnline } from '@/lib/server/auth';
 import { createChurchToolsClient } from '@/lib/server/churchtools';
 import { handleRoute, requireSameOrigin } from '@/lib/server/http';
 import { getSession } from '@/lib/server/session';
@@ -10,6 +11,7 @@ export async function POST(request: Request): Promise<Response> {
     requireSameOrigin(request); // another site must not log the user out
     const session = await getSession();
     const serializedJar = session.jar;
+    if (serializedJar) await requireOnline(); // in the hub only its computer has a ChurchTools session to end
     session.destroy();
 
     if (serializedJar) {

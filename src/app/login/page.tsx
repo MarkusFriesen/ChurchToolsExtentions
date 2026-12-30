@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Box from "@mui/material/Box";
+import AppHeader from "@/components/AppHeader";
 import JoinCard from "@/components/hub/JoinCard";
 import LoginCard from "@/components/login/LoginCard";
 import { getBranding, getLogo } from "@/lib/server/branding";
@@ -18,9 +19,10 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { next, problem } = await searchParams;
   const returnPath = safeReturnPath(typeof next === "string" ? next : null);
   const user = await getCurrentUser();
-  if (user) redirect(returnPath);
+  const signedOut = user?.churchTools === "signedOut";
+  if (user && !signedOut) redirect(returnPath);
 
-  if (isHubMode()) {
+  if (isHubMode() && !user) {
     return (
       <Box sx={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", p: 2 }}>
         <I18nProvider initial={await getLocaleInfo()}>
@@ -41,24 +43,19 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   }
 
   return (
-    <Box
-      sx={{
-        minHeight: "100vh",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        p: 2,
-        bgcolor: "background.default",
-      }}
-    >
-      <I18nProvider initial={i18n}>
-        <LoginCard
-          returnPath={returnPath}
-          churchToolsUrl={churchToolsUrl}
-          churchName={churchName}
-          hasLogo={logo !== null}
-        />
-      </I18nProvider>
-    </Box>
+    <I18nProvider initial={i18n}>
+      <Box sx={{ minHeight: "100vh", display: "flex", flexDirection: "column", bgcolor: "background.default" }}>
+        {/* the hub works without signing in, too: the way back to it */}
+        {user && <AppHeader user={user} />}
+        <Box component="main" sx={{ flexGrow: 1, display: "flex", alignItems: "center", justifyContent: "center", p: 2 }}>
+          <LoginCard
+            returnPath={returnPath}
+            churchToolsUrl={churchToolsUrl}
+            churchName={churchName}
+            hasLogo={logo !== null}
+          />
+        </Box>
+      </Box>
+    </I18nProvider>
   );
 }

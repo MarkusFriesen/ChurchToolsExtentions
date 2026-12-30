@@ -5,7 +5,7 @@ import Providers from "./providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Event Song Downloader",
+  title: "Songs",
   applicationName: "Songs",
   appleWebApp: { capable: true, title: "Songs", statusBarStyle: "default" },
   formatDetection: { telephone: false },

@@ -9,9 +9,9 @@ import AppHeader from "@/components/AppHeader";
 import AutoRefresh from "@/components/hub/AutoRefresh";
 import ByHandNotice from "@/components/hub/ByHandNotice";
 import Connections from "@/components/hub/Connections";
+import HubEvents from "@/components/hub/HubEvents";
 import JoinPanel from "@/components/hub/JoinPanel";
 import OtherAddresses from "@/components/hub/OtherAddresses";
-import PreparedEvents from "@/components/hub/PreparedEvents";
 import Tour from "@/components/tour/Tour";
 import TourButton from "@/components/tour/TourButton";
 import TourProvider from "@/components/tour/TourProvider";
@@ -48,7 +48,10 @@ async function upcomingEvents() {
   return { events, freeShow, drummer };
 }
 
-/** The offline hub on its own computer: how the iPads join, and what is prepared. No other device can open it. */
+/**
+ * The offline hub on its own computer: how the iPads join, and the events, prepared and to prepare. No other device can
+ * open it. Never waits for ChurchTools: its events are loaded in the browser (HubEvents).
+ */
 export default async function HubPage() {
   const requestHeaders = await headers();
   if (!isHubMode() || !isLoopback(requestHeaders)) notFound();
@@ -99,8 +102,7 @@ export default async function HubPage() {
           locale={i18n.locale}
         />
         <Box {...tourMark("hub-events")}>
-          <Typography variant="h6" component="h3" sx={{ mb: 1 }}>{t.events}</Typography>
-          <PreparedEvents events={events} locale={i18n.locale} />
+          <HubEvents prepared={events} churchTools={user?.churchTools} />
         </Box>
       </Container>
     </TourProvider>

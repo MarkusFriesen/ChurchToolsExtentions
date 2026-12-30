@@ -3,6 +3,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import { readAddress } from './addresses.mjs';
+import { findChurchTools } from './churchTools.mjs';
 import { isComplete } from './config.mjs';
 import { contentSecurityPolicy, rowsHtml, settingsPage, statusPage, stoppedPage } from './page.mjs';
 import { textsFor } from './texts.mjs';
@@ -80,6 +81,9 @@ export function createControl({ hub, port, token, quit }) {
       case 'POST /settings': {
         const { values, addresses, problems } = readSettings(await readForm(request));
         if (!addresses) return page(settingsPage(t, nonce, values, problems, isComplete(hub.config)), 400);
+        if (await findChurchTools(addresses.churchTools) === 'wrong') {
+          return page(settingsPage(t, nonce, values, { churchTools: 'notChurchTools' }, isComplete(hub.config)), 400);
+        }
         await hub.change(addresses);
         return send(303, { Location: '/' });
       }

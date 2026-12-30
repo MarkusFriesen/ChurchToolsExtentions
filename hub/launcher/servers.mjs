@@ -1,11 +1,11 @@
-// The three servers of the hub computer and the environment each of them gets.
+// The servers of the hub computer and the environment each of them gets.
 import path from 'node:path';
 
 /**
  * @typedef {import('./config.mjs').HubConfig} HubConfig
  * @typedef {import('./config.mjs').HubSecrets} HubSecrets
  * @typedef {ReturnType<typeof import('./paths.mjs').dataPaths>} DataPaths
- * @typedef {'hub' | 'clickTrack' | 'online'} ServerId
+ * @typedef {'hub' | 'clickTrack'} ServerId
  * @typedef {{ id: ServerId, folder: string, host: string, port: number, env: Record<string, string> }} ServerPlan
  */
 
@@ -33,8 +33,6 @@ export function cleanEnvironment(env) {
 export function planServers({ config, secrets, data, folders, withClickTrack, env }) {
   const { ports } = config;
   const base = { ...cleanEnvironment(env), NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' };
-  // the hub and the online EventSong share the events and the session secret, as the cookies of localhost are shared
-  const eventSong = { SESSION_SECRET: secrets.eventSongSession, HUB_DATA_DIR: data.events, SONGS_DIR: data.songs };
   /** @param {ServerId} id @param {string} folder @param {string} host @param {Record<string, string>} own */
   const plan = (id, folder, host, own) => {
     const port = ports[id];
@@ -43,8 +41,12 @@ export function planServers({ config, secrets, data, folders, withClickTrack, en
 
   const plans = [
     plan('hub', folders.eventSong, '0.0.0.0', {
-      ...eventSong,
       HUB_MODE: 'offline',
+      SESSION_SECRET: secrets.eventSongSession,
+      HUB_DATA_DIR: data.events,
+      SONGS_DIR: data.songs,
+      // only the browser on this computer can sign in there (EventSong: hub/access.ts)
+      ...(config.churchTools && { CHURCHTOOLS_URL: config.churchTools }),
       ...(config.freeShowPort !== null && { HUB_FREESHOW_URL: `http://localhost:${config.freeShowPort}` }),
       ...(config.clickTrackOnline && { HUB_CUE_ORIGINS: config.clickTrackOnline }),
       ...(withClickTrack && {
@@ -64,11 +66,5 @@ export function planServers({ config, secrets, data, folders, withClickTrack, en
       ...(config.clickTrackOnline && { HUB_HANDOVER_ORIGINS: config.clickTrackOnline }),
     }));
   }
-  // signs in to ChurchTools and downloads services: for this computer only
-  plans.push(plan('online', folders.eventSong, '127.0.0.1', {
-    ...eventSong,
-    CHURCHTOOLS_URL: config.churchTools,
-    COOKIE_SECURE: 'false',
-  }));
   return plans;
 }

@@ -12,7 +12,7 @@ export type TourMark =
   | "songs" | "select" | "pdf" | "songbeamer"
   | "events" | "filter" | "prepare" | "hub-link"
   | "hub-join" | "hub-addresses" | "hub-phone" | "hub-connections" | "hub-freeshow" | "hub-notifications"
-  | "hub-events"
+  | "hub-events" | "hub-sign-in"
   | "sheet" | "song-title" | "key" | "song-edit" | "song-settings"
   | "chord-sheets" | "sync" | "options" | "files"
   | "chord-files" | "reload-list"
@@ -75,6 +75,8 @@ export const TOURS: { [N in TourName]: { ready: string; steps: TourStep<keyof Te
       { key: "freeShow", at: at("hub-freeshow") },
       { key: "notifications", at: at("hub-notifications") },
       { key: "events", at: at("hub-events") },
+      { key: "signIn", at: at("hub-sign-in") },
+      { key: "download", at: at("download") },
     ],
   },
   setlist: {
