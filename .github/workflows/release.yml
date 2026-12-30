@@ -1,0 +1,263 @@
+# A tag such as v1.0.0 makes a release: Docker image, installers for Windows and macOS, checksums.
+# How to: DOCUMENTATION.md, "Releases". Nothing is published before everything has been built.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: version
+        name: The tag and package.json must name the same version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but package.json has $version. Run" \
+              "'npm version ${GITHUB_REF_NAME#v} --no-git-tag-version', commit, and set the tag again."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  checks:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  installers:
+    needs: [version, checks]
+    name: Installer (${{ matrix.name }})
+    strategy:
+      matrix:
+        # each one is built on the system and processor it is for: the builds contain native modules
+        include:
+          - { name: windows-x64, runner: windows-latest }
+          - { name: macos-arm64, runner: macos-latest }
+          - { name: macos-x64, runner: macos-26-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      WITH_CLICKTRACK: ${{ vars.CLICKTRACK_REPOSITORY != '' && 'yes' || 'no' }}
+    steps:
+      # both apps next to each other: inside of one another, Next.js would take the outer folder for the project
+      - uses: actions/checkout@v7
+        with:
+          path: eventsong
+          persist-credentials: false
+      - id: clicktrack
+        name: Version of ClickTrack
+        if: env.WITH_CLICKTRACK == 'yes'
+        run: |
+          ref=$(tr -d '[:space:]' < eventsong/hub/clicktrack.version)
+          if ! [[ "$ref" =~ ^[0-9A-Za-z][0-9A-Za-z._/-]*$ ]]; then
+            echo "::error::hub/clicktrack.version must hold a tag of ClickTrack, such as v1.0.0"
+            exit 1
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        if: env.WITH_CLICKTRACK == 'yes'
+        with:
+          repository: ${{ vars.CLICKTRACK_REPOSITORY }}
+          ref: ${{ steps.clicktrack.outputs.ref }}
+          # needed only for a private repository; without it the public one is read with the token of this run
+          token: ${{ secrets.CLICKTRACK_TOKEN || github.token }}
+          path: clicktrack
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: eventsong/.nvmrc
+          package-manager-cache: false
+
+      - name: Build EventSong
+        working-directory: eventsong
+        run: npm ci && npm run build
+      - name: Build ClickTrack
+        if: env.WITH_CLICKTRACK == 'yes'
+        working-directory: clicktrack
+        run: npm ci && npm run build
+      - name: Put the parts together
+        run: |
+          parts=(eventsong)
+          if [ "$WITH_CLICKTRACK" = yes ]; then parts+=(clicktrack); fi
+          node eventsong/hub/build/assemble.mjs app "${parts[@]}"
+
+      - name: Build the Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          # not set: the installer is not signed
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: ./eventsong/hub/windows/build.ps1 -App app -Version $env:VERSION -Output out
+      - name: Install, start, quit and uninstall it
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $folder = Join-Path $env:RUNNER_TEMP 'Songs Hub'
+          $setup = (Get-Item out/*.exe).FullName
+          $install = Start-Process $setup -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
+            "/DIR=`"$folder`""
+          if ($install.ExitCode -ne 0) { throw "The installer ended with $($install.ExitCode)" }
+          node eventsong/hub/build/smoke.mjs $env:WITH_CLICKTRACK "$folder/Songs Hub.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'The installed Songs Hub does not run' }
+          Start-Process "$folder/unins000.exe" -Wait -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          if (Test-Path "$folder/node/node.exe") { throw 'The uninstaller left the program behind' }
+
+      - name: Unlock the certificate of Apple
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE" ]; then echo "No certificate: the app is not signed."; exit 0; fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(openssl rand -hex 24)
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$APPLE_CERTIFICATE_PASSWORD" -f pkcs12 \
+            -k "$keychain" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$RUNNER_TEMP/certificate.p12"
+      - name: Build the macOS image
+        if: runner.os == 'macOS'
+        env:
+          # not set: only a local signature, not notarised
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: bash eventsong/hub/macos/build.sh app "$VERSION" out
+      - name: Start and quit it from the image
+        if: runner.os == 'macOS'
+        run: |
+          volume="$RUNNER_TEMP/songs hub"
+          hdiutil attach out/*.dmg -nobrowse -readonly -mountpoint "$volume"
+          node eventsong/hub/build/smoke.mjs "$WITH_CLICKTRACK" "$volume/Songs Hub.app/Contents/MacOS/Songs Hub"
+          codesign --verify --deep --strict "$volume/Songs Hub.app"
+          hdiutil detach "$volume" -force
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  image:
+    needs: [version, checks, installers]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/event-song-downloader
+          # and "latest", except for a version such as v1.1.0-rc.1
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+      - name: Save the same image as a file, under the name that deploy/docker-compose.yml uses
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/event-song-downloader:$VERSION"
+          docker pull "$image"
+          docker tag "$image" event-song-downloader:latest
+          docker tag "$image" "event-song-downloader:$VERSION"
+          docker save event-song-downloader:latest "event-song-downloader:$VERSION" \
+            | gzip > "event-song-downloader-$VERSION-linux-amd64.tar.gz"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-image
+          path: '*.tar.gz'
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  release:
+    needs: [version, image, installers]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+      CLICKTRACK_REPOSITORY: ${{ vars.CLICKTRACK_REPOSITORY }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: files
+          merge-multiple: true
+      - name: Checksums
+        working-directory: files
+        run: sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Notes
+        run: |
+          {
+            echo "Docker image: \`ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/event-song-downloader:$VERSION\`"
+            echo
+            if [ -n "$CLICKTRACK_REPOSITORY" ]; then
+              echo "The installers of Songs Hub contain ClickTrack $(tr -d '[:space:]' < hub/clicktrack.version)."
+            else
+              echo "The installers of Songs Hub contain **only EventSong, not ClickTrack**."
+            fi
+            echo
+            echo "How to install: \`DOCUMENTATION.md\`, *Installing the hub on the church computer*."
+          } > notes.md
+      - name: Release
+        run: |
+          options=()
+          if [[ "$VERSION" == *-* ]]; then options+=(--prerelease); fi
+          # after a failed run the release may already be there
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" files/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" files/* --verify-tag --title "Songs $VERSION" \
+              --notes-file notes.md --generate-notes "${options[@]}"
+          fi
