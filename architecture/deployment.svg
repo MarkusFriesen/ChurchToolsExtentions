@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 770" width="1280" height="770" role="img" aria-labelledby="title desc">
 <title id="title">Songs and ClickTrack: how everything is set up</title>
-<desc id="desc">Three zones and ChurchTools. Cloud or server: a reverse proxy in front of the containers EventSong and ClickTrack, which ask ChurchTools over https. Church computer: Songs Hub runs the EventSong hub on port 3000, the ClickTrack hub on port 3992 and an online EventSong on port 3100 for this computer only; next to them a data folder, a browser and FreeShow on port 5506. Phones and tablets: the drummer’s phone and the tablets join over the Wi-Fi. Only while online: services are downloaded from ChurchTools into the data folder, and the online ClickTrack hands its click tracks over through the browser. During the service: the phone controls the ClickTrack hub, which sends cues to the EventSong hub, which moves the tablets and FreeShow, which shows the slides on the projector.</desc>
+<desc id="desc">Three zones and ChurchTools. Cloud or server: a reverse proxy in front of the containers EventSong and ClickTrack, which ask ChurchTools over https. Church computer: Songs Hub runs the EventSong hub on port 3000 and the ClickTrack hub on port 3992; next to them a data folder, a browser and FreeShow on port 5506. Phones and tablets: the drummer’s phone and the tablets join over the Wi-Fi. Only while online: the browser on the church computer opens the hub page and signs in, the EventSong hub downloads services from ChurchTools into the data folder, fetches their click tracks from the online ClickTrack and gives them to the ClickTrack hub. During the service: the phone controls the ClickTrack hub, which sends cues to the EventSong hub, which moves the tablets and FreeShow, which shows the slides on the projector.</desc>
 <defs>
 <marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#22303a"/></marker>
 <style>
@@ -54,8 +54,8 @@ text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neu
 <rect x="440" y="150" width="175" height="112" rx="8" class="b "/>
 <g class="i" transform="translate(511.5 160)"><rect x="3" y="5" width="26" height="22" rx="2"/><path d="M3 12h26M7 8.5h.1M11 8.5h.1"/></g>
 <text x="527.5" y="212" class="t" text-anchor="middle">Chrome or Edge</text>
-<text x="527.5" y="230" class="s" text-anchor="middle">shows the online</text>
-<text x="527.5" y="247" class="s" text-anchor="middle">ClickTrack</text>
+<text x="527.5" y="230" class="s" text-anchor="middle">hub page: sign-in,</text>
+<text x="527.5" y="247" class="s" text-anchor="middle">download, settings</text>
 <rect x="715" y="150" width="175" height="112" rx="8" class="b own"/>
 <g class="i" transform="translate(786.5 160)"><path d="M11 4h10l6 24H5z"/><path d="M16 23L25 7M8 20h16"/></g>
 <text x="802.5" y="212" class="t" text-anchor="middle">ClickTrack hub</text>
@@ -71,11 +71,6 @@ text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neu
 <text x="802.5" y="412" class="t" text-anchor="middle">EventSong hub</text>
 <text x="802.5" y="430" class="s" text-anchor="middle">port 3000</text>
 <text x="802.5" y="447" class="s" text-anchor="middle">open to the Wi-Fi</text>
-<rect x="440" y="550" width="175" height="112" rx="8" class="b own"/>
-<g class="i" transform="translate(511.5 560)"><path d="M7 3h14l5 5v21H7z"/><path d="M21 3v5h5M11 14h11M11 19h11M11 24h7"/></g>
-<text x="527.5" y="612" class="t" text-anchor="middle">EventSong, online</text>
-<text x="527.5" y="630" class="s" text-anchor="middle">port 3100</text>
-<text x="527.5" y="647" class="s" text-anchor="middle">this computer only</text>
 <rect x="715" y="550" width="175" height="112" rx="8" class="b "/>
 <g class="i" transform="translate(786.5 560)"><rect x="3" y="5" width="26" height="17" rx="2"/><path d="M16 22v5M10 27h12M9 11h14M9 16h9"/></g>
 <text x="802.5" y="612" class="t" text-anchor="middle">FreeShow</text>
@@ -106,30 +101,26 @@ text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neu
 <!-- only while online -->
 <path d="M1155 100V72H170V149" class="a d" marker-end="url(#h)" marker-start="url(#h)"/>
 <text x="665" y="65" class="l" text-anchor="middle">at home and at rehearsals: https 443, both apps in the browser or installed</text>
-<path d="M255 206H439" class="a d" marker-end="url(#h)"/>
-<text x="370" y="197" class="l" text-anchor="middle">https 443</text>
-<text x="370" y="224" class="s" text-anchor="middle">open the</text>
-<text x="370" y="240" class="s" text-anchor="middle">service once</text>
-<path d="M615 206H714" class="a d" marker-end="url(#h)"/>
-<text x="665" y="197" class="l" text-anchor="middle">http 3992</text>
-<text x="665" y="224" class="s" text-anchor="middle">hand-over of</text>
-<text x="665" y="240" class="s" text-anchor="middle">click tracks</text>
-<path d="M308 606H439" class="a d" marker-end="url(#h)"/>
-<text x="364" y="597" class="l" text-anchor="middle">https 443</text>
-<text x="364" y="624" class="s" text-anchor="middle">download</text>
-<text x="364" y="640" class="s" text-anchor="middle">for offline</text>
-<path d="M527 550V463" class="a d" marker-end="url(#h)"/>
-<text x="538" y="502" class="s">saves the</text>
-<text x="538" y="518" class="s">service</text>
+<path d="M255 230H360V490H650V424H714" class="a d" marker-end="url(#h)" marker-start="url(#h)"/>
+<text x="522" y="481" class="l" text-anchor="middle">https 443: click tracks</text>
+<text x="522" y="508" class="s" text-anchor="middle">as the person who is signed in</text>
+<path d="M308 606H665V442H714" class="a d" marker-end="url(#h)" marker-start="url(#h)"/>
+<text x="522" y="597" class="l" text-anchor="middle">https 443: services</text>
+<text x="522" y="624" class="s" text-anchor="middle">sign-in, download for offline</text>
+<path d="M830 349V263" class="a d" marker-end="url(#h)"/>
+<text x="840" y="303" class="s">click</text>
+<text x="840" y="319" class="s">tracks</text>
 <!-- during the service -->
-<path d="M615 406H714" class="a" marker-end="url(#h)"/>
+<path d="M615 206H665V370H714" class="a" marker-end="url(#h)"/>
+<text x="655" y="302" class="l" text-anchor="end">http 3000</text>
+<text x="655" y="318" class="s" text-anchor="end">this computer only</text>
+<path d="M615 406H714" class="a" marker-end="url(#h)" marker-start="url(#h)"/>
 <text x="665" y="397" class="s" text-anchor="middle">services</text>
-<path d="M802 262V349" class="a" marker-end="url(#h)"/>
-<text x="792" y="302" class="l" text-anchor="end">http 3000</text>
-<text x="792" y="318" class="s" text-anchor="end">cues</text>
-<g transform="translate(812 292)"><path d="M2.500 5V3.500a2.500 2.500 0 0 1 5 0V5" class="lk"/><rect x="1" y="5" width="8" height="6.500" rx="1" class="lf"/></g>
-<text x="825" y="303" class="s">shared</text>
-<text x="825" y="319" class="s">secret</text>
+<path d="M765 262V349" class="a" marker-end="url(#h)"/>
+<text x="755" y="302" class="l" text-anchor="end">http 3000</text>
+<text x="755" y="318" class="s" text-anchor="end">cues</text>
+<g transform="translate(773 292)"><path d="M2.500 5V3.500a2.500 2.500 0 0 1 5 0V5" class="lk"/><rect x="1" y="5" width="8" height="6.500" rx="1" class="lf"/></g>
+<text x="786" y="303" class="s">secret</text>
 <path d="M802 462V549" class="a" marker-end="url(#h)"/>
 <text x="792" y="502" class="l" text-anchor="end">http 5506</text>
 <text x="792" y="518" class="s" text-anchor="end">slides</text>

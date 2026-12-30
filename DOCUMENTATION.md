@@ -173,7 +173,7 @@ Configuration is done via environment variables. They are validated on first use
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `CHURCHTOOLS_URL` | yes | – | Base URL of your ChurchTools instance, no trailing slash, e.g. `https://mychurch.church.tools`. `http://` is allowed (used by the mock). |
+| `CHURCHTOOLS_URL` | yes, except in hub mode | – | Base URL of your ChurchTools instance, no trailing slash, e.g. `https://mychurch.church.tools`. `http://` is allowed (used by the mock). In hub mode: lets a browser on the hub computer itself sign in, download events and merge PDFs; not set, or not a valid address: the hub knows only what is saved. |
 | `SESSION_SECRET` | yes | – | At least 32 characters, not the example value; encrypts the session cookie. |
 | `COOKIE_SECURE` | no | `true` | Send the session cookie only over HTTPS. Set to `false` **only** for plain-http local testing. |
 | `SESSION_TTL_DAYS` | no | `14` | How long a login stays valid when "Eingeloggt bleiben" is checked. |
@@ -182,12 +182,13 @@ Configuration is done via environment variables. They are validated on first use
 | `CHURCH_LOGO_URL` | no | ChurchTools logo | Absolute http(s) URL of a logo image (max. 2 MB) shown on the login screen. Default: the instance logo `<CHURCHTOOLS_URL>/logo`. Served via `/api/branding/logo`. |
 | `SONGS_DIR` | no | `./data/songs` (Docker image: `/data/songs`) | Folder of the song store used by the synchronization. Must be writable by the app. The compose files mount the named volume `songs` there. |
 | `CLICKTRACK_CUE_SECRET` | no | – | Lets the ClickTrack app turn the pages (see [Page cues from ClickTrack](#page-cues-from-clicktrack)). At least 32 characters, the same value as `EVENTSONG_CUE_SECRET` there; generate it like `SESSION_SECRET`, but use another value. Not set: the route answers `404`. |
-| `HUB_MODE` | no | – | `offline`: run as the [offline hub](#offline-hub). `CHURCHTOOLS_URL` and `COOKIE_SECURE` are then ignored; `SESSION_SECRET` is still required. |
+| `HUB_MODE` | no | – | `offline`: run as the [offline hub](#offline-hub). `COOKIE_SECURE` is then ignored; `SESSION_SECRET` is still required. |
 | `HUB_DATA_DIR` | no | `./data/hub` next to `server.js` | Folder of the events prepared for the offline hub. If it is not writable (as in the Docker image, unless a volume is mounted), "Download for offline" is not offered. |
 | `HUB_PAIRING_CODE` | no | new at each start | Fixed code for joining the offline hub: 6 to 32 letters and digits; capital letters, spaces and hyphens do not matter. |
 | `HUB_CUE_ORIGINS` | no | – | Hub mode only: origins of the ClickTrack app, separated by commas, e.g. `https://click.example.org`. Its page may then send cues from a browser on the hub computer without the secret. Not set: off. |
 | `HUB_FREESHOW_URL` | no | – | Hub mode only: address of FreeShow's API on the hub computer, `http://localhost:5506`; it then [shows the slides with the click](#slides-in-freeshow). Only `localhost`, `127.0.0.1` or `[::1]` with a port; anything else is ignored with an error in the log. Not set: off. |
 | `HUB_CLICKTRACK_URL` | no | – | Hub mode only: address of ClickTrack in its own hub mode on the hub computer, `http://localhost:3001`; the hub page then shows [a QR code for the drummer's phone](#click-on-the-drummers-phone). Only `localhost`, `127.0.0.1` or `[::1]` with a port. Not set: off. |
+| `CLICKTRACK_ONLINE_URL` | no | – | Address of the online ClickTrack, `https://…` without a path. With `HUB_CLICKTRACK_URL` and `CLICKTRACK_CUE_SECRET`, "Download for offline" then [brings the click tracks along](#click-tracks-with-the-download). `http://` only for this computer (tests). Not set: off. |
 | `HUB_FREESHOW_LEAD_MS` | no | `1000` | How long before the first click of a section its slide appears, in milliseconds (0 to 3000). |
 | `HOSTNAME` | no | `0.0.0.0` | Address the server listens on; `0.0.0.0` = reachable from other devices. |
 | `DEV_ORIGINS` | no | – | Development only: host names, comma-separated, from which tablets and phones may use the dev server, e.g. `192.168.2.*` (see [below](#test-on-a-tablet-or-phone)). |
@@ -382,17 +383,22 @@ All errors are JSON `{ "error": "<message>" }`. A missing/expired session yields
 | `GET` | `/api/events/{id}/songs` | – | `200` songs with arrangements and files; `[]` if the event has no agenda |
 | `POST` | `/api/songs/merge` | `{ fileUrls: string[], fileNames?: string[], fileName?: string }` | `200` `application/pdf` as attachment (`songs.pdf` if no name is given) |
 | `POST` | `/api/songbeamer/export` | `{ eventIds: number[] (1-10), fileName?: string }` | `200` `application/zip` as attachment: one event = the ChurchTools SongBeamer export as-is (`Schedule.col` + `.sng` files); several events = one ZIP with a folder per agenda |
-| `GET` | `/api/live/events` | `?from&to&days&tz` (ISO dates, max. 62 days; weekdays 0-6 comma-separated) | `200` events with at least one song in their agenda |
+| `GET` | `/api/live/events` | `?from&to&days&tz` (ISO dates, max. 62 days; weekdays 0-6 comma-separated) | `200` events with at least one song in their agenda; in hub mode the prepared ones, or with `&source=churchtools` those of ChurchTools, only in a browser on the hub computer |
 | `GET` | `/api/live/events/[id]` | – | `200` the event and its songs in agenda order, each with its ChordPro text |
 | `GET` | `/api/live/sync/[id]` | `?client=<device id>` | `200` `text/event-stream`: `hello` (first; names the server's process, by whose steady clock all times are), `state` (the group's place, after connecting), `move` (another device turned the page), `view` (what another device sees changed), `presence` (devices following along and what they see), `signal` (another device wants to connect directly), `cue` (where the click track is, with `sentAt`, `replay` and `lost` [added](#format-of-a-cue); also right after connecting), `ping` (every 2 s, with the time on the server's steady clock). `&seq=` highest number of a page turn the device knows, `&direct=1` if it supports direct connections |
 | `POST` | `/api/live/sync/[id]` | `{ client, position, songId, index, block, line?, end?, view? }`, or only `{ client, view }`, or `{ client, to, signal }` for one other device (WebRTC offer/answer); `seq?` = number of the page turn, one that is not newer than the group's place is ignored; `view` = `{ position, songId, first, last, atStart, atEnd, place }` (first and last line on the screen, and the place of the group it belongs to) | `204`; the other devices of the event get a `move`, or a `view` (`409` if the device is not listening, `429` if page turns follow each other too fast) |
 | `GET` | `/api/live/offline` | – | `200` `{ canPrepare, copies: [{ id, savedAt, failed }] }`: the events saved on the server for the offline hub (`failed`: chord sheets that could not be loaded); `hubLink`: `HUB_LINK_URL`, if set; `nothingPrepared: true` in hub mode without an upcoming event |
-| `POST` | `/api/live/events/[id]/offline` | `{}` | `200` `{ id, savedAt, failed }`; saves the event with its chord sheets on the server for the offline hub; `403` no access, `404` no songs |
+| `POST` | `/api/live/events/[id]/offline` | `{}` | `200` `{ id, savedAt, failed, tracks? }`; saves the event with its chord sheets on the server for the offline hub, and [its click tracks](#click-tracks-with-the-download) (`tracks`: `saved`, `tooOld`, `unreachable`, `refused` or `notTaken`; missing if that is not set up); `403` no access, `404` no songs |
 | `GET` | `/hub/join` | `?code=&next=` | hub mode only: `303` to `next` (default `/live`) with a session cookie, or to `/login` if the code is wrong |
 | `POST` | `/api/live/cue/[id]` | for ClickTrack's server, with `Authorization: Bearer <CLICKTRACK_CUE_SECRET>` instead of a login: a [cue](#format-of-a-cue), max. 16 KB | `204`; the devices in the event's group get a `cue`, if there are any and it is not [dropped](#who-leads-and-how-fast) (`400` malformed, `401` wrong secret, `404` if the variable is not set, `413` too large). In hub mode also without the secret, with CORS, for a page of `HUB_CUE_ORIGINS` in a browser on the hub computer: `403` for any other origin or device, `404` if the event is not prepared |
 | `GET` | `/api/hub/status` | hub mode only, for a page of `HUB_CUE_ORIGINS` in a browser on the hub computer | `200` `{ ok: true, events: [<ids of the prepared events>], clickTrack?: <HUB_CLICKTRACK_URL>, freeShow: { state, failed, unmatched: [{ event, songs: [<titles>] }], services } }` (`state`: `off`, `ok` or `unreachable`; `failed`: slides not shown since the start because FreeShow did not answer; `unmatched`: songs of upcoming events that FreeShow does not have; `services`: `complete` if each event has its project with all songs, `outdated` if shows of an earlier import would get other slides now, else `incomplete`, or `none` without songs); `403` for any other origin or device |
 | `GET` | `/api/hub/by-hand` | hub mode only, for the hub page in a browser on the hub computer | Server-Sent Events: `{ play, title }`, the song that plays now [without sections in its click track](#songs-without-a-click-track), or `null`; right after connecting and with every change. `404` on another device |
 | `POST` | `/api/hub/freeshow/import` | hub mode with `HUB_FREESHOW_URL` only, `{}` from the hub page in a browser on the hub computer | `200` `{ imported: [<titles>], updated: [<titles>], projects: [<names>], failed: [{ title, problem }] }`; makes a project in FreeShow for each upcoming prepared event, with all its songs, and a show for each song that it does not have, and new slides in shows of an earlier import that would get others now (`updated`; `projects`: those that are new or got songs; `problem`: `noSheet`, `noWords`, `nameTaken`, `notCreated`, `incomplete`, `onScreen` or `clickPlays` (not updated now), `notUpdated`, or `noProject` with the name of the project as `title`); a second request meanwhile gets the same answer. `403` for another origin, `404` on another device or without FreeShow, `415` if it is not JSON, `502` if FreeShow does not answer |
+| `GET` | `/api/hub/settings` | [Songs Hub](#installing-the-hub-on-the-church-computer) only, as the next four: from its own page in a browser on the hub computer | `200` `{ run, addresses: { churchTools, clickTrackOnline }, servers: [{ id, state, port }], autostart }` (`run`: another one after a restart; `autostart`: `null` if it cannot be told). `404` on another device, for another host name and without Songs Hub, `403` for another origin, `502` if the launcher does not answer |
+| `PUT` | `/api/hub/settings` | `{ churchTools, clickTrackOnline }` | `200` `{ problems: { churchTools?, clickTrackOnline? } }` (`missing`, `invalid`, `notHttps`, `notPlain`, `notChurchTools`) or `{ restarts }`: whether the hub restarts now |
+| `PUT` | `/api/hub/settings/autostart` | `{ on }` | `200` `{ autostart }`: how it is now |
+| `POST` | `/api/hub/settings/restart` | `{}` | `200`; starts ClickTrack at once if it is down |
+| `POST` | `/api/hub/off` | `{}` | `200`; turns Songs Hub off right after the answer |
 | `GET` | `/api/chordpro` | `?q=` | `200` `{ items, total, fetchedAt }`: the first 100 ChordPro files the user may edit, from the last ChurchTools listing |
 | `GET` | `/api/chordpro/file` | `?song=&arrangement=&name=` | `200` the file's text and `version`; `403` without *edit songcategory* for its category, `404` if it is gone |
 | `PUT` | `/api/chordpro/file` | `{ songId, arrangementId, name, text, version, overwrite? }` | `200` `{ version, warning }`; replaces the file in ChurchTools; `409` if it changed since `version` and `overwrite` is not set |
@@ -424,7 +430,9 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
 - **Failed logins**: after 30 refused passwords from one address, or 10 wrong two-factor codes for one person, within ten minutes, further attempts get `429`. Successful logins do not count. The address is the last one in `X-Forwarded-For`, so this limit needs a reverse proxy that sets it (Traefik does). The counts are in memory and start again with the app; `deploy/docker-compose.yml` adds a rate limit in Traefik on top.
 - **Session secret**: the app does not start sessions with the example `SESSION_SECRET` from `.env.example`; whoever knows the secret could forge a login.
 - **Page sync**: only users who can open the event in ChurchTools can join its group, and a device's id can be used again only by the same user.
-- **Offline hub**: only with `HUB_MODE=offline`; ChurchTools logins do not count there, the pairing code does (compared in constant time, 20 wrong ones per device in ten minutes). See [Offline hub](#offline-hub).
+- **Offline hub**: only with `HUB_MODE=offline`. Devices join with the pairing code (compared in constant time, 20 wrong ones per device in ten minutes) and get only what is prepared. Everything that needs ChurchTools, the sign-in included, is refused (`403`) unless the connection comes from the hub computer itself, by the address of the connection and not by a header, *and* the address in the browser is `localhost`, `127.0.0.1` or `[::1]`, so that a website whose name was pointed at this computer gets nothing. One check does this for all routes (`requireOnline`), and a request from another origin, also from another port of the computer, is refused, too. The cookie of somebody signed in there is worth nothing on another device, and devices never see that person's name. See [Offline hub](#offline-hub).
+- **Settings of Songs Hub**: whoever could change the address of ChurchTools would get the passwords typed into the login. So these routes and turning the hub off have the same check, answer `404` to everybody else, and need the `Origin` of the page for every change. The hub passes them on over the channel between it and the launcher, which no other program has, and the launcher checks every value again: only `https://` addresses, and only one where ChurchTools answers.
+- **Click tracks with the download**: the hub sends the person's ChurchTools cookies to the online ClickTrack, for this one request and in its body: only to the address in the settings, only the cookies that belong to ChurchTools, following no redirect, with limits for time (20 s) and size (4 MB), and never into a log. That address gets a session with all rights of the person, so it must be the church's own ClickTrack.
 - **Page cues (ClickTrack)**: the only route that needs no login. It exists only if `CLICKTRACK_CUE_SECRET` is set (or `HUB_CUE_ORIGINS` in hub mode, which lets in pages of these origins from the hub computer itself), compares the secret in constant time, checks every field, and can do nothing but open songs, scroll chord sheets show the notice about missing sections and, in the hub, choose a slide in FreeShow: it returns no data and starts no group. ClickTrack itself checks that whoever sends a cue can open the event, and says who it is. One person leads at a time, and cues that come too fast are dropped ([Who leads, and how fast](#who-leads-and-how-fast)); the devices check every cue again. Whoever knows the secret can claim to be anybody, so treat it like a password: use HTTPS between the two servers, or the internal Docker network.
 - **Page sync streams**: a device that does not take what it is sent (1 MB waiting) is disconnected, so it does not fill the server's memory.
 - **Return address after the login**: `/login?next=` only accepts paths of this app.
@@ -452,7 +460,7 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
 │   ├── mock/                          # its data (users, events, agendas, songs, PDFs) and routes/
 │   └── build-sw.mjs, sw.src.js        # service worker of the installed app
 ├── hub/                               # Songs Hub, the program for the computer at church
-│   ├── launcher/                      # starts the servers and keeps them running
+│   ├── launcher/                      # starts the servers and keeps them running, answers the hub's settings page
 │   ├── build/                         # puts the installation together, tries it
 │   └── windows/, macos/               # installers
 ├── architecture/                      # how everything is set up, with a drawing
@@ -472,12 +480,13 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     │   │   ├── sheet/                 #   one chord sheet: sections, lines, columns, marks of the other devices
     │   │   ├── settings/              #   menu of the song view: details, text size, page sync
     │   │   └── pwa/                   #   hints to install and to update the app
-    │   ├── settings/                  # SyncPage, ConfirmDialog, Toast
+    │   ├── settings/                  # SyncPage, Toast
     │   │   ├── sections/, status/     #   parts of the page, state of the synchronization
     │   │   ├── files/                 #   file list (virtualized, grouped by status)
     │   │   └── options/               #   options dialog
     │   ├── chordpro/                  # chord sheet editor
-    │   ├── hub/                       # offline hub: its page (joining, connections, prepared events), the join form
+    │   ├── hub/                       # offline hub: its page (joining, connections, events), the join form, the settings
+    │   │                              #   of Songs Hub and the button that turns it off
     │   └── tour/                      # the tour for new users: provider, restart button, driver.js and its look
     ├── hooks/                         # state and behavior of the components, one hook per file
     │   ├── live/                      #   page turning, gestures, keys, text size, page sync
@@ -523,7 +532,8 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     │       ├── cueLead.ts             # page cues: whose cues count, limits
     │       ├── cueRoom.ts             # page cues of one event: cueLead in front of cueMemory
     │       ├── cueMemory.ts, lastCue.ts # page cues: passes them on; sender gone; what a device that joins gets
-    │       ├── hub/                   # offline hub: prepared events, pairing code, who is on the computer itself
+    │       ├── hub/                   # offline hub: prepared events, pairing code, who is on the computer itself,
+    │       │                          #   click tracks with the download, questions to the launcher of Songs Hub
     │       │   └── freeshow/          #   slides in FreeShow: its API, finding show and slide, timing, importing songs
     │       ├── download.ts            # URL validation, cookie-aware downloads from ChurchTools
     │       ├── attachment.ts          # file names and attachment responses
@@ -680,12 +690,13 @@ ClickTrack cannot set these three; they are ignored in a request.
 ## Offline hub
 
 For a church without (good) internet: a Windows or Mac computer runs this app and serves events that were downloaded
-before. The iPads need only the same Wi-Fi, not the internet, and nothing asks ChurchTools.
+before. The iPads need only the same Wi-Fi, not the internet. ChurchTools is asked only from the computer itself, when
+somebody signs in there to download events or to merge PDFs.
 
 ### Installing the hub on the church computer
 
-**Songs Hub** is the program for the computer at church. One installer brings the hub, ClickTrack in its hub mode, an
-online EventSong for downloading services, and the Node.js they need. Get it from the
+**Songs Hub** is the program for the computer at church. One installer brings the hub, ClickTrack in its hub mode, and the
+Node.js they need. Get it from the
 [releases](https://github.com/MarkusFriesen/EventSong/releases): `Songs-Hub-<version>-windows-x64.exe`,
 `…-macos-arm64.dmg` (Apple silicon) or `…-macos-x64.dmg` (Intel). It needs Windows 10 or 11 (64 bit) or macOS 13.5.
 
@@ -693,28 +704,36 @@ online EventSong for downloading services, and the Node.js they need. Get it fro
    release first (`certutil -hashfile <file> SHA256`, on a Mac `shasum -a 256 <file>`).
    - *Windows*: SmartScreen says "Windows protected your PC": **More info**, then **Run anyway**. It asks again for each
      new version. Windows 11 with *Smart App Control* switched on blocks unsigned programs without a way around it. The
-     installer needs no administrator rights and installs for the person who runs it.
+     installer needs no administrator rights and installs for the person who runs it. It asks whether Songs Hub starts when
+     you sign in to the computer.
    - *macOS*: drag **Songs Hub** to **Applications** and open it there, not in the image. macOS says that it cannot check
      the app: choose **Done**. Then open *System Settings → Privacy & Security*, scroll to *Security* and click **Open
      Anyway**; the button is there for about an hour after the attempt. This is needed again after an update.
-2. **Set up.** At the first start a page asks for the address of ChurchTools (`https://example.church.tools`) and, if there
-   is one, of the online ClickTrack that hands its services over (`https://click.example.org`).
+2. **Set up.** At the first start the browser opens the settings and asks for the address of ChurchTools
+   (`https://example.church.tools`; not the one of this app) and, if there is one, of the online ClickTrack
+   (`https://click.example.org`). Songs Hub checks that ChurchTools answers there; without internet it saves the address
+   as it is. On a Mac the hub page then asks once whether Songs Hub starts with the computer.
 3. **Let the devices in.** The firewall of Windows asks at the first start whether *Node.js JavaScript Runtime* may be
    reached: allow it for **private networks**, and make sure the church Wi-Fi is set to *Private* in the network settings of
    Windows. Without this no iPad or phone reaches the hub. Whoever is no administrator needs one for this. macOS asks only
    if its firewall is switched on. The installer changes no firewall rules. For FreeShow's own ports see
    [Slides in FreeShow](#slides-in-freeshow), step 4.
 
-**Using it.** The icon starts everything and opens the [hub page](#what-the-hub-page-says) in the browser. While it runs, the
-icon opens the page of Songs Hub itself (`http://127.0.0.1:3110`), which only this computer can open:
+**Using it.** The icon starts everything and opens the [hub page](#what-the-hub-page-says), <http://localhost:3000/hub>; so it
+does while it already runs. Only this computer can open that page, and only its header has these:
 
-- *Offline hub*: the hub page, as above.
-- *ClickTrack*: whether the server for the drummer's phone runs; *Not installed* if the installer came without it.
-- *Download for offline*: the online EventSong. Sign in there with internet and download the service.
-- *ClickTrack online*: the address given at set-up. Open the service there with internet, with *Local EventSong hub* set to
-  `http://localhost:3000`, and it hands over the click tracks.
-- **Settings** changes the two addresses, **Quit** ends all servers. On Windows, *Quit Songs Hub* in the Start menu does
-  the same. Closing the browser ends nothing.
+- **Hub**: the devices, the connections and the events. **Sign in with ChurchTools** adds the coming events, each with
+  **Download for offline** (German: *Für offline herunterladen*), which saves the chord sheets and
+  [the click tracks](#click-tracks-with-the-download). Download again after changes in ChurchTools.
+- **Download**: the PDFs and the SongBeamer export, as in the online app.
+- The gear opens the **settings**: the two addresses, how the servers are, and *Autostart*. New addresses restart the
+  servers; joined devices stay joined, and the pairing codes stay the same until Songs Hub is turned off.
+- The power symbol **turns everything off**, after a question. Closing the browser ends nothing.
+
+*Autostart* shows and changes what the system has: on Windows the same entry as in the Task Manager, on a Mac a file in
+`~/Library/LaunchAgents`. Uninstalling removes the entry on Windows. On a Mac it stays when the app is dragged to the bin,
+and removes itself at the next sign-in; until then the system may list it under *Login Items*. If the Wi-Fi is not there yet
+when Songs Hub starts, the QR codes appear as soon as it is.
 
 **Where things are**
 
@@ -725,30 +744,39 @@ icon opens the page of Songs Hub itself (`http://127.0.0.1:3110`), which only th
 
 The data folder holds `config.json` (addresses and ports), `secrets.json` (made at the first start; keep it to yourself),
 the prepared services (`eventsong/events`), what ClickTrack stores (`clicktrack`) and the `logs`. Installing a newer version
-replaces only the program, and uninstalling leaves the data folder; delete it by hand to remove everything. On a Mac, quit
-Songs Hub before replacing the app.
+replaces only the program, and uninstalling leaves the data folder; delete it by hand to remove everything. On a Mac, turn
+Songs Hub off before replacing the app.
 
-`config.json` may be edited while Songs Hub is stopped:
+`config.json` may be edited while Songs Hub is turned off:
 
 | Entry | Default | |
 |---|---|---|
 | `ports.hub` | `3000` | the hub, open to the Wi-Fi |
 | `ports.clickTrack` | `3992` | ClickTrack for the phone, open to the Wi-Fi |
-| `ports.online` | `3100` | the online EventSong, this computer only |
-| `ports.launcher` | `3110` | the page of Songs Hub, this computer only |
+| `ports.launcher` | `3110` | this computer only: how a second click on the icon finds the running Songs Hub |
 | `freeShowPort` | `5506` | REST port of FreeShow on this computer; `null`: off |
+
+A `ports.online` from version 1.0 is ignored: the second EventSong on port 3100 is gone.
 
 **If something is wrong**
 
+If the hub itself cannot start, the browser shows a small page of Songs Hub instead (`http://127.0.0.1:3110`), with **Try
+again** and **Turn off**. It goes to the hub page by itself once that runs, and does not exist otherwise.
+
 | What it says | What to do |
 |---|---|
-| Port … is in use | Another program has it. Quit that one, and Songs Hub goes on by itself, or change the port in `config.json`. |
-| Restarting | The server has ended and starts again after 1 to 30 seconds; the reason is in its file in `logs`. |
+| Port … is used by another program | Quit that one, and Songs Hub goes on by itself, or change the port in `config.json`. |
+| The offline hub does not start | The reason is in `hub.log` in the folder it names. |
+| No ChurchTools at this address | Something else answers there. Use the address you see when you open ChurchTools. |
+| ClickTrack: Restarting | The server has ended and starts again after 1 to 30 seconds, or at once with **Restart**; the reason is in its file in `logs`. |
+| ClickTrack: Not installed | The installer came without it. |
 | A file of Songs Hub cannot be used | The message names the file and the entry. A `config.json` that was deleted is made anew. |
 
-How it is made: `hub/launcher` (a program without dependencies that starts the servers and keeps them running),
+How it is made: `hub/launcher` (a program without dependencies that starts the servers, keeps them running and answers the
+hub's settings page over the channel between parent and child process),
 `hub/build/assemble.mjs` (puts the parts together), `hub/windows` and `hub/macos` (the installers). The pages below about
-starting the hub by hand say what each setting does; Songs Hub makes these settings itself.
+starting the hub by hand say what each setting does; Songs Hub makes these settings itself. In the pipeline
+`hub/build/try-installer.ps1` installs, starts, updates and uninstalls the Windows program, with and without autostart.
 
 ### Starting the hub by hand
 
@@ -761,26 +789,27 @@ cp -r public .next/standalone/ && cp -r .next/static .next/standalone/.next/
 
 The folder `.next/standalone` is the app; it can be moved elsewhere. Build it on the kind of computer it will run on.
 
-**1. Prepare** (with internet). Start the app normally, on the hub computer itself:
+**1. Start it**, on the hub computer:
 
 ```bash
 # macOS
-CHURCHTOOLS_URL=https://mychurch.church.tools SESSION_SECRET=... COOKIE_SECURE=false \
+HUB_MODE=offline CHURCHTOOLS_URL=https://mychurch.church.tools SESSION_SECRET=... \
   HUB_DATA_DIR=/Users/church/songs-hub node server.js
 ```
 
 ```powershell
 # Windows (PowerShell)
-$env:CHURCHTOOLS_URL="https://mychurch.church.tools"; $env:SESSION_SECRET="..."; $env:COOKIE_SECURE="false"
+$env:HUB_MODE="offline"; $env:CHURCHTOOLS_URL="https://mychurch.church.tools"; $env:SESSION_SECRET="..."
 $env:HUB_DATA_DIR="C:\songs-hub"; node server.js
 ```
 
-Open <http://localhost:3000/live>, sign in and choose **Download for offline** next to the event (German: *Für offline
-herunterladen*). It then says since when it is ready; download again after changes in ChurchTools.
+`HOSTNAME` must be unset or `0.0.0.0`. If the firewall asks, allow Node.js in private networks. A hub started by hand has no
+settings page and no off button.
 
-**2. Start the hub** (no internet needed). Stop the app and start it with the same `SESSION_SECRET` and `HUB_DATA_DIR`
-plus `HUB_MODE=offline`. `HOSTNAME` must be unset or `0.0.0.0`. Open <http://localhost:3000/hub> on the computer (it also
-prints the addresses when it starts). If the firewall asks, allow Node.js in private networks.
+**2. Prepare** (with internet). Open <http://localhost:3000/hub> on the computer (it also prints the addresses when it
+starts), sign in and choose **Download for offline** at the event (German: *Für offline herunterladen*). It then says since when it
+is ready; download again after changes in ChurchTools. Without `CHURCHTOOLS_URL` the hub has no sign-in; events can then be
+prepared with the app started normally, with the same `SESSION_SECRET` and `HUB_DATA_DIR`, in its Live list.
 
 **3. Join.** Connect the iPad to the same Wi-Fi as the computer and scan the QR code of the hub page with its camera, or
 open the address and type the pairing code. If a device cannot open it, try one under *Other addresses* on the hub page.
@@ -801,7 +830,7 @@ Good to know:
   keeps it, so the entry is also there when the installed app is opened at church without internet. It is a link only,
   the app does not switch over; the pairing code is not part of it. The hub asks for it the first time; the hub page on
   the computer shows it.
-- Downloads, settings and editing need ChurchTools and are switched off. Key choices stay on each device.
+- On the devices, downloads, settings and editing are switched off. Key choices stay on each device.
 - **Security**: the hub page and the code are shown only to a browser on the computer itself (by the address of the
   connection, not by `X-Forwarded-For`), so do not put a reverse proxy in front of it. Plain http can be read by others
   in the same Wi-Fi. To make all devices join again, change `SESSION_SECRET`.
@@ -831,10 +860,31 @@ The page shows states only; this is what they mean and what to do. It updates it
 | Notifications | Off | Click **Switch on notifications** and allow them in the browser ([below](#songs-without-a-click-track)). |
 | | Blocked in the browser | Allow notifications for this page in the site settings of the browser. |
 | At the top | No click track: turn by hand | [This song](#songs-without-a-click-track) plays now, and nothing turns by itself. |
-| Prepared events | No upcoming event prepared | Start the app without `HUB_MODE` while online, sign in and prepare one (step 1 above). |
+| Events | No upcoming event prepared | Sign in with ChurchTools and download one. |
+| | Signed out of ChurchTools | The sign-in has expired. Sign in again; what is prepared is there anyway. |
+| | ChurchTools is not answering | No internet, or ChurchTools is down. The list then has only the prepared events. |
 | | … chord sheets missing | They could not be loaded. Download the event again in the same way. |
-| | Click tracks missing | Open the event in ClickTrack on this computer while it is online ([below](#click-on-the-drummers-phone)). |
+| | Click tracks missing | Download the event again with internet, or [by hand](#click-on-the-drummers-phone). |
+| | Click tracks not fetched / not saved: … | [What went wrong](#click-tracks-with-the-download) with the last download. The chord sheets are saved. |
 | | Not in FreeShow: … | **Set up the service in FreeShow** makes shows for these songs. |
+
+### Click tracks with the download
+
+"Download for offline" on the hub computer also fetches the click tracks of the event from the church's online ClickTrack
+and gives them to the ClickTrack on this computer. Songs Hub needs only the address of the online ClickTrack in its
+settings; by hand set `CLICKTRACK_ONLINE_URL`, `HUB_CLICKTRACK_URL` and `CLICKTRACK_CUE_SECRET`. The online ClickTrack must
+use the same ChurchTools and be newer than version 1.1.0. It gets the ChurchTools session of the person who downloads, for
+this one request, and answers what this person may see.
+
+The chord sheets are saved in any case, and click tracks that are here already stay until newer ones come:
+
+| State | Meaning |
+|---|---|
+| Click tracks included | They are on this computer. |
+| … not fetched: ClickTrack online is too old | It does not know this request yet: update it. |
+| … not fetched: ClickTrack online is not answering | No connection, or the address is wrong. |
+| … not fetched: ClickTrack online refused | It does not know the sign-in, or the person has no access there: does it use the same ChurchTools? |
+| … not saved: ClickTrack on this computer did not take them | It is not running; see the settings. |
 
 ### Click on the drummer's phone
 
@@ -844,9 +894,10 @@ from the internet may not call a computer in the Wi-Fi, so the hub computer serv
 1. Start ClickTrack on the hub computer in its hub mode (see [its guide](https://github.com/MarkusFriesen/ClickTrack/blob/main/docs/guide.md)), for example on port 3001, with
    `EVENTSONG_URL=http://localhost:3000` and an `EVENTSONG_CUE_SECRET`.
 2. Start the hub with `HUB_CLICKTRACK_URL=http://localhost:3001` and the same secret as `CLICKTRACK_CUE_SECRET`.
-3. While the computer is online, open the service in the normal ClickTrack in a browser on the hub computer, with
-   *Lokaler EventSong-Hub* set to the hub. That copies the click tracks of the service to the computer. The hub page
-   names the upcoming events that have none yet.
+3. While the computer is online, download the service on the hub page: that
+   [brings its click tracks along](#click-tracks-with-the-download). By hand, also when that fails: open the service in the
+   online ClickTrack in a browser on the hub computer, with *Lokaler EventSong-Hub* set to the hub. That copies the click
+   tracks of the service to the computer. The hub page names the upcoming events that have none yet.
 4. At church the drummer scans the second QR code on the hub page. It has its own pairing code: an iPad that has
    joined the hub cannot start the click.
 

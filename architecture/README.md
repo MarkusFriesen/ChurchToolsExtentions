@@ -52,24 +52,24 @@ A Windows 10/11 or Mac computer in the church Wi-Fi, connected to the projector 
 
 1. **Install Songs Hub** from the release page: `Songs-Hub-<version>-windows-x64.exe` or the `.dmg` for the Mac. The installers
    are not signed, so the system warns: [what to click](../DOCUMENTATION.md#installing-the-hub-on-the-church-computer).
-2. **Set up**: the first start asks for the address of ChurchTools and of the online ClickTrack.
+2. **Set up**: the first start opens the settings and asks for the address of ChurchTools and of the online ClickTrack.
 3. **Firewall**: allow *Node.js JavaScript Runtime* for private networks when Windows asks.
 4. **FreeShow** on the same computer: switch on *Settings → Connections → API (WebSocket/REST)*, then
    [close its ports to the network](../DOCUMENTATION.md#slides-in-freeshow) (step 4 there), because the API has no password.
-5. **ClickTrack in Chrome or Edge** on this computer: open the online ClickTrack, and under stage menu → *Local EventSong hub*
-   enter `http://localhost:3000`. Allow access to the local network when the browser asks.
-6. **Wi-Fi**: a router is enough, internet is not needed. No guest network and no "client isolation". Give the computer a fixed
+5. **Wi-Fi**: a router is enough, internet is not needed. No guest network and no "client isolation". Give the computer a fixed
    address in the router, or the devices have to join again when it changes.
 
 **Before each service, with internet**
 
-1. Open Songs Hub again while it runs: its page has the links. *Download for offline* (German: *Für offline
-   herunterladen*) → sign in to ChurchTools → the same button next to the service.
-2. *ClickTrack online* → open the service. The top bar says "Hub and click tracks ready" when the tracks are on the computer.
-3. On the hub page: **Set up the service in FreeShow** (*Gottesdienst in FreeShow anlegen*). Save in FreeShow.
-4. Under *Prepared events* nothing may be missing. After changes in ChurchTools do it again.
+1. On the hub page: **Sign in with ChurchTools** (*Mit ChurchTools anmelden*), then **Download for offline** (*Für offline
+   herunterladen*) at the service.
+2. It says "Click tracks included" when they came along. If not, open the online ClickTrack in Chrome or Edge on this computer,
+   enter `http://localhost:3000` under stage menu → *Local EventSong hub*, allow access to the local network, and open the
+   service: the top bar says "Hub and click tracks ready" when the tracks are on the computer.
+3. Also there: **Set up the service in FreeShow** (*Gottesdienst in FreeShow anlegen*). Save in FreeShow.
+4. Nothing may be missing at the service. After changes in ChurchTools do it again.
 
-**At church**: start Songs Hub and FreeShow. The hub page opens with the two QR codes.
+**At church**: start Songs Hub, if it does not start with the computer, and FreeShow. The hub page opens with the two QR codes.
 
 In detail: [Installing the hub](../DOCUMENTATION.md#installing-the-hub-on-the-church-computer),
 [What the hub page says](../DOCUMENTATION.md#what-the-hub-page-says).
@@ -103,14 +103,17 @@ and *The drummer's phone without internet* in [ClickTrack's guide](https://githu
 | Phones, tablets, browsers | reverse proxy → EventSong, ClickTrack on the server | https 443, inside http 3000 | everything, while online | a ChurchTools account |
 | EventSong, ClickTrack on the server | ChurchTools | https 443 | sign-in, services, songs | the person who is signed in |
 | ClickTrack on the server | EventSong on the server | `EVENTSONG_URL` | cues | shared secret |
-| Church computer: online EventSong (port 3100, loopback only) | ChurchTools | https 443 | download for offline | the person who is signed in |
-| Browser on the church computer, page of the online ClickTrack | ClickTrack hub | http 3992 | hand-over of the click tracks | this computer, page of the address given at set-up |
+| Browser on the church computer | EventSong hub | http 3000, loopback | hub page, sign-in, downloads, settings, turning off | this computer |
+| EventSong hub | ChurchTools | https 443 | sign-in, coming services, download for offline, PDFs | the person who is signed in on the church computer |
+| EventSong hub | ClickTrack on the server | https 443 | click tracks of a downloaded service | the ChurchTools session of the same person |
+| EventSong hub | ClickTrack hub | http 3992, loopback | hand-over of these click tracks | shared secret, made by Songs Hub |
+| If that fails: browser on the church computer, page of the online ClickTrack | ClickTrack hub | http 3992 | hand-over of the click tracks | this computer, page of the address given at set-up |
 | The same page | EventSong hub | http 3000 | which services are there; cues when the click plays in this browser | this computer, page of the address given at set-up |
 | Tablets | EventSong hub | http 3000, Wi-Fi | sheets, page turns, cues | pairing code |
 | Drummer's phone | ClickTrack hub | http 3992, Wi-Fi | click tracks, cues | pairing code of ClickTrack |
 | ClickTrack hub | EventSong hub | http 3000, loopback | cues | shared secret, made by Songs Hub |
 | EventSong hub | FreeShow | http 5506, loopback | slides, new shows | no password: close the port to the network |
-| Browser on the church computer | page of Songs Hub | http 3110, loopback only | states, settings, quit | this computer |
+| Second start of Songs Hub, installer | running Songs Hub | http 3110, loopback only | which page to open, stop; a page only if the hub cannot start | token in the data folder |
 
 The hub pages with the QR codes open only on the church computer itself. The ports can be changed in `config.json` of Songs
 Hub, except that FreeShow sets its own.
