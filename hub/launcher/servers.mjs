@@ -11,7 +11,8 @@ import path from 'node:path';
 
 /** Settings of the two apps, and what would change how Node or Next.js run: only the launcher sets these. */
 const OWN_NAMES = new RegExp('^(HUB_.*|CHURCHTOOLS_.*|CHURCH_.*|EVENTSONG_.*|CLICKTRACK_.*|SESSION_.*|COOKIE_SECURE'
-  + '|DATA_DIR|SONGS_DIR|PORT|HOSTNAME|NODE_OPTIONS|NODE_ENV|NODE_CHANNEL_.*|NEXT_.*|__NEXT_.*|KEEP_ALIVE_TIMEOUT)$', 'i');
+  + '|DATA_DIR|SONGS_DIR|PORT|HOSTNAME|NODE_OPTIONS|NODE_ENV|NODE_CHANNEL_.*|NODE_TLS_REJECT_UNAUTHORIZED|NEXT_.*'
+  + '|__NEXT_.*|KEEP_ALIVE_TIMEOUT)$', 'i');
 
 /** The environment of this computer without anything that would change the servers. @param {NodeJS.ProcessEnv} env */
 export function cleanEnvironment(env) {
@@ -24,6 +25,18 @@ export function cleanEnvironment(env) {
 }
 
 /**
+ * A computer behind a proxy may need it for ChurchTools, but the servers reach each other without it. In a list "*" has
+ * no meaning, only alone.
+ * @param {Record<string, string>} env
+ */
+function withoutProxyHere(env) {
+  const others = Object.entries(env).filter(([name]) => name.toUpperCase() !== 'NO_PROXY');
+  const given = env.no_proxy || env.NO_PROXY;
+  const list = given?.trim() === '*' ? '*' : [given, 'localhost', '127.0.0.1'].filter(Boolean).join(',');
+  return { ...Object.fromEntries(others), NO_PROXY: list };
+}
+
+/**
  * What to start. Without ClickTrack in the installation the hub runs alone, and its page shows ClickTrack as off.
  * `codes`: the pairing codes; the servers have none of their own, as they would be new after each restart.
  * @param {{ config: HubConfig, secrets: HubSecrets, data: DataPaths, codes: Record<ServerId, string>,
@@ -33,7 +46,7 @@ export function cleanEnvironment(env) {
  */
 export function planServers({ config, secrets, data, codes, folders, withClickTrack, env }) {
   const { ports } = config;
-  const base = { ...cleanEnvironment(env), NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' };
+  const base = { ...withoutProxyHere(cleanEnvironment(env)), NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' };
   /** @param {ServerId} id @param {string} folder @param {string} host @param {Record<string, string>} own */
   const plan = (id, folder, host, own) => {
     const port = ports[id];

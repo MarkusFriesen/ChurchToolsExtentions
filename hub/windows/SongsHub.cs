@@ -29,6 +29,7 @@ static class SongsHub
             StandardErrorEncoding = Encoding.UTF8
         };
         start.EnvironmentVariables.Remove("NODE_OPTIONS");
+        start.EnvironmentVariables.Remove("NODE_TLS_REJECT_UNAUTHORIZED");
         try
         {
             using (var process = Process.Start(start))
