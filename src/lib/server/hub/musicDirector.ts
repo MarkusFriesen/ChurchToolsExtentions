@@ -1,6 +1,7 @@
-// The drummer's phone plays the click: ClickTrack runs on the hub computer in its own hub mode (HUB_CLICKTRACK_URL)
-// and the phone opens it over the Wi-Fi. Its cues come back through ClickTrack's server, with CLICKTRACK_CUE_SECRET.
-// The hub page shows the phone how to join; for that ClickTrack tells this computer, and nobody else, its pairing code.
+// The phone of the Music Director plays the click: ClickTrack runs on the hub computer in its own hub mode
+// (HUB_CLICKTRACK_URL) and the phone opens it over the Wi-Fi. Its cues come back through ClickTrack's server, with
+// CLICKTRACK_CUE_SECRET. The hub page shows the phone how to join; for that ClickTrack tells this computer, and nobody
+// else, its pairing code.
 
 import { getHubClickTrackUrl } from '../config';
 import { isObject } from '../raw';
@@ -15,7 +16,7 @@ export interface ClickTrackInfo {
   savedAt: Record<string, string>;
 }
 
-export type DrummerLink =
+export type MusicDirectorLink =
   | { state: 'off' }
   | { state: 'unreachable'; url: string }
   | ({ state: 'ok'; port: string } & ClickTrackInfo);
@@ -31,10 +32,10 @@ export function parseClickTrackInfo(body: unknown): ClickTrackInfo | null {
 }
 
 /** `port`: where the phone reaches ClickTrack, under any address of this computer. */
-export const drummerJoinUrl = (address: string, port: string, code: string): string =>
+export const musicDirectorJoinUrl = (address: string, port: string, code: string): string =>
   `http://${address}:${port}/join?code=${encodeURIComponent(code)}`;
 
-export async function drummerLink(): Promise<DrummerLink> {
+export async function musicDirectorLink(): Promise<MusicDirectorLink> {
   const url = getHubClickTrackUrl();
   if (!url) return { state: 'off' };
   try {

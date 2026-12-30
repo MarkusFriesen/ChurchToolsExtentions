@@ -21,7 +21,7 @@ import { tourMark } from "@/lib/client/tourSteps";
 import { getCurrentUser } from "@/lib/server/auth";
 import { getCueSecret, getHubCueOrigins, isHubMode } from "@/lib/server/config";
 import { lastCueAt } from "@/lib/server/hub/clickTrack";
-import { drummerJoinUrl, drummerLink } from "@/lib/server/hub/drummer";
+import { musicDirectorJoinUrl, musicDirectorLink } from "@/lib/server/hub/musicDirector";
 import { freeShowStatus } from "@/lib/server/hub/freeshow/status";
 import { askLauncher } from "@/lib/server/hub/launcher";
 import { joinUrl, lanAddresses } from "@/lib/server/hub/network";
@@ -37,17 +37,20 @@ export async function generateMetadata(): Promise<Metadata> {
 
 async function upcomingEvents() {
   const upcoming = await listUpcoming();
-  const [freeShow, drummer] = await Promise.all([freeShowStatus(upcoming), drummerLink()]);
+  const [freeShow, musicDirector] = await Promise.all([freeShowStatus(upcoming), musicDirectorLink()]);
   const events = upcoming.map((s) => ({
-    tracks: drummer.state === "ok"
-      ? { missing: !drummer.events.includes(s.setlist.event.id), savedAt: drummer.savedAt[s.setlist.event.id] }
+    tracks: musicDirector.state === "ok"
+      ? {
+          missing: !musicDirector.events.includes(s.setlist.event.id),
+          savedAt: musicDirector.savedAt[s.setlist.event.id],
+        }
       : { missing: false },
     event: toLiveEvent(s),
     copy: toOfflineCopy(s),
     devices: deviceCount(s.setlist.event.id),
     withoutSlides: freeShow.unmatched.find((u) => u.event === s.setlist.event.id)?.songs ?? [],
   }));
-  return { events, freeShow, drummer };
+  return { events, freeShow, musicDirector };
 }
 
 /** What the person has to be asked once; nothing if the launcher does not answer. */
@@ -66,7 +69,7 @@ export default async function HubPage() {
   const user = await getCurrentUser();
   // the one setting that Songs Hub needs from the person
   if (user?.songsHub && !user.churchTools) redirect("/settings");
-  const [i18n, { hub: { page: t } }, { events, freeShow, drummer }, { askAutostart }] =
+  const [i18n, { hub: { page: t } }, { events, freeShow, musicDirector }, { askAutostart }] =
     await Promise.all([getLocaleInfo(), getMessages(), upcomingEvents(), firstQuestion(user)]);
   const code = pairingCode();
   const port = /:(\d+)$/.exec(requestHeaders.get("host") ?? "")?.[1] ?? "80";
@@ -89,14 +92,14 @@ export default async function HubPage() {
             url={first?.url ?? null}
             code={code}
             mark="hub-join"
-            alone={drummer.state !== "ok"}
+            alone={musicDirector.state !== "ok"}
             locale={i18n.locale}
           />
-          {drummer.state === "ok" && (
+          {musicDirector.state === "ok" && (
             <JoinPanel
               title={t.phone}
-              url={first ? drummerJoinUrl(first.address, drummer.port, drummer.code) : null}
-              code={drummer.code}
+              url={first ? musicDirectorJoinUrl(first.address, musicDirector.port, musicDirector.code) : null}
+              code={musicDirector.code}
               mark="hub-phone"
               locale={i18n.locale}
             />
@@ -105,7 +108,7 @@ export default async function HubPage() {
         {others.length > 0 && <OtherAddresses addresses={others} locale={i18n.locale} />}
         <Connections
           cues={{ on: secret || getHubCueOrigins().length > 0, lastAt: lastCueAt() }}
-          phone={{ state: drummer.state, secret }}
+          phone={{ state: musicDirector.state, secret }}
           freeShow={freeShow}
           locale={i18n.locale}
         />

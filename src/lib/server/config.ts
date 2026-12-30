@@ -191,7 +191,8 @@ export function getFreeShowUrl(): string | null {
 
 /**
  * Address of ClickTrack in hub mode on the hub computer (HUB_CLICKTRACK_URL, e.g. http://localhost:3001), which the
- * drummer's phone opens to play the click; null: off. Only in hub mode and only on this computer, as for FreeShow.
+ * phone of the Music Director opens to play the click; null: off. Only in hub mode and only on this computer, as for
+ * FreeShow.
  */
 export function getHubClickTrackUrl(): string | null {
   return isHubMode() ? loopbackUrl(process.env.HUB_CLICKTRACK_URL) : null;

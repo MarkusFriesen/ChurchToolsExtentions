@@ -11,7 +11,7 @@ const METHODS = 'GET, OPTIONS';
 
 /**
  * For the ClickTrack page on the hub computer: that the hub is there, which events are prepared, FreeShow, and
- * where ClickTrack for the drummer's phone runs here (it takes the click tracks of a service).
+ * where ClickTrack for the phone of the Music Director runs here (it takes the click tracks of a service).
  */
 export async function GET(request: Request): Promise<Response> {
   return handleCrossOrigin(request, METHODS, async () => {

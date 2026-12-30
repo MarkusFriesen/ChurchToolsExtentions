@@ -6,7 +6,7 @@ import SetUpServices from "@/components/hub/SetUpServices";
 import type { Locale } from "@/i18n/config";
 import { messages, type Messages } from "@/i18n/messages";
 import { tourMark } from "@/lib/client/tourSteps";
-import type { DrummerLink } from "@/lib/server/hub/drummer";
+import type { MusicDirectorLink } from "@/lib/server/hub/musicDirector";
 import type { FreeShowStatus } from "@/lib/server/hub/freeshow/status";
 
 interface ConnectionsProps {
@@ -17,7 +17,7 @@ interface ConnectionsProps {
     lastAt: number | null;
   };
   phone: {
-    state: DrummerLink["state"];
+    state: MusicDirectorLink["state"];
     /** Without CLICKTRACK_CUE_SECRET the phone's cues are refused. */
     secret: boolean;
   };

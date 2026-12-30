@@ -89,7 +89,7 @@ export const tour = {
         title: "ClickTrack",
         text: "If your church has its own ClickTrack: every download then brings the click tracks along.",
       },
-      programs: { title: hub.settings.programs, text: "What runs on this computer. ClickTrack plays the click on the drummer’s phone." },
+      programs: { title: hub.settings.programs, text: "What runs on this computer. With ClickTrack the Music Director controls click, pages and slides from the phone." },
       autostart: { title: hub.settings.autostart, text: "Starts Songs Hub when you sign in to this computer." },
     },
     setlist: {

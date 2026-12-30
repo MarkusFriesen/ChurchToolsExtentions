@@ -85,7 +85,7 @@ export const tour: typeof en = {
         title: "ClickTrack",
         text: "Falls deine Gemeinde ein eigenes ClickTrack hat: Jeder Download bringt dann die Klick-Tracks mit.",
       },
-      programs: { title: hub.settings.programs, text: "Was auf diesem Computer läuft. ClickTrack spielt den Klick auf dem Handy des Schlagzeugers." },
+      programs: { title: hub.settings.programs, text: "Was auf diesem Computer läuft. Mit ClickTrack steuert der Music Director am Handy Klick, Seiten und Folien." },
       autostart: { title: hub.settings.autostart, text: "Startet Songs Hub, wenn du dich an diesem Computer anmeldest." },
     },
     setlist: {
