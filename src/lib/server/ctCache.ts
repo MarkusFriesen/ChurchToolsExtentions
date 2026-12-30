@@ -1,4 +1,4 @@
-import { getStatus } from './churchtools';
+import { getStatus } from './errors';
 
 /**
  * Small in-memory cache for what the app reads from ChurchTools, so a whole band opening the same event causes one

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { SessionUser } from '@/lib/types';
 import type { SyncJobKind } from '@/lib/syncTypes';
-import { createChurchToolsClient, describeError } from '../../churchtools';
+import { createChurchToolsClient } from '../../churchtools';
+import { describeError } from '../../errors';
 import { HttpError } from '../../http';
 import { forgetSongAccess } from '../access';
 import { fetchAllSongFiles } from '../catalog';

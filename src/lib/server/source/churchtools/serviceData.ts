@@ -1,9 +1,11 @@
-import type { ChurchToolsContext } from './auth';
-import { fetchAllEvents, getStatus, type RawEvent } from './churchtools';
-import { cached, markChanged, peek, readBy, REFRESH_MS, type Cached } from './ctCache';
-import { HttpError } from './http';
-import { asArray, isObject, type Raw } from './raw';
-import { ACCESS_TTL_MS, permissionFingerprint } from './songs/access';
+import type { ChurchToolsContext } from '../../auth';
+import { fetchAllEvents, type RawEvent } from '../../churchtools';
+import { cached, markChanged, peek, readBy, REFRESH_MS, type Cached } from '../../ctCache';
+import { getStatus } from '../../errors';
+import { HttpError } from '../../http';
+import { asArray } from '../../raw';
+import { ACCESS_TTL_MS, permissionFingerprint } from '../../songs/access';
+import { fileVersion } from './mappers';
 
 /**
  * Events, agendas, their songs and the song files, read through the cache (ctCache.ts).
@@ -16,7 +18,6 @@ import { ACCESS_TTL_MS, permissionFingerprint } from './songs/access';
  *   nothing is shared.
  * - Song files are shared, but only looked up for files listed in songs the user has just read.
  */
-
 
 const SONGS = 'songs:';
 const eventsPrefix = (userId: number) => `events:${userId}:`;
@@ -97,12 +98,6 @@ export async function readAgendaSongs(
 ): Promise<Cached<unknown>> {
   const key = `${SONGS}${await audienceKey(ctx, eventId, event)}`;
   return cached(key, () => ctx.client.get<unknown>(`/events/${eventId}/agenda/songs`), { userId: ctx.user.id });
-}
-
-/** Changes whenever the file does; empty if ChurchTools sent no date. */
-export function fileVersion(rawFile: Raw): string {
-  const meta = isObject(rawFile.meta) ? rawFile.meta : {};
-  return [meta.modifiedDate, meta.createdDate].find((d): d is string => typeof d === 'string' && d !== '') ?? '';
 }
 
 /**

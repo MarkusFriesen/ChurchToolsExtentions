@@ -1,5 +1,5 @@
 import { withChurchTools } from '@/lib/server/auth';
-import { fileResponse } from '@/lib/server/download';
+import { fileResponse } from '@/lib/server/attachment';
 import { readJsonObject } from '@/lib/server/http';
 import { requireSongAccess } from '@/lib/server/songs/access';
 import { assertCanDownload } from '@/lib/server/songs/fileActions';

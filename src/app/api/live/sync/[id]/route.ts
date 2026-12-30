@@ -13,9 +13,8 @@ import {
   SyncError,
   type SyncEventName,
 } from '@/lib/server/liveSync';
-import { withChurchTools } from '@/lib/server/auth';
-import { requireEventAccess } from '@/lib/server/serviceData';
 import { getSession } from '@/lib/server/session';
+import { withSource } from '@/lib/server/source';
 import { getMessages } from '@/i18n/server';
 import { parseEventId } from '@/lib/server/validation';
 import { errorMessage } from '@/lib/errorMessage';
@@ -54,8 +53,7 @@ function asHttp(err: unknown): never {
  */
 export async function GET(request: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
   const { id } = await ctx.params;
-  return withChurchTools(async (churchTools) => {
-    const { user } = churchTools;
+  return withSource(async (source, user) => {
     const eventId = parseEventId(id);
     const texts = (await getMessages()).server; // start() below runs outside of the request scope
     const params = new URL(request.url).searchParams;
@@ -68,7 +66,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
       asHttp(err);
     }
 
-    await requireEventAccess(churchTools, eventId);
+    await source.requireServiceAccess(eventId);
 
     const encoder = new TextEncoder();
     let leave: (() => void) | null = null;

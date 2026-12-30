@@ -3,7 +3,8 @@ import type { ChurchToolsClient } from '@churchtools/churchtools-client';
 import type { CookieJar } from 'tough-cookie';
 import type { IronSession } from 'iron-session';
 import type { SessionUser } from '@/lib/types';
-import { createChurchToolsClient, fetchWhoAmI, getStatus, serializeJar } from './churchtools';
+import { createChurchToolsClient, fetchWhoAmI, serializeJar } from './churchtools';
+import { getStatus } from './errors';
 import { HttpError, handleRoute } from './http';
 import { getSession, type SessionData } from './session';
 

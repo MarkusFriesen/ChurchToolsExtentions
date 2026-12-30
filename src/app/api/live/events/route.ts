@@ -1,8 +1,7 @@
 import type { LiveEvent } from '@/lib/liveTypes';
-import { withChurchTools } from '@/lib/server/auth';
 import { HttpError, json } from '@/lib/server/http';
-import { preloadSetlists, toLiveEvent, withSongs } from '@/lib/server/live';
-import { readEvents } from '@/lib/server/serviceData';
+import { preloadSetlists, withSongs } from '@/lib/server/live';
+import { withSource } from '@/lib/server/source';
 import { parseDateRange } from '@/lib/server/validation';
 
 export const runtime = 'nodejs';
@@ -29,19 +28,19 @@ function weekdayIn(timeZone: string): (startDate: string) => number {
 
 /** Events in the range on the given weekdays that have at least one song in their agenda. */
 export async function GET(request: Request): Promise<Response> {
-  return withChurchTools(async (churchTools) => {
+  return withSource(async (source) => {
     const params = new URL(request.url).searchParams;
     const { from, to } = parseDateRange(params);
     const days = parseDays(params.get('days'));
     const weekdayOf = weekdayIn(params.get('tz') || 'UTC');
 
-    const events = await readEvents(churchTools, from, to);
+    const services = await source.listServices(from, to);
     // filter by weekday before reading the agendas
-    const onDays = events.filter((e) => days.has(weekdayOf(toLiveEvent(e).startDate)));
-    const list = await withSongs(churchTools, onDays);
+    const onDays = services.filter((s) => days.has(weekdayOf(s.startDate)));
+    const list = await withSongs(source, onDays);
     const withSongsIds = new Set(list.map((e) => e.id));
     // goes on in the background after the response
-    void preloadSetlists(churchTools, onDays.filter((e) => withSongsIds.has(toLiveEvent(e).id)));
+    void preloadSetlists(source, onDays.filter((s) => withSongsIds.has(s.id)));
     return json<LiveEvent[]>(list);
   });
 }

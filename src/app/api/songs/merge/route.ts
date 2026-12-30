@@ -1,8 +1,8 @@
 import type { MergeRequest } from '@/lib/types';
-import { withChurchTools } from '@/lib/server/auth';
 import { HttpError, readJsonObject } from '@/lib/server/http';
-import { fileResponse } from '@/lib/server/download';
+import { fileResponse } from '@/lib/server/attachment';
 import { MAX_FILES, mergePdfs, sanitizeFileName } from '@/lib/server/pdf';
+import { withSource } from '@/lib/server/source';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -27,9 +27,9 @@ function parseMergeRequest(body: Record<string, unknown>): MergeRequest {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  return withChurchTools(async (churchTools) => {
+  return withSource(async (source) => {
     const { fileUrls, fileNames, fileName } = parseMergeRequest(await readJsonObject(request));
-    const bytes = await mergePdfs(churchTools, fileUrls, fileNames);
+    const bytes = await mergePdfs(source, fileUrls, fileNames);
     return fileResponse(bytes, 'application/pdf', sanitizeFileName(fileName));
   });
 }

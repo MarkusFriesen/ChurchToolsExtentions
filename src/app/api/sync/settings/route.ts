@@ -2,7 +2,8 @@ import type { SyncSettings } from '@/lib/syncTypes';
 import { withChurchTools } from '@/lib/server/auth';
 import { json, readJsonObject } from '@/lib/server/http';
 import { HttpError } from '@/lib/server/http';
-import { canUploadToStore, requireSongAccess } from '@/lib/server/songs/access';
+import { requireSongAccess } from '@/lib/server/songs/access';
+import { canUploadToStore } from '@/lib/server/songs/permissions';
 import { normalizeExtensions, saveSettings } from '@/lib/server/songs/store';
 import { assertNoSyncRunning } from '@/lib/server/songs/sync';
 

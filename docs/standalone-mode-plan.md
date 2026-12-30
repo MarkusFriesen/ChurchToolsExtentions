@@ -1,6 +1,6 @@
 # Plan: standalone mode (without ChurchTools)
 
-Status: **planned, nothing built yet** (written 2026-12-29).
+Status: **step 1 is done** (plan written 2026-12-29).
 
 The app gets a second mode for churches that do not use ChurchTools: songs, services and accounts are kept on the
 church's own server and are not sent to another service. ChurchTools mode stays as it is. One installation runs in one
@@ -10,7 +10,7 @@ mode, never both.
 
 Each step is at least one commit on the branch `feature/standalone-mode`. Tick it off here in the same commit.
 
-- [ ] Step 1: ChurchTools behind an interface
+- [x] Step 1: ChurchTools behind an interface
 - [ ] Step 2: Mode, storage, setup and accounts
 - [ ] Step 3: Song library
 - [ ] Step 4: Service editor, Live and PDF
@@ -75,23 +75,32 @@ No visible change. The only step that restructures the code used today.
 ```ts
 interface ChurchSource {
   listServices(from, to)
-  getService(id)              // also checks access
-  getSetlist(id)              // ordered songs with their files
-  readFile(file)              // for PDF and Live
+  getService(id)
+  requireServiceAccess(id)
+  getAgenda(id)               // the order of service
+  getAgendaSongs(id)          // its songs with their files
+  sharingKey(id)              // equal for users who get the same setlist
+  isBusy()
+  fileName(url)
+  readFile(file, options)     // for PDF and Live
   songPermissions()
   listChordSheets(query)
   openChordSheet(ref)
-  saveChordSheet(ref, text, version)
+  saveChordSheet(request)
 }
 ```
 
-- [ ] Record the answers of all reading routes against the mock (`scripts/mock-churchtools.mjs`) before changing anything
-- [ ] Turn raw ChurchTools songs and agendas into the app's own types in one place; today `live.ts` and `mappers.ts`
+It is in `src/lib/server/source/types.ts`; `withSource` (`source/index.ts`) is the place to choose another source.
+Agenda and songs stayed two methods: the download page asks for them separately, and one method would have sent
+ChurchTools more requests.
+
+- [x] Record the answers of all reading routes against the mock (`scripts/mock-churchtools.mjs`) before changing anything
+- [x] Turn raw ChurchTools songs and agendas into the app's own types in one place; today `live.ts` and `mappers.ts`
       each do it
-- [ ] Move `serviceData.ts`, `songs/catalog.ts`, `songs/access.ts` and the ChurchTools part of `songs/chordpro.ts`
+- [x] Move `serviceData.ts`, `songs/catalog.ts`, `songs/access.ts` and the ChurchTools part of `songs/chordpro.ts`
       behind the interface; `live.ts` and `pdf.ts` use only the interface
-- [ ] Keep the cache rules of `serviceData.ts`: who may share which cached answer is a matter of access rights
-- [ ] Leave out of the interface: login, song sync and SongBeamer export. They stay ChurchTools only
+- [x] Keep the cache rules of `serviceData.ts`: who may share which cached answer is a matter of access rights
+- [x] Leave out of the interface: login, song sync and SongBeamer export. They stay ChurchTools only
 
 **Done when** the recorded answers are the same before and after, and login, 2FA, Live, PDF, chord editor, sync and
 SongBeamer export work against the mock.

@@ -1,10 +1,10 @@
 import type { ChurchToolsClient } from '@churchtools/churchtools-client';
 import type { CookieJar } from 'tough-cookie';
 import type { SongFileRow, UploadResult } from '@/lib/syncTypes';
-import { getStatus } from '../churchtools';
+import { getStatus } from '../errors';
 import { downloadChurchToolsFile, resolveChurchToolsUrl } from '../download';
 import { HttpError } from '../http';
-import { canEditCategory, canUploadToStore, canViewCategory, type SongPermissions } from './access';
+import { canEditCategory, canUploadToStore, canViewCategory, type SongPermissions } from './permissions';
 import { arrangementFiles, replaceArrangementFile } from './arrangementFiles';
 import { fetchSongFiles } from './catalog';
 import { getRow } from './fileView';
