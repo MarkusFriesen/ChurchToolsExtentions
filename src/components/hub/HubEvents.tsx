@@ -44,7 +44,7 @@ export default function HubEvents({ prepared, churchTools }: {
   prepared: PreparedEvent[];
   churchTools: SessionUser["churchTools"];
 }) {
-  const { hub: { page: t }, common } = useT();
+  const { hub: { page: t, prepare: { tracks } }, common } = useT();
   const router = useRouter();
   const signedIn = churchTools === "signedIn";
   const { error, retry, ...coming } = useEventList({ offline: false, fromChurchTools: true, paused: !signedIn });
@@ -71,8 +71,10 @@ export default function HubEvents({ prepared, churchTools }: {
         {({ event, songs }) => {
           const known = prepared.find((p) => p.event.id === event.id);
           const { prepare, ...state } = stateOf(event.id);
+          const result = state.copy?.tracks;
+          const missing = result && result !== "saved" ? tracks[result] : known?.withoutTracks && t.noTracks;
           const problems = known ? [
-            ...(known.withoutTracks ? [t.noTracks] : []),
+            ...(missing ? [missing] : []),
             ...(known.withoutSlides.length ? [t.noSlides(known.withoutSlides.join(", "))] : []),
           ] : [];
           return (
@@ -82,7 +84,7 @@ export default function HubEvents({ prepared, churchTools }: {
                 <PrepareOffline
                   {...state}
                   prepare={signedIn ? prepare : undefined}
-                  states={known && [t.devices(known.devices)]}
+                  states={known && [t.devices(known.devices), ...(result === "saved" ? [tracks.saved] : [])]}
                   problems={problems}
                 />
               )}

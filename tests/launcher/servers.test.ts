@@ -43,13 +43,16 @@ test('ClickTrack and the hub find each other, with one secret and with the ports
   assert.equal(hub.env.HUB_FREESHOW_URL, 'http://localhost:3399');
 });
 
-test('the online ClickTrack may send cues and hand services over only when its address is set', () => {
+test('the online ClickTrack may send cues, hand services over and is asked for click tracks only when its address is set', () => {
   const without = plan({}, true);
   assert.equal(without.hub.env.HUB_CUE_ORIGINS, undefined);
+  assert.equal(without.hub.env.CLICKTRACK_ONLINE_URL, undefined);
   assert.equal(without.clickTrack.env.HUB_HANDOVER_ORIGINS, undefined);
   const set = plan({ clickTrackOnline: 'https://click.example.org' }, true);
   assert.equal(set.hub.env.HUB_CUE_ORIGINS, 'https://click.example.org');
+  assert.equal(set.hub.env.CLICKTRACK_ONLINE_URL, 'https://click.example.org');
   assert.equal(set.clickTrack.env.HUB_HANDOVER_ORIGINS, 'https://click.example.org');
+  assert.equal(plan({ clickTrackOnline: 'https://click.example.org' }, false).hub.env.CLICKTRACK_ONLINE_URL, undefined);
 });
 
 test('without ClickTrack in the installation EventSong runs alone, and FreeShow can be off', () => {

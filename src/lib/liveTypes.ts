@@ -49,12 +49,21 @@ export interface LiveSetlist {
   fetchedAt: string;
 }
 
+/**
+ * Whether the click tracks of an event came along with its download: saved in ClickTrack on the hub computer; the
+ * online ClickTrack is too old to give them, does not answer or refuses; ClickTrack on the hub computer did not take
+ * them.
+ */
+export type TracksResult = 'saved' | 'tooOld' | 'unreachable' | 'refused' | 'notTaken';
+
 /** An event saved on the server's computer for the offline hub (src/lib/server/hub/). */
 export interface OfflineCopy {
   id: number;
   savedAt: string;
   /** Songs whose chord sheet could not be loaded. */
   failed: number;
+  /** Only right after the download, if the hub knows both ClickTracks. */
+  tracks?: TracksResult;
 }
 export interface OfflineCopies {
   /** Whether events can be saved there. */

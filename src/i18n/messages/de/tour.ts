@@ -56,7 +56,7 @@ export const tour: typeof en = {
       addresses: { title: hub.page.otherAddresses, text: "Falls ein Gerät die erste nicht öffnen kann." },
       phone: {
         title: hub.page.phone,
-        text: "Das Gerät, das diesen Code scannt, spielt den Klick und blättert für alle um. Öffne das Event vorher hier in ClickTrack, mit Internet.",
+        text: "Das Gerät, das diesen Code scannt, spielt den Klick und blättert für alle um.",
       },
       connections: { title: hub.page.connections.label, text: "Ob Klick-Signale, ClickTrack und FreeShow da sind. „Aus“ heißt: nicht eingerichtet." },
       freeShow: {
@@ -69,7 +69,7 @@ export const tour: typeof en = {
       },
       events: {
         title: hub.page.events,
-        text: `„${hub.prepare.download}“ speichert ein Event auf diesem Computer. Dann öffnet es sich ohne Internet, hier und auf allen Geräten.`,
+        text: `„${hub.prepare.download}“ speichert ein Event auf diesem Computer, mit Akkordblättern und Klick-Tracks. Dann öffnet es sich ohne Internet, hier und auf allen Geräten.`,
       },
       signIn: { title: hub.page.signIn, text: "Dann stehen hier auch die kommenden Events, bereit zum Herunterladen." },
       download: { title: header.sections.download, text: "Die Lieder eines Events als ein PDF oder für SongBeamer." },

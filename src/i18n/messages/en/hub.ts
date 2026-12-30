@@ -76,5 +76,13 @@ export const hub = {
     ready: (when: string) => `Ready offline since ${when}`,
     refresh: "Download again",
     failed: (n: number) => `${n} ${n === 1 ? "chord sheet" : "chord sheets"} missing`,
+    /** Whether the click tracks came along. */
+    tracks: {
+      saved: "Click tracks included",
+      tooOld: "Click tracks not fetched: ClickTrack online is too old",
+      unreachable: "Click tracks not fetched: ClickTrack online is not answering",
+      refused: "Click tracks not fetched: ClickTrack online refused",
+      notTaken: "Click tracks not saved: ClickTrack on this computer did not take them",
+    },
   },
 };

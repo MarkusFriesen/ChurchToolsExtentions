@@ -75,5 +75,12 @@ export const hub: typeof en = {
     ready: (when) => `Offline bereit seit ${when}`,
     refresh: "Neu herunterladen",
     failed: (n) => `${n} ${n === 1 ? "Akkordblatt fehlt" : "Akkordblätter fehlen"}`,
+    tracks: {
+      saved: "Klick-Tracks dabei",
+      tooOld: "Klick-Tracks nicht geholt: ClickTrack online ist zu alt",
+      unreachable: "Klick-Tracks nicht geholt: ClickTrack online antwortet nicht",
+      refused: "Klick-Tracks nicht geholt: ClickTrack online lehnt ab",
+      notTaken: "Klick-Tracks nicht gespeichert: ClickTrack auf diesem Computer nimmt sie nicht an",
+    },
   },
 };

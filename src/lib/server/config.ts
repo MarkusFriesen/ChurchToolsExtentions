@@ -197,6 +197,19 @@ export function getHubClickTrackUrl(): string | null {
   return isHubMode() ? loopbackUrl(process.env.HUB_CLICKTRACK_URL) : null;
 }
 
+/**
+ * Origin of the church's online ClickTrack, from which "Download for offline" fetches the click tracks of an event
+ * (CLICKTRACK_ONLINE_URL, e.g. https://click.example.org); null: off. It is sent the person's ChurchTools session, so
+ * only https, or http on this computer for tests; anything else counts as not set (startHub says so). Only in hub mode.
+ */
+export function getClickTrackOnlineUrl(): string | null {
+  const raw = process.env.CLICKTRACK_ONLINE_URL?.trim();
+  if (!raw || !isHubMode()) return null;
+  const url = URL.canParse(raw) ? new URL(raw) : null;
+  if (!url || url.username || url.password || url.pathname !== '/' || url.search || url.hash) return null;
+  return url.protocol === 'https:' ? url.origin : loopbackUrl(url.origin);
+}
+
 /** So long before the first click of a section its slide appears (HUB_FREESHOW_LEAD_MS, 0 to 3000, default 1000). */
 export function getFreeShowLeadMs(): number {
   const raw = process.env.HUB_FREESHOW_LEAD_MS?.trim();

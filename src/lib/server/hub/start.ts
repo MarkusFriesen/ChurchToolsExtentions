@@ -1,4 +1,6 @@
-import { getConfig, getCueSecret, getFreeShowUrl, getHubCueOrigins, hasChurchTools, isHubMode } from '../config';
+import {
+  getClickTrackOnlineUrl, getConfig, getCueSecret, getFreeShowUrl, getHubCueOrigins, hasChurchTools, isHubMode,
+} from '../config';
 import { joinUrl, lanAddresses } from './network';
 import { pairingCode } from './pairing';
 import { watchPeers } from './peer';
@@ -37,6 +39,10 @@ export function startHub(): void {
   console.log(`[hub] Offline hub: open http://localhost:${port}/hub on this computer. Pairing code: ${code}`);
   for (const { address, adapter } of lanAddresses()) console.log(`[hub]   ${joinUrl(address, port, code)}  (${adapter})`);
   logFreeShow();
+  if (process.env.CLICKTRACK_ONLINE_URL?.trim() && !getClickTrackOnlineUrl()) {
+    console.error('[hub] CLICKTRACK_ONLINE_URL is ignored, no click tracks are fetched: it must be an address like '
+      + 'https://click.example.org.');
+  }
   if (process.env.CHURCHTOOLS_URL?.trim() && !hasChurchTools()) {
     console.error('[hub] CHURCHTOOLS_URL is ignored, nobody can sign in: it must be an address like https://mychurch.church.tools.');
   }

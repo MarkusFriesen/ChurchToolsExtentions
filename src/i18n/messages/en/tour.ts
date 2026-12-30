@@ -59,7 +59,7 @@ export const tour = {
       addresses: { title: hub.page.otherAddresses, text: "If a device cannot open the first one." },
       phone: {
         title: hub.page.phone,
-        text: "The device that scans this code plays the click and turns the pages for everyone. Open the event here in ClickTrack before, while online.",
+        text: "The device that scans this code plays the click and turns the pages for everyone.",
       },
       connections: { title: hub.page.connections.label, text: "Whether click signals, ClickTrack and FreeShow are there. “Off” means not set up." },
       freeShow: {
@@ -72,7 +72,7 @@ export const tour = {
       },
       events: {
         title: hub.page.events,
-        text: `“${hub.prepare.download}” saves an event on this computer. Then it opens without internet, here and on all devices.`,
+        text: `“${hub.prepare.download}” saves an event on this computer, with chord sheets and click tracks. Then it opens without internet, here and on all devices.`,
       },
       signIn: { title: hub.page.signIn, text: "Then the coming events are listed here too, ready to download." },
       download: { title: header.sections.download, text: "The songs of an event as one PDF, or for SongBeamer." },

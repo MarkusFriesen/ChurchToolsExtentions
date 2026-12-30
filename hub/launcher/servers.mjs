@@ -52,6 +52,8 @@ export function planServers({ config, secrets, data, folders, withClickTrack, en
       ...(withClickTrack && {
         HUB_CLICKTRACK_URL: `http://localhost:${ports.clickTrack}`,
         CLICKTRACK_CUE_SECRET: secrets.cue,
+        // "Download for offline" fetches the click tracks there
+        ...(config.clickTrackOnline && { CLICKTRACK_ONLINE_URL: config.clickTrackOnline }),
       }),
     }),
   ];
