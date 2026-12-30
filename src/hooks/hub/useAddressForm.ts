@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { saveHubAddresses, waitForRestart } from "@/lib/client/hubApi";
 import { errorMessage } from "@/lib/errorMessage";
 import type { AddressProblems, HubAddresses } from "@/lib/hubSettings";
@@ -18,14 +19,19 @@ export function useAddressForm(saved: HubAddresses, run: number) {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (state !== "idle") return;
+    const form = event.currentTarget;
     setState("saving");
     setProblems({});
     setError(null);
     try {
       const result = await saveHubAddresses(values);
       if ("problems" in result) {
-        setProblems(result.problems);
-        setState("idle");
+        // at once: a field takes the focus only when it is enabled again
+        flushSync(() => {
+          setProblems(result.problems);
+          setState("idle");
+        });
+        form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
         return;
       }
       if (result.restarts) {

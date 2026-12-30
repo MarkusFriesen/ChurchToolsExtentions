@@ -110,7 +110,7 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
         )}
         {(!user?.hub || user.songsHub) && <Tooltip title={t.header.settings}>
           <IconButton
-            {...tourMark("settings")}
+            {...tourMark(user?.songsHub ? "hub-settings" : "settings")}
             component={Link}
             href="/settings"
             aria-label={t.header.settings}

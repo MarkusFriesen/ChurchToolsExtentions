@@ -2,7 +2,7 @@
 export const header = {
   sections: { download: "Download", live: "Live", hub: "Hub" },
   sectionsLabel: "Sections",
-  home: "To the song selection",
+  home: "Start page",
   settings: "Settings",
   logout: "Sign out",
   pageTitles: {

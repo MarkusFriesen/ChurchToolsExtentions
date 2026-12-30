@@ -8,7 +8,7 @@ export type TourName = keyof Texts;
 
 /** Something on a page that a step points at. */
 export type TourMark =
-  | "download" | "live" | "hub" | "settings"
+  | "download" | "live" | "hub" | "settings" | "hub-settings"
   | "songs" | "select" | "pdf" | "songbeamer"
   | "events" | "filter" | "prepare" | "hub-link"
   | "hub-join" | "hub-addresses" | "hub-phone" | "hub-connections" | "hub-freeshow" | "hub-notifications"
@@ -78,7 +78,7 @@ export const TOURS: { [N in TourName]: { ready: string; steps: TourStep<keyof Te
       { key: "events", at: at("hub-events") },
       { key: "signIn", at: at("hub-sign-in") },
       { key: "download", at: at("download") },
-      { key: "settings", at: at("settings") },
+      { key: "settings", at: at("hub-settings") },
       { key: "off", at: at("hub-off") },
     ],
   },

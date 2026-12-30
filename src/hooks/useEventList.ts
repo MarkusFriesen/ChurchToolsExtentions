@@ -57,7 +57,7 @@ export function useEventList({
       .then((list) => {
         setOffline(false);
         setError(null);
-        setEvents(list.filter(notOver));
+        setEvents(list);
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
@@ -76,18 +76,18 @@ export function useEventList({
   const showSaved = offline || events === null;
   const available: ListedEvent[] = showSaved
     ? saved.filter((s) => s.songs > 0 && notOver(s.event))
-    : events.map(({ songs, ...event }) => ({ event, songs }));
+    : events.filter(notOver).map(({ songs, ...event }) => ({ event, songs }));
   // Offline there is no filter button, so everything saved is listed. Otherwise the filter applies here too: it hides
   // a weekday at once while the list reloads, and no saved event shows up only to vanish when the list arrives.
-  const list = offline ? available : available.filter(({ event }) => filter !== null && inFilter(event, filter));
+  const filtered = offline ? available : available.filter(({ event }) => filter !== null && inFilter(event, filter));
 
   return {
-    list,
+    list: paused ? [] : filtered,
     filter,
     /** The filter can be changed. */
     canFilter: !all && !offline && !paused,
     setFilter,
-    error,
+    error: paused ? null : error,
     retry: () => {
       setError(null);
       setTries((n) => n + 1);
