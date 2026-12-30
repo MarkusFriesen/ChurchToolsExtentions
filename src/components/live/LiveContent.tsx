@@ -42,7 +42,7 @@ export default function LiveContent() {
     <Box sx={{ minHeight: "100dvh", display: "flex", flexDirection: "column" }}>
       <AppHeader user={user} />
       <Container maxWidth="md" component="main" sx={{ flexGrow: 1, py: { xs: 2, sm: 4 } }}>
-        <LiveEvents />
+        <LiveEvents hub={user?.hub !== undefined} />
       </Container>
     </Box>
     </TourProvider>

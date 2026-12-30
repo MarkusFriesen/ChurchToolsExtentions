@@ -42,6 +42,10 @@ export const NO_CLICK: ClickRun = {
   song: null, sections: null, opened: false, now: null, turns: [], nowDone: false, nextDone: false, cueAt: 0,
 };
 
+/** The song has no sections in its click track: it is opened, and nothing turns its pages. */
+export const isByHand = ({ sections, now, turns }: ClickRun): boolean =>
+  sections?.length === 0 && !now && !turns.length;
+
 /** The run as it is at `at`: the latest section whose time has come sounds. */
 function goOn(run: ClickRun, at: number): ClickRun {
   const started = run.turns.filter((t) => t.at <= at).length;

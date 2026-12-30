@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  forgetPlan, nextStep, NO_CLICK, RETRY_MS, START_GAP_MS, takeCue, TURN_BEFORE_MS, waitToOpen,
+  forgetPlan, isByHand, nextStep, NO_CLICK, RETRY_MS, START_GAP_MS, takeCue, TURN_BEFORE_MS, waitToOpen,
   type ClickRun, type Sheet,
 } from '@/lib/client/clickPlan';
 import type { PlannedSection, StreamedCue } from '@/lib/pageCue';
@@ -241,4 +241,20 @@ test('a song is opened once per run, when its sections are known, and not right 
   assert.equal(waitToOpen(lost, -Infinity, 0), null);
   assert.equal(waitToOpen(take(lost, later, 0), -Infinity, 0), null);
   assert.equal(waitToOpen(take(opened, cue(1, { play: 'b', start: true, sections: [] }), 0), -Infinity, 0), 0);
+});
+
+test('a song without sections is opened once, and nothing turns its pages', () => {
+  const run = take(NO_CLICK, cue(1, { start: true, sections: [], aliveMs: 4000 }), 0);
+  assert.equal(waitToOpen(run, -Infinity, 0), 0);
+  assert.ok(isByHand(run));
+  const opened = take({ ...run, opened: true }, cue(2, { aliveMs: 4000 }), 4000);
+  assert.equal(waitToOpen(opened, -Infinity, 4000), null);
+  assert.deepEqual(play(opened, 4000, 300_000).turns, []);
+  // a device that joins later opens it, too
+  const late = replayCue(rememberCue(null, cue(1, { start: true, sections: [], aliveMs: 4000 }), 0), 3000);
+  assert.ok(late);
+  assert.equal(waitToOpen(take(NO_CLICK, late, 3000), -Infinity, 3000), 0);
+  // one with sections, or whose sections are not known yet, is not
+  assert.ok(!isByHand(take(NO_CLICK, start, 0)));
+  assert.ok(!isByHand(take(NO_CLICK, cue(2), 0)));
 });

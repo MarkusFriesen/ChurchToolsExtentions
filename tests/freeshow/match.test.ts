@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseChordPro } from '@/lib/chordpro/parse';
-import { pickSlide, sharedSections, slidesFor } from '@/lib/server/hub/freeshow/match';
+import { pickSlide, sharedSections, slidesFor as findSlides } from '@/lib/server/hub/freeshow/match';
 import { readShowNames, readSlides } from '@/lib/server/hub/freeshow/show';
 import { lettersOf, sameLetters } from '@/lib/server/hub/freeshow/text';
+
+/** Where the slides of a section start. */
+const slidesFor = (...args: Parameters<typeof findSlides>) => findSlides(...args).map(({ at }) => at);
+/** And how many they are. */
+const stretchesFor = (...args: Parameters<typeof findSlides>) =>
+  findSlides(...args).map(({ at, letters }) => ({ at, count: letters.length }));
 
 const same = (a: string, b: string) => sameLetters(lettersOf(a), lettersOf(b));
 
@@ -111,4 +117,80 @@ test('answers of FreeShow: slides in its order, with the ones below', () => {
   assert.deepEqual(readSlides(null), []);
   assert.deepEqual(readSlides({ slides: {}, layouts: {}, settings: {} }), []);
   assert.deepEqual(readShowNames({ x: { name: 'X' }, y: null }), [{ id: 'x', name: 'X' }]);
+});
+
+const LONG = parseChordPro(`{start_of_verse: Intro}
+[G]
+{end_of_verse}
+{start_of_verse: Vers 1}
+Alles will ich Jesus weihen
+nichts mehr will ich nennen mein
+Leib und Seele, Gut und Habe
+alles soll sein eigen sein
+(Wiederholen)
+{end_of_verse}
+{start_of_chorus}
+Darum rufen wir laut
+Darum rufen wir laut
+{end_of_chorus}
+{start_of_verse: Vers 2}
+Alles will ich Jesus weihen
+nichts mehr will ich nennen mein
+König, dir gehört mein Leben
+{end_of_verse}`).sections;
+const V1 = [['Alles will ich Jesus weihen', 'nichts mehr will ich nennen mein'], ['Leib und Seele, Gut', 'und Habe', 'alles soll sein eigen sein']];
+const V2 = [V1[0], ['König, dir gehört mein Leben']];
+const C = [['Darum rufen wir laut'], ['Darum rufen wir laut']];
+
+test('stretches: the slides that go on with the section belong to it, those of the next one do not', () => {
+  const slides = [[], ...V1, ...C, ...V2, ...C];
+  assert.deepEqual(stretchesFor({ kind: 'verse', n: 1 }, LONG, slides), [{ at: 1, count: 2 }]);
+  // the first slides of both verses are alike: the second ones tell
+  assert.deepEqual(stretchesFor({ kind: 'verse', n: 2 }, LONG, slides), [{ at: 5, count: 2 }]);
+  assert.deepEqual(stretchesFor({ kind: 'chorus' }, LONG, slides), [{ at: 3, count: 2 }, { at: 7, count: 2 }]);
+});
+
+test('stretches: twice the same section in a row is two stretches', () => {
+  const slides = [...C, ...C];
+  assert.deepEqual(stretchesFor({ kind: 'chorus' }, LONG, slides), [{ at: 0, count: 2 }, { at: 2, count: 2 }]);
+});
+
+test('stretches: an empty slide or other words end them', () => {
+  assert.deepEqual(stretchesFor({ kind: 'verse', n: 1 }, LONG, [V1[0], [''], V1[1]]), [{ at: 0, count: 1 }]);
+  assert.deepEqual(stretchesFor({ kind: 'verse', n: 1 }, LONG, [V1[0], ['Etwas anderes'], V1[1]]), [{ at: 0, count: 1 }]);
+});
+
+test('stretches: also with lost letters', () => {
+  const slides = [V1[0], ['K\uFFFDnig, dir geh\uFFFDrt mein Leben']];
+  assert.deepEqual(stretchesFor({ kind: 'verse', n: 2 }, LONG, slides), [{ at: 0, count: 2 }]);
+});
+
+test('an intro finds its empty slide though sections have several, if the show has all sections in order', () => {
+  assert.deepEqual(slidesFor({ kind: 'intro' }, LONG, [[], ...V1, ...C, ...V2]), [0]);
+  assert.deepEqual(slidesFor({ kind: 'intro' }, LONG, [[], ...V1, ...C, ...V2, ['mehr']]), []);
+  assert.deepEqual(slidesFor({ kind: 'intro' }, LONG, [[], ...V1, ...V2, ...C]), []);
+});
+
+test('a block without a heading goes on with the section above', () => {
+  const sheet = parseChordPro('Chorus\nDarum rufen wir laut\n\nKönig der Könige\n\nVerse\nAlles will ich').sections;
+  assert.equal(sheet.length, 3);
+  const slides = [['Darum rufen wir laut'], ['König der Könige'], ['Alles will ich']];
+  assert.deepEqual(stretchesFor({ kind: 'chorus' }, sheet, slides), [{ at: 0, count: 2 }]);
+  // a sheet without headings: each block for itself
+  const plain = parseChordPro('Darum rufen wir laut\n\nKönig der Könige').sections;
+  assert.equal(sharedSections(plain, slides), 2);
+});
+
+test('stretches: wherever the lines are broken', () => {
+  const all = V1.flat().join(' ').split(' ');
+  // every division of the words into rows of n, and of those into slides of two rows
+  for (let n = 1; n <= all.length; n++) {
+    const rows = Array.from({ length: Math.ceil(all.length / n) }, (_, i) => all.slice(i * n, (i + 1) * n).join(' '));
+    // the first slide needs some words to be found
+    const first = rows.splice(0, Math.max(2, Math.ceil(6 / n)));
+    const further = Array.from({ length: Math.ceil(rows.length / 2) }, (_, i) => rows.slice(i * 2, i * 2 + 2));
+    const slides = [first, ...further];
+    const found = findSlides({ kind: 'verse', n: 1 }, LONG, [...slides, ...C]);
+    assert.deepEqual(found, [{ at: 0, letters: slides.map((s) => lettersOf(s.join('')).plain.length) }], `rows of ${n}`);
+  }
 });

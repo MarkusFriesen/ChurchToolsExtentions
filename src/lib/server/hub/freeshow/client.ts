@@ -5,7 +5,7 @@
 import { getFreeShowUrl } from '../../config';
 import { isObject } from '../../raw';
 import { readLimited } from '../../readLimited';
-import { readShowNames, readSlides, type ShowName, type Slide } from './show';
+import { readProjects, readShowNames, readSlides, type Project, type ShowName, type Slide } from './show';
 
 const TIMEOUT_MS = 1000;
 const MAX_ANSWER_BYTES = 20 * 1024 * 1024;
@@ -21,12 +21,15 @@ const NAMES_AGAIN_MS = 10_000;
 /** `value` as of `at`; `pending`: it is being read. */
 interface Cached<T> { value?: T; at: number; pending?: Promise<T> }
 
+/** The slides of a show, and the whole show as FreeShow has sent it. */
+interface CachedShow extends Cached<Slide[]> { show?: object }
+
 /** FreeShow did not answer, or not as expected; it is in the log. */
 export class FreeShowError extends Error {}
 
 interface Store {
   names: Cached<ShowName[]>;
-  slides: Map<string, Cached<Slide[]>>;
+  slides: Map<string, CachedShow>;
   /** FreeShow has not answered last time; said once in the log. */
   down: boolean;
 }
@@ -103,9 +106,78 @@ export const showNames = (again = false): Promise<ShowName[]> =>
 
 /** The slides of a show; ones older than `freshMs` are read again. None if it does not exist any more. */
 export function showSlides(id: string, freshMs = SLIDES_FRESH_MS): Promise<Slide[]> {
-  const entry = store.slides.get(id) ?? { at: 0 };
+  const entry: CachedShow = store.slides.get(id) ?? { at: 0 };
   store.slides.set(id, entry);
-  return cached(entry, freshMs, SLIDES_WAIT_MS, async () => readSlides(await call('get_show', { id })));
+  return cached(entry, freshMs, SLIDES_WAIT_MS, async () => {
+    const show = await call('get_show', { id });
+    entry.show = isObject(show) ? show : undefined;
+    return readSlides(show);
+  });
+}
+
+/** The names as they are now, asked for whatever is kept; kept from then on. Throws if FreeShow does not answer. */
+export async function showNamesNow(): Promise<ShowName[]> {
+  const answer = await call('get_shows');
+  // no answer is not 'no shows': every song would be imported again
+  if (!isObject(answer)) throw new FreeShowError('no list of shows');
+  const value = readShowNames(answer);
+  // a new entry: an older answer that is still on its way must not replace it
+  store.names = { value, at: performance.now() };
+  return value;
+}
+
+/** The whole show that showSlides or showNow has read last. */
+export const keptShow = (id: string): object | undefined => store.slides.get(id)?.show;
+
+/** The whole show as it is now; kept from then on. Null if it does not exist. */
+export async function showNow(id: string): Promise<object | null> {
+  const show = await call('get_show', { id });
+  if (!isObject(show)) return null;
+  // a new entry: an older answer that is still on its way must not replace it
+  store.slides.set(id, { value: readSlides(show), show, at: performance.now() });
+  return show;
+}
+
+/** Puts `show` in the place of a show. FreeShow takes it whole and as text, and only logs what it cannot read. */
+export async function setShow(id: string, show: object): Promise<void> {
+  await call('set_show', { id, value: JSON.stringify(show) });
+}
+
+/** All projects, as they are now. Throws if FreeShow does not answer. */
+export async function projectsNow(): Promise<Project[]> {
+  const answer = await call('get_projects');
+  // no answer is not 'no projects': one that exists would be made again
+  if (!isObject(answer)) throw new FreeShowError('no list of projects');
+  return readProjects(answer);
+}
+
+/** Makes a project and opens it. One with this id would be replaced. */
+export async function createProject(id: string, name: string): Promise<void> {
+  await call('create_project', { id, name });
+}
+
+/** Opens a project in FreeShow's window. */
+export async function openProject(id: string): Promise<void> {
+  await call('id_select_project', { id });
+}
+
+/** Puts a show at the end of a project, and opens the project. */
+export async function addToProject(projectId: string, showId: string): Promise<void> {
+  await call('add_to_project', { projectId, id: showId });
+}
+
+/** Opens a show in FreeShow's window, with all its slides, at its place in the open project. The output stays. */
+export async function openShow(id: string): Promise<void> {
+  await call('id_select_show', { id });
+}
+
+/**
+ * Lets FreeShow make a new show out of a text (showText.ts), and put it into the open project if there is one: after
+ * the open show, or at the end if that is not in the project. FreeShow does not say whether it worked, nor the id. It
+ * would add a number to a name that is taken.
+ */
+export async function createShow(name: string, text: string): Promise<void> {
+  await call('create_show', { name, text });
 }
 
 /** The slide on the screen, `index` counted from 0; null if there is none. */

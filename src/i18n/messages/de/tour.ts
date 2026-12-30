@@ -3,6 +3,7 @@ import { chordEditor } from "./chordEditor";
 import { common } from "./common";
 import { download } from "./download";
 import { header } from "./header";
+import { hub } from "./hub";
 import { live } from "./live";
 import { settings } from "./settings";
 
@@ -35,6 +36,41 @@ export const tour: typeof en = {
     events: {
       open: { title: "Event wählen", text: "Öffne es einmal, solange du online bist. Danach geht es auch ohne Netz." },
       filter: { title: "Tage und Wochen", text: "Wähle, welche Wochentage und wie viele Wochen die Liste zeigt." },
+      prepare: { title: hub.prepare.download, text: "Speichert das Event auf diesem Computer, für die Gemeinde ohne Internet." },
+      hubLink: {
+        title: hub.link.button,
+        text: "Bringt die Lieder dort ohne Internet auf dieses Gerät, im WLAN der Gemeinde. Den Kopplungscode zeigt der Computer an.",
+      },
+    },
+    hubEvents: {
+      open: {
+        title: "Event wählen",
+        text: `Schalte darin „${live.settings.syncPages}“ ein. Dann blättert dieses Gerät mit den anderen und dem Klick um.`,
+      },
+    },
+    hub: {
+      join: {
+        title: "Songtexte verbinden",
+        text: "Ins selbe WLAN wie dieser Computer, dann den QR-Code mit der Kamera scannen. Oder die Adresse öffnen und den Code eingeben.",
+      },
+      addresses: { title: hub.page.otherAddresses, text: "Falls ein Gerät die erste nicht öffnen kann." },
+      phone: {
+        title: hub.page.phone,
+        text: "Das Gerät, das diesen Code scannt, spielt den Klick und blättert für alle um. Öffne das Event vorher hier in ClickTrack, mit Internet.",
+      },
+      connections: { title: hub.page.connections.label, text: "Ob Klick-Signale, ClickTrack und FreeShow da sind. „Aus“ heißt: nicht eingerichtet." },
+      freeShow: {
+        title: hub.page.connections.freeShow,
+        text: `„${hub.page.importing.button}“ legt für jedes Event ein Projekt mit allen Liedern an. Speichere danach in FreeShow (Strg+S).`,
+      },
+      notifications: {
+        title: hub.page.byHand.notifications,
+        text: "Sagen dir, wenn ein Lied ohne Klick-Track startet und du von Hand blätterst. Lass diese Seite dafür offen.",
+      },
+      events: {
+        title: hub.page.events,
+        text: `Kommen aus ${header.sections.live}: dort mit Internet „${hub.prepare.download}“ wählen, bevor der Hub startet.`,
+      },
     },
     setlist: {
       swipe: {

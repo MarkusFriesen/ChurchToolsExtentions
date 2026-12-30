@@ -10,7 +10,9 @@ export type TourName = keyof Texts;
 export type TourMark =
   | "download" | "live" | "hub" | "settings"
   | "songs" | "select" | "pdf" | "songbeamer"
-  | "events" | "filter"
+  | "events" | "filter" | "prepare" | "hub-link"
+  | "hub-join" | "hub-addresses" | "hub-phone" | "hub-connections" | "hub-freeshow" | "hub-notifications"
+  | "hub-events"
   | "sheet" | "song-title" | "key" | "song-edit" | "song-settings"
   | "chord-sheets" | "sync" | "options" | "files"
   | "chord-files" | "reload-list"
@@ -55,6 +57,24 @@ export const TOURS: { [N in TourName]: { ready: string; steps: TourStep<keyof Te
     steps: [
       { key: "open", at: `${at("events")} > *` },
       { key: "filter", at: at("filter") },
+      { key: "prepare", at: at("prepare") },
+      { key: "hubLink", at: at("hub-link") },
+    ],
+  },
+  hubEvents: {
+    ready: `${at("events")} > *`,
+    steps: [{ key: "open", at: `${at("events")} > *` }],
+  },
+  hub: {
+    ready: at("hub-join"),
+    steps: [
+      { key: "join", at: at("hub-join") },
+      { key: "addresses", at: at("hub-addresses") },
+      { key: "phone", at: at("hub-phone") },
+      { key: "connections", at: at("hub-connections") },
+      { key: "freeShow", at: at("hub-freeshow") },
+      { key: "notifications", at: at("hub-notifications") },
+      { key: "events", at: at("hub-events") },
     ],
   },
   setlist: {

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { addDays } from "date-fns";
 import { fetchLiveEvents, NetworkError } from "@/lib/client/api";
-import { DEFAULT_FILTER, inFilter, notOver, ymd, type EventFilter } from "@/lib/client/eventFilter";
+import { DEFAULT_FILTER, EVERYTHING, inFilter, notOver, ymd, type EventFilter } from "@/lib/client/eventFilter";
 import { getPref, listSavedSetlists, setPref } from "@/lib/client/liveStore";
 import type { LiveEvent } from "@/lib/liveTypes";
 import { errorMessage } from "@/lib/errorMessage";
@@ -18,10 +18,10 @@ export type EventListState = ReturnType<typeof useEventList>;
 
 /**
  * The upcoming events with songs, as filtered on this device (one filter for the download page and Live). `offline`:
- * without a connection, the events saved on the device are listed.
+ * without a connection, the events saved on the device are listed. `all`: without the filter.
  */
-export function useEventList({ offline: listSaved }: { offline: boolean }) {
-  const [filter, setFilterState] = useState<EventFilter | null>(null);
+export function useEventList({ offline: listSaved, all = false }: { offline: boolean; all?: boolean }) {
+  const [chosen, setFilterState] = useState<EventFilter | null>(null);
   const [events, setEvents] = useState<LiveEvent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
@@ -33,6 +33,7 @@ export function useEventList({ offline: listSaved }: { offline: boolean }) {
     void listSavedSetlists().then((list) => setSaved(list.map((s) => ({ event: s.event, songs: s.songs.length }))));
   }, [listSaved]);
 
+  const filter = all ? EVERYTHING : chosen;
   const weeks = filter?.weeks;
   const daysKey = filter ? [...filter.days].sort().join(",") : undefined;
   useEffect(() => {
@@ -71,6 +72,8 @@ export function useEventList({ offline: listSaved }: { offline: boolean }) {
   return {
     list,
     filter,
+    /** The filter can be changed. */
+    canFilter: !all && !offline,
     setFilter,
     error,
     offline,

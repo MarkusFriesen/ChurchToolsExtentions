@@ -13,15 +13,15 @@ import HubLink from "./HubLink";
 import PrepareOffline from "./PrepareOffline";
 import SavedMark from "./SavedMark";
 
-/** The upcoming services to open in the song view. */
-export default function LiveEvents() {
+/** The upcoming services to open in the song view; in the offline hub (`hub`) the ones prepared there. */
+export default function LiveEvents({ hub }: { hub: boolean }) {
   const t = useT();
-  const state = useEventList({ offline: true });
+  const state = useEventList({ offline: true, all: hub });
   const { stateOf: offlineStateOf, hubLink, nothingPrepared } = useOfflineCopies();
 
   return (
     <>
-      <Tour name="events" />
+      <Tour name={hub ? "hubEvents" : "events"} />
       <EventList
         title={t.header.sections.live}
         state={state}

@@ -150,3 +150,42 @@ export interface LiveSyncViewChange {
   id: string;
   view: LiveSyncView;
 }
+
+/** A song that plays now without sections in its click track, for the hub page (GET /api/hub/by-hand). */
+export interface ByHandSong {
+  /** Names the run of the click (LiveCue.play). */
+  play: string;
+  title: string;
+}
+
+/** Why a song could not be imported into FreeShow. */
+export type ImportProblem =
+  /** No ChordPro file, only a PDF for example. */
+  | 'noSheet'
+  /** The chord sheet has no words. */
+  | 'noWords'
+  /** FreeShow has a show of this name, but with other words. */
+  | 'nameTaken'
+  /** FreeShow did not answer, or has not made the show. */
+  | 'notCreated'
+  /** The show is there, but not every section has its slide. */
+  | 'incomplete'
+  /** The show would get new slides, but one of them is on the screen. */
+  | 'onScreen'
+  /** The show would get new slides, but the click runs. */
+  | 'clickPlays'
+  /** FreeShow has not taken the new slides. */
+  | 'notUpdated'
+  /** FreeShow has not made the project of the event; the title is that of the project. */
+  | 'noProject';
+
+/** What came of setting up the prepared events in FreeShow (POST /api/hub/freeshow/import). */
+export interface FreeShowImport {
+  /** Titles of the songs that are new in FreeShow. */
+  imported: string[];
+  /** Titles of the songs whose show an earlier import has made, and which have got new slides now. */
+  updated: string[];
+  /** Names of the projects that were made or got songs. */
+  projects: string[];
+  failed: { title: string; problem: ImportProblem }[];
+}

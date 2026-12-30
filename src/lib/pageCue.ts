@@ -62,6 +62,13 @@ export interface StreamedCue extends LiveCue {
   replay?: true;
 }
 
+/**
+ * A song without sections in its click track starts: it is opened, and from then on somebody turns by hand. Only the
+ * cue that starts a run says so for sure.
+ */
+export const startsByHand = ({ start, stop, sections, now, next }: LiveCue): boolean =>
+  start === true && !stop && !sections?.length && !now && !next;
+
 export const CUE_LIMITS = {
   /** The whole message. */
   bytes: 16 * 1024,

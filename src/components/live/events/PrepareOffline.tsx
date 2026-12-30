@@ -6,6 +6,7 @@ import CircularProgress from "@mui/material/CircularProgress";
 import Typography from "@mui/material/Typography";
 import DownloadIcon from "@mui/icons-material/Download";
 import { format } from "date-fns";
+import { tourMark } from "@/lib/client/tourSteps";
 import type { OfflineState } from "@/hooks/live/useOfflineCopies";
 import { useI18n } from "@/i18n/client";
 
@@ -24,6 +25,7 @@ export default function PrepareOffline({ copy, working, error, prepare }: Offlin
       )}
       {problem && <Typography variant="body2" color="error" role="alert">{problem}</Typography>}
       <Button
+        {...tourMark("prepare")}
         size="small"
         onClick={prepare}
         disabled={working}

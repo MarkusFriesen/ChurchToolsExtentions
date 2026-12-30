@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { matchSection, missingSections } from "@/lib/chordpro/sectionNames";
 import {
-  forgetPlan, nextStep, NO_CLICK, RETRY_MS, runAt, takeCue, waitToOpen, type ClickRun, type Sheet,
+  forgetPlan, isByHand, nextStep, NO_CLICK, RETRY_MS, runAt, takeCue, waitToOpen, type ClickRun, type Sheet,
 } from "@/lib/client/clickPlan";
 import { extentsOf, shortestScroll } from "@/lib/client/cueScroll";
 import { findSong } from "@/lib/client/liveSync/positions";
@@ -39,7 +39,7 @@ interface Options {
 export function useClickCues({ on, songs, sheets, strip, group }: Options) {
   const { slotRefs, songIndexRef } = strip;
   const [mismatch, setMismatch] = useState<CueMismatch | null>(null);
-  /** The click plays a song of this setlist. */
+  /** The click plays a song of this setlist and turns its pages. */
   const [running, setRunning] = useState(false);
   const scroll = useCueScroll(strip, group);
   const { stop } = scroll;
@@ -93,10 +93,12 @@ export function useClickCues({ on, songs, sheets, strip, group }: Options) {
   }
 
   /**
-   * A song starts: it comes onto the screen, at the section it starts with. False: not yet, this person has a hand on
-   * the sheet. If they go to another song in the meantime, that is where they want to be.
+   * A song starts: it comes onto the screen, at the section it starts with, or at its top if it has none. False: not
+   * yet, this person has a hand on the sheet. If they go to another song in the meantime, that is where they want to
+   * be.
    */
-  function open(i: number, { play, sections, now, turns }: ClickRun): boolean {
+  function open(i: number, run: ClickRun): boolean {
+    const { play, sections, now, turns } = run;
     const state = ref.current;
     const waiting = state.waiting?.play === play ? state.waiting : { play, song: songIndexRef.current };
     const elsewhere = i !== songIndexRef.current;
@@ -111,6 +113,7 @@ export function useClickCues({ on, songs, sheets, strip, group }: Options) {
     setMismatch(missing.length ? { play, missing } : null);
     const first = now ?? turns[0]?.section;
     if (elsewhere) scroll.scrollTo(i, (first && wayTo(i, first, 0)) ?? 0);
+    else if (isByHand(run) && !scroll.justMoved()) scroll.scrollTo(i, 0);
     return true;
   }
 
@@ -131,7 +134,7 @@ export function useClickCues({ on, songs, sheets, strip, group }: Options) {
     const at = state.clock.at(steadyNow());
     state.run = runAt(state.run, at);
     const i = state.run.song ? findSong(songs, state.run.song) : -1;
-    setRunning(i >= 0);
+    setRunning(i >= 0 && !isByHand(state.run));
     const openIn = openDue(i);
     // in the background a song is opened, but no page turned
     const hidden = document.visibilityState === "hidden";

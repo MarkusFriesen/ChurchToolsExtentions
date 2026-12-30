@@ -28,6 +28,10 @@ function showsNamed(names: ShowName[], titles: string[]): string[] {
   return ids.slice(0, MAX_NAMESAKES);
 }
 
+/** The shows with the title of the song, whatever their words are. */
+export const namesakes = (names: ShowName[], song: LiveSong): string[] =>
+  showsNamed(names, [song.title, ...(song.chordPro ? [sheetOf(song.chordPro.text).title] : [])]);
+
 /**
  * The show with the title of the song, in ChurchTools or in its ChordPro file, that also has words of its chord sheet:
  * rather no slide than another song. Null if there is none, or no chord sheet. Throws if FreeShow does not answer and
@@ -50,4 +54,16 @@ export async function findShow(song: LiveSong, freshMs?: number): Promise<SongSh
   // it may just have been imported
   const again = await showNames(true);
   return again === names ? null : best(again);
+}
+
+/**
+ * The show that stands for a song in the project of its service: the one that the click finds, or without a chord sheet
+ * the only one of its title. Null if there is none.
+ */
+export async function showIdOf(song: LiveSong, freshMs?: number): Promise<string | null> {
+  const found = await findShow(song, freshMs);
+  if (found) return found.showId;
+  if (song.chordProStatus === 'ok' && song.chordPro) return null;
+  const alike = namesakes(await showNames(), song);
+  return alike.length === 1 ? alike[0] : null;
 }

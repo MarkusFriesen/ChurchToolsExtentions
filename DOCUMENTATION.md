@@ -160,7 +160,7 @@ Every page introduces itself the first time a person opens it on a device: two t
 [driver.js](https://driverjs.com). The pages themselves carry no explaining subtitles, so what a control does belongs here.
 
 - *Skip tour* (or Escape) turns it off on all pages. **Settings → Show the tour again**, also in the song view's
-  settings, starts it from the beginning.
+  settings and on the page of the [offline hub](#offline-hub), starts it from the beginning.
 - What a person has seen is kept on the device (IndexedDB, per ChurchTools user), nothing is sent to the server.
 - A step is left out when the thing it points at is not on the screen, e.g. without the permission for it.
 - **Add a step:** mark the element with `{...tourMark("name")}`, add the step to `TOURS` in
@@ -390,7 +390,9 @@ All errors are JSON `{ "error": "<message>" }`. A missing/expired session yields
 | `POST` | `/api/live/events/[id]/offline` | `{}` | `200` `{ id, savedAt, failed }`; saves the event with its chord sheets on the server for the offline hub; `403` no access, `404` no songs |
 | `GET` | `/hub/join` | `?code=&next=` | hub mode only: `303` to `next` (default `/live`) with a session cookie, or to `/login` if the code is wrong |
 | `POST` | `/api/live/cue/[id]` | for ClickTrack's server, with `Authorization: Bearer <CLICKTRACK_CUE_SECRET>` instead of a login: a [cue](#format-of-a-cue), max. 16 KB | `204`; the devices in the event's group get a `cue`, if there are any and it is not [dropped](#who-leads-and-how-fast) (`400` malformed, `401` wrong secret, `404` if the variable is not set, `413` too large). In hub mode also without the secret, with CORS, for a page of `HUB_CUE_ORIGINS` in a browser on the hub computer: `403` for any other origin or device, `404` if the event is not prepared |
-| `GET` | `/api/hub/status` | hub mode only, for a page of `HUB_CUE_ORIGINS` in a browser on the hub computer | `200` `{ ok: true, events: [<ids of the prepared events>], clickTrack?: <HUB_CLICKTRACK_URL>, freeShow: { state, failed, unmatched: [{ event, songs: [<titles>] }] } }` (`state`: `off`, `ok` or `unreachable`; `failed`: slides not shown since the start because FreeShow did not answer; `unmatched`: songs of upcoming events that FreeShow does not have); `403` for any other origin or device |
+| `GET` | `/api/hub/status` | hub mode only, for a page of `HUB_CUE_ORIGINS` in a browser on the hub computer | `200` `{ ok: true, events: [<ids of the prepared events>], clickTrack?: <HUB_CLICKTRACK_URL>, freeShow: { state, failed, unmatched: [{ event, songs: [<titles>] }], services } }` (`state`: `off`, `ok` or `unreachable`; `failed`: slides not shown since the start because FreeShow did not answer; `unmatched`: songs of upcoming events that FreeShow does not have; `services`: `complete` if each event has its project with all songs, `outdated` if shows of an earlier import would get other slides now, else `incomplete`, or `none` without songs); `403` for any other origin or device |
+| `GET` | `/api/hub/by-hand` | hub mode only, for the hub page in a browser on the hub computer | Server-Sent Events: `{ play, title }`, the song that plays now [without sections in its click track](#songs-without-a-click-track), or `null`; right after connecting and with every change. `404` on another device |
+| `POST` | `/api/hub/freeshow/import` | hub mode with `HUB_FREESHOW_URL` only, `{}` from the hub page in a browser on the hub computer | `200` `{ imported: [<titles>], updated: [<titles>], projects: [<names>], failed: [{ title, problem }] }`; makes a project in FreeShow for each upcoming prepared event, with all its songs, and a show for each song that it does not have, and new slides in shows of an earlier import that would get others now (`updated`; `projects`: those that are new or got songs; `problem`: `noSheet`, `noWords`, `nameTaken`, `notCreated`, `incomplete`, `onScreen` or `clickPlays` (not updated now), `notUpdated`, or `noProject` with the name of the project as `title`); a second request meanwhile gets the same answer. `403` for another origin, `404` on another device or without FreeShow, `415` if it is not JSON, `502` if FreeShow does not answer |
 | `GET` | `/api/chordpro` | `?q=` | `200` `{ items, total, fetchedAt }`: the first 100 ChordPro files the user may edit, from the last ChurchTools listing |
 | `GET` | `/api/chordpro/file` | `?song=&arrangement=&name=` | `200` the file's text and `version`; `403` without *edit songcategory* for its category, `404` if it is gone |
 | `PUT` | `/api/chordpro/file` | `{ songId, arrangementId, name, text, version, overwrite? }` | `200` `{ version, warning }`; replaces the file in ChurchTools; `409` if it changed since `version` and `overwrite` is not set |
@@ -469,6 +471,7 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     │   │   ├── files/                 #   file list (virtualized, grouped by status)
     │   │   └── options/               #   options dialog
     │   ├── chordpro/                  # chord sheet editor
+    │   ├── hub/                       # offline hub: its page (joining, connections, prepared events), the join form
     │   └── tour/                      # the tour for new users: provider, restart button, driver.js and its look
     ├── hooks/                         # state and behavior of the components, one hook per file
     │   ├── live/                      #   page turning, gestures, keys, text size, page sync
@@ -506,7 +509,7 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     │       ├── cueRoom.ts             # page cues of one event: cueLead in front of cueMemory
     │       ├── cueMemory.ts, lastCue.ts # page cues: passes them on; sender gone; what a device that joins gets
     │       ├── hub/                   # offline hub: prepared events, pairing code, who is on the computer itself
-    │       │   └── freeshow/          #   slides in FreeShow: its API, finding show and slide, timing
+    │       │   └── freeshow/          #   slides in FreeShow: its API, finding show and slide, timing, importing songs
     │       ├── mappers.ts             # ChurchTools payloads -> shared types
     │       ├── download.ts            # URL validation, cookie-aware downloads, file names, attachment responses
     │       ├── pdf.ts                 # PDF check and merge
@@ -633,7 +636,7 @@ in ClickTrack. The body is a JSON object of at most 16 KB:
 | `play` | required | names one run of the click, from Play (or a queued song taking over) to its end: 1-40 of `a-z 0-9 -` |
 | `seq` | required | number of the cue within the run, counting up from 1, up to 1,000,000,000 |
 | `sender` | server to server | ChurchTools id of the person signed in to ClickTrack, added by its server; missing: 0. Not passed on to the devices |
-| `start`, `sections` | optional | `true`, and the names of the song's sections, in order: `{ kind, n? }`, at most 200; empty: the click has no sections. In the first cue of a run, and in later ones if ClickTrack repeats it; a device opens the song once per run |
+| `start`, `sections` | optional | `true`, and the names of the song's sections, in order: `{ kind, n? }`, at most 200; empty: the click has no sections, the song is opened at its top and [turned by hand](#songs-without-a-click-track). In the first cue of a run, and in later ones if ClickTrack repeats it; a device opens the song once per run |
 | `now` | optional | the section that sounds: `{ kind, n?, index }`; missing during the count-in |
 | `next` | optional | the section that comes next: `{ kind, n?, index, inMs }`; missing when nothing is known to follow |
 | `ahead` | optional | the plan: the sections after `next`, as `{ kind, n?, index, inMs }`, at most 64, each later than the one before. Only counts together with `next`, and not in a `stop` |
@@ -694,8 +697,9 @@ herunterladen*). It then says since when it is ready; download again after chang
 plus `HUB_MODE=offline`. `HOSTNAME` must be unset or `0.0.0.0`. Open <http://localhost:3000/hub> on the computer (it also
 prints the addresses when it starts). If the firewall asks, allow Node.js in private networks.
 
-**3. Join.** Scan the QR code of the hub page with the iPad's camera, or open the address and type the pairing code. The
-iPad stays joined for `SESSION_TTL_DAYS`, also when the hub restarts with a new code. Open the event and switch on
+**3. Join.** Connect the iPad to the same Wi-Fi as the computer and scan the QR code of the hub page with its camera, or
+open the address and type the pairing code. If a device cannot open it, try one under *Other addresses* on the hub page.
+The iPad stays joined for `SESSION_TTL_DAYS`, also when the hub restarts with a new code. Open the event and switch on
 **Sync pages** once on each device; this is what makes it follow page turns and the click track.
 
 Good to know:
@@ -710,17 +714,42 @@ Good to know:
   in the church Wi-Fi, e.g. `http://192.168.1.20:3000`. The Live list then has **Hub at church** at the top (German:
   *Hub in der Gemeinde*): the address as a link and as a QR code for another device. A device that has seen it once
   keeps it, so the entry is also there when the installed app is opened at church without internet. It is a link only,
-  the app does not switch over; the pairing code is not part of it.
+  the app does not switch over; the pairing code is not part of it. The hub asks for it the first time; the hub page on
+  the computer shows it.
 - Downloads, settings and editing need ChurchTools and are switched off. Key choices stay on each device.
 - **Security**: the hub page and the code are shown only to a browser on the computer itself (by the address of the
   connection, not by `X-Forwarded-For`), so do not put a reverse proxy in front of it. Plain http can be read by others
   in the same Wi-Fi. To make all devices join again, change `SESSION_SECRET`.
 - **Page cues** need no internet either: set `HUB_CUE_ORIGINS` to the address of ClickTrack (e.g.
   `https://click.example.org`) and open ClickTrack in a browser on the hub computer. Its page then sends the cues
-  straight to `http://localhost`. The hub page shows whether this is on and when the last cue arrived. Use Chrome or
+  straight to `http://localhost`. The hub page shows when the last cue arrived. Use Chrome or
   Edge, and allow access to the local network if the browser asks; Safari may block calls from an https page to
   `http://localhost`. The way through ClickTrack's server with `CLICKTRACK_CUE_SECRET` works only if that server
   reaches the hub.
+
+### What the hub page says
+
+The page shows states only; this is what they mean and what to do. It updates itself every few seconds.
+
+| Where | State | Meaning, what to do |
+|---|---|---|
+| Joining | No network | The computer is not connected. Connect it to the Wi-Fi or router; the QR code then appears by itself. |
+| Click cues | Off | ClickTrack may not turn the pages: set `HUB_CUE_ORIGINS` to its address, or `CLICKTRACK_CUE_SECRET`. |
+| | No cue yet | It may, but no cue has arrived since the start of the hub. |
+| | Last cue at … | The time of the last cue. |
+| Drummer’s phone | Off | Start ClickTrack in hub mode and set `HUB_CLICKTRACK_URL` ([below](#click-on-the-drummers-phone)). |
+| | Not answering | Nothing answers at `HUB_CLICKTRACK_URL`: is ClickTrack running there, in hub mode? |
+| | Cannot turn pages: secret missing | Set `CLICKTRACK_CUE_SECRET` here and the same value as `EVENTSONG_CUE_SECRET` in ClickTrack. |
+| Slides in FreeShow | Off | Set `HUB_FREESHOW_URL` ([below](#slides-in-freeshow)). |
+| | Not answering | Is FreeShow running, with the API switched on in *Settings → Connections*? |
+| | … slides not shown | So many since the start of the hub, because FreeShow did not answer. |
+| Notifications | Off | Click **Switch on notifications** and allow them in the browser ([below](#songs-without-a-click-track)). |
+| | Blocked in the browser | Allow notifications for this page in the site settings of the browser. |
+| At the top | No click track: turn by hand | [This song](#songs-without-a-click-track) plays now, and nothing turns by itself. |
+| Prepared events | No upcoming event prepared | Start the app without `HUB_MODE` while online, sign in and prepare one (step 1 above). |
+| | … chord sheets missing | They could not be loaded. Download the event again in the same way. |
+| | Click tracks missing | Open the event in ClickTrack on this computer while it is online ([below](#click-on-the-drummers-phone)). |
+| | Not in FreeShow: … | **Set up the service in FreeShow** makes shows for these songs. |
 
 ### Click on the drummer's phone
 
@@ -738,16 +767,45 @@ from the internet may not call a computer in the Wi-Fi, so the hub computer serv
 
 The phone must stay in the Wi-Fi to turn the pages; the click itself keeps running without it.
 
+### Songs without a click track
+
+A song whose click track has only tempo and meter, no sections, starts like any other: the devices with *Sync pages* on
+open it at the top, and FreeShow opens its show at the first slide. After that nobody knows where the song is, so pages
+and slides are turned by hand; one that somebody turns on a device in the group is followed as always.
+
+While such a song plays, the hub page on the computer says so at the top. With **Switch on notifications** it also
+raises one notification of Windows or macOS each time such a song starts. For that the hub page has to be open in the
+browser, also in the background, and the system must allow the browser to notify (on Windows not in *Do not disturb*). The
+browser remembers the permission, for `http://localhost` and `http://127.0.0.1` separately.
+
 ### Slides in FreeShow
 
 [FreeShow](https://freeshow.app) on the hub computer can show the slide of each section on the projector, moved by the
 same cues as the chord sheets:
 
 1. In FreeShow, switch on *Settings → Connections → API (WebSocket/REST)*.
-2. Import the songs into FreeShow **from the same ChordPro files** as in ChurchTools. The name of the show must be the
-   title of the song in ChurchTools or the `{title}` in its ChordPro file; capital letters, accents and punctuation do
-   not matter.
-3. **Close FreeShow's ports to the network.** Its API has no password: without this step every device in the same Wi-Fi
+2. Start the hub with `HUB_FREESHOW_URL=http://localhost:5506`. The hub page says whether FreeShow answers, and which
+   songs of the prepared events it does not have.
+3. On the hub page, click **Set up the service in FreeShow**. Every prepared event becomes a project, named after its date
+   and name ("2027-01-03 Gottesdienst"), with all songs in the order of the setlist: those that FreeShow has, and new
+   shows for the others. FreeShow then has this project open. Save there (Ctrl+S).
+   - A new show has the title of the song in ChurchTools and the words of its chord sheet, without chords, on slides of at
+     most four rows. A line of more than 30 letters, which would not fit across the screen, is broken into two or three
+     rows, rather after a comma than elsewhere, and its rows stay together. A section gets as few slides as possible,
+     which are as equal as possible; all of them are in its group.
+   - Click it again after changes: it adds what is missing, and gives a show that an earlier import has made the slides it
+     would get today, in the same show. Only slides with the words of the chord sheet, section by section, count as
+     such: one that somebody has changed (words, order, look of single slides, media, actions, notes, layouts) stays as
+     it is. Slides that were only divided differently by hand do not. Nothing is changed in a show on the screen, or while
+     the click runs. Save afterwards (Ctrl+S). Other projects and the order in the project stay as they are, too. A new song gets its place after the song before it, a show that FreeShow had goes to the
+     end. A show that was deleted leaves its entry in the project: to import all songs anew, delete the project, too.
+   - The page names the songs that are left out: without a ChordPro file, or if a show has the title of the song but other
+     words. A song without a ChordPro file is in the project if FreeShow has exactly one show of its title.
+
+   Or import the songs by hand in FreeShow, **from the same ChordPro files** as in ChurchTools. The name of the show must
+   be the title of the song in ChurchTools or the `{title}` in its ChordPro file; capital letters, accents and
+   punctuation do not matter.
+4. **Close FreeShow's ports to the network.** Its API has no password: without this step every device in the same Wi-Fi
    can change what is on the projector. The hub needs the ports only on the computer itself, which stays possible.
    - Windows, in a command prompt or PowerShell opened *as administrator*, once:
 
@@ -766,20 +824,26 @@ same cues as the chord sheets:
      macOS does not switch this filter on by itself: repeat the second line after each restart, and both after an update
      of macOS that has reset the file.
    - To check, open `http://<address of the computer>:5506` on an iPad: it must not answer.
-4. Start the hub with `HUB_FREESHOW_URL=http://localhost:5506`. The hub page says whether FreeShow answers, and which
-   songs of the prepared events it does not have.
 
 - A song that starts shows its first section at once, every further slide comes one second before the section's first
   click (`HUB_FREESHOW_LEAD_MS`). When the click stops, the slide stays.
+- A song [without sections](#songs-without-a-click-track) shows its first slide. If it has no ChordPro file, that is the only
+  show of its title.
+- With its start a song is also opened in FreeShow's own window, so that the operator sees all its slides.
+- **A section with several slides** is turned by the click, too: its slides are the one found for it and those after it
+  whose words are all in the section. Each gets as much of its time as it has of its letters, with the same lead; this
+  is an estimate, as the click does not know when which word is sung. While the length of a section is not known (the last one of the song, or one that repeats
+  until somebody goes on), only its first slide comes, and the others are turned by hand.
+- Turning slides of the song by hand is always possible. Within a section the click never goes back behind the slide on
+  the screen, and leaves another section of the song alone until the next section starts.
 - **Whoever takes the projector keeps it**: when somebody puts another show on the output during a song, or clears it,
   the click changes no slide any more until the next song starts, which takes the projector again.
 - **The words decide, not the names of the slides**: the section is looked up in the chord sheet, then the slide that
   starts with the same words. Of several (a repeated chorus) the next one after the current slide is taken.
-- A section without words (intro, instrumental) moves the slides only if the show has exactly one slide for each section
-  of the sheet.
+- A section without words (intro, instrumental) moves the slides only if the show has the slides of each section of the
+  sheet in the same order, as an imported one has, or exactly one slide for each section.
 - **Rather nothing than something wrong**: without a show of that title with words of the chord sheet, or without a slide
-  for the section, the slide stays as it is. FreeShow starts a new slide at every empty line; if a section has several,
-  the click shows the first, and the others are turned by hand.
+  for the section, the slide stays as it is.
 - FreeShow never delays the iPads. If it does not answer, its slide is skipped and the next section tries again.
 - Slides that are changed or moved in FreeShow while a song plays count from the next section on, if they were changed
   at least about three seconds before it.

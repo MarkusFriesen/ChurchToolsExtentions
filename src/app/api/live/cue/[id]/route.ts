@@ -1,6 +1,7 @@
-import { CUE_LIMITS } from '@/lib/pageCue';
+import { CUE_LIMITS, type StreamedCue } from '@/lib/pageCue';
 import { getCueSecret, getHubCueOrigins, isHubMode } from '@/lib/server/config';
 import { HttpError, readJsonObject } from '@/lib/server/http';
+import { byHand } from '@/lib/server/hub/byHand';
 import { handleCrossOrigin, noteCue, preflight, requireClickTrackPage } from '@/lib/server/hub/clickTrack';
 import { forwardCue } from '@/lib/server/hub/freeshow/forward';
 import { readSnapshot } from '@/lib/server/hub/snapshots';
@@ -38,9 +39,14 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     // the hub keeps the cue of a prepared event even if no device listens yet
     const keep = fromPage || (isHubMode() && (await readSnapshot(eventId)) !== null);
     const { cue, sender } = parseCue(await readJsonObject(request, CUE_LIMITS.bytes));
-    const counts = publishCue(eventId, cue, sender, keep, keep ? (stop) => forwardCue(eventId, stop) : undefined);
+    /** The rest of what the hub computer does with a cue. */
+    const pass = (counted: StreamedCue) => {
+      forwardCue(eventId, counted);
+      byHand.take(eventId, counted);
+    };
+    const counts = publishCue(eventId, cue, sender, keep, keep ? pass : undefined);
     if (isHubMode()) noteCue();
-    if (keep && counts) forwardCue(eventId, cue);
+    if (keep && counts) pass(cue);
     return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
   });
 }

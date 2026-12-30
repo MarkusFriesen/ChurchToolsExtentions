@@ -2,6 +2,7 @@ import { chordEditor } from "./chordEditor";
 import { common } from "./common";
 import { download } from "./download";
 import { header } from "./header";
+import { hub } from "./hub";
 import { live } from "./live";
 import { settings } from "./settings";
 
@@ -36,6 +37,43 @@ export const tour = {
     events: {
       open: { title: "Choose an event", text: "Open it once while online. After that it also opens without a network." },
       filter: { title: "Days and weeks", text: "Choose which weekdays are listed, and how many weeks ahead." },
+      prepare: { title: hub.prepare.download, text: "Saves the event on this computer, for a church without internet." },
+      hubLink: {
+        title: hub.link.button,
+        text: "Brings the songs to this device there without internet, in the church Wi-Fi. The computer shows the pairing code.",
+      },
+    },
+    /** Live in the offline hub. */
+    hubEvents: {
+      open: {
+        title: "Choose an event",
+        text: `Switch on “${live.settings.syncPages}” in it. Then this device turns pages with the others and the click.`,
+      },
+    },
+    /** The hub's own page on its computer. */
+    hub: {
+      join: {
+        title: "Connect the song lyrics",
+        text: "Use the same Wi-Fi as this computer, then scan the QR code with the camera. Or open the address and enter the code.",
+      },
+      addresses: { title: hub.page.otherAddresses, text: "If a device cannot open the first one." },
+      phone: {
+        title: hub.page.phone,
+        text: "The device that scans this code plays the click and turns the pages for everyone. Open the event here in ClickTrack before, while online.",
+      },
+      connections: { title: hub.page.connections.label, text: "Whether click signals, ClickTrack and FreeShow are there. “Off” means not set up." },
+      freeShow: {
+        title: hub.page.connections.freeShow,
+        text: `“${hub.page.importing.button}” makes a project with all songs for every event. Save in FreeShow afterwards (Ctrl+S).`,
+      },
+      notifications: {
+        title: hub.page.byHand.notifications,
+        text: "Tell you when a song without a click track starts and you turn by hand. Keep this page open for them.",
+      },
+      events: {
+        title: hub.page.events,
+        text: `They come from ${header.sections.live}: choose “${hub.prepare.download}” there while online, before the hub starts.`,
+      },
     },
     setlist: {
       swipe: {

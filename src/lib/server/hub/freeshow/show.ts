@@ -13,6 +13,17 @@ export function readShowNames(data: unknown): ShowName[] {
   return Object.entries(data).flatMap(([id, show]) => (isObject(show) ? [{ id, name: str(show.name) }] : []));
 }
 
+/** A project: what is planned for a service. `shows`: the ids of its items, in order. */
+export interface Project { id: string; name: string; shows: string[] }
+
+/** The answer to `get_projects`. */
+export function readProjects(data: unknown): Project[] {
+  if (!isObject(data)) return [];
+  return Object.entries(data).flatMap(([id, project]) => (isObject(project) && project.deleted !== true
+    ? [{ id, name: str(project.name), shows: asArray(project.shows).map((item) => str(item.id)) }]
+    : []));
+}
+
 /** A ChordPro directive that FreeShow's import has left in the text, e.g. "{eov}". */
 const DIRECTIVE = /^\s*\{.*\}\s*$/;
 

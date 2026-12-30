@@ -7,7 +7,7 @@ import type {
   Song,
   SongBeamerExportRequest,
 } from "@/lib/types";
-import type { LiveEvent, LiveSetlist, OfflineCopies, OfflineCopy } from "@/lib/liveTypes";
+import type { FreeShowImport, LiveEvent, LiveSetlist, OfflineCopies, OfflineCopy } from "@/lib/liveTypes";
 import { clearSavedSetlists } from "@/lib/client/liveStore";
 import { getClientMessages } from "@/i18n/client";
 
@@ -157,6 +157,11 @@ export function fetchOfflineCopies(signal?: AbortSignal): Promise<OfflineCopies>
 /** Saves an event there with all its chord sheets. */
 export function prepareOffline(eventId: number): Promise<OfflineCopy> {
   return requestJson<OfflineCopy>(`/api/live/events/${eventId}/offline`, postJson({}));
+}
+
+/** On the hub computer: sets up the prepared events in FreeShow, with the songs that it does not have. */
+export function importIntoFreeShow(): Promise<FreeShowImport> {
+  return requestJson<FreeShowImport>("/api/hub/freeshow/import", postJson({}));
 }
 
 /**

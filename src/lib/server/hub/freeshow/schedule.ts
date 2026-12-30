@@ -2,7 +2,7 @@
 // as on the devices (src/hooks/live/useClickCues.ts).
 
 import { NO_ORDER, orderCue, type RunOrder } from '@/lib/clickRuns';
-import type { CueSection, StreamedCue } from '@/lib/pageCue';
+import { startsByHand, type PlayedSection, type StreamedCue } from '@/lib/pageCue';
 
 export interface Run extends RunOrder {
   /** Section that sounds, by its place in the track. */
@@ -16,9 +16,11 @@ export const NO_RUN: Run = { ...NO_ORDER, now: -1, shown: -1 };
 export interface Step {
   run: Run;
   /** Show this section at once. `opens`: the song starts with it, wherever its slides were left before. */
-  show?: { section: CueSection; opens: boolean };
+  show?: { section: PlayedSection; opens: boolean };
   /** Show the next section in `inMs`. */
-  later?: { section: CueSection; index: number; inMs: number; opens: boolean };
+  later?: { section: PlayedSection; inMs: number; opens: boolean };
+  /** A song without sections starts: show its first slide. Nothing is planned after it. */
+  first?: true;
   /** The cue is not about the run that leads: what is planned stays. Otherwise it is off with every step. */
   keep?: true;
   /** The click has stopped: the slide stays as it is. */
@@ -34,6 +36,7 @@ export function nextStep(before: Run, cue: StreamedCue, leadMs: number): Step | 
   const newRun = cue.play !== before.play;
   const run: Run = { ...(newRun ? NO_RUN : before), ...taken.order };
   if (cue.stop) return { run, stop: true };
+  if (newRun && startsByHand(cue)) return { run, first: true };
 
   const step: Step = { run };
   const opens = newRun && cue.start === true;
@@ -51,7 +54,7 @@ export function nextStep(before: Run, cue: StreamedCue, leadMs: number): Step | 
     run.shown = next.index;
   } else if (run.shown !== next.index) {
     run.shown = -1;
-    step.later = { section: next, index: next.index, inMs: Math.max(0, wait), opens: opens && !step.show };
+    step.later = { section: next, inMs: Math.max(0, wait), opens: opens && !step.show };
   }
   return step;
 }

@@ -51,6 +51,7 @@ export const server: typeof en = {
 
   // --- song store and access ---
   noSongViewPermission: "Du hast in ChurchTools keine Berechtigung, Lieder zu sehen.",
+  freeShowUnreachable: "FreeShow antwortet nicht",
   foreignOrigin: "Anfrage von fremder Herkunft abgelehnt",
   invalidSong: "ChurchTools hat kein gültiges Lied geliefert",
   invalidStatusFilter: "Ungültiger Status-Filter",

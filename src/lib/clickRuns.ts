@@ -32,7 +32,7 @@ export const rememberRun = (runs: readonly string[], run: string): string[] =>
   [...runs.filter((r) => r !== run), run].slice(-REMEMBERED_RUNS);
 
 /** A run leads and has not stopped. */
-const isRunning = ({ play, lost, over }: RunOrder) => play !== '' && !lost && !over.includes(play);
+export const isRunning = ({ play, lost, over }: RunOrder) => play !== '' && !lost && !over.includes(play);
 
 /**
  * The order after a cue; null if the cue does not count. `leads`: it is about the run that leads (now); otherwise only

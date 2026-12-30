@@ -1,54 +1,7 @@
 import assert from 'node:assert/strict';
-import { mock, test, type TestContext } from 'node:test';
-import type { StreamedCue } from '@/lib/pageCue';
-import { Forwarder } from '@/lib/server/hub/freeshow/forwarder';
-import { aim, type Projector, type Screen, type Target } from '@/lib/server/hub/freeshow/projector';
-
-const section = (index: number) => ({ kind: 'verse', n: index + 1, index }) as const;
-const next = (index: number, inMs: number) => ({ ...section(index), inMs });
-const cue = (seq: number, more: Partial<StreamedCue> = {}, play = 'a'): StreamedCue =>
-  ({ songId: 1, arrangementId: 1, position: 1, play, seq, ...more });
-
-/** Lets everything run that waits for nothing but promises. */
-const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
-
-/** FreeShow with one show per run: verse n is slide n - 1. */
-function setup(t: TestContext) {
-  mock.timers.enable({ apis: ['setTimeout'] });
-  t.after(() => mock.timers.reset());
-  const state = {
-    screen: { showId: 'other', index: 3 } as Screen,
-    without: [] as number[],
-    down: false,
-    failed: 0,
-    selected: [] as string[],
-    /** FreeShow answers only after this. */
-    gate: Promise.resolve(),
-  };
-  const forwarder = new Forwarder({
-    find: async ({ cue: { play }, section: { n = 0 } }): Promise<Target | null> =>
-      (state.without.includes(n - 1) ? null : { showId: play, found: [n - 1] }),
-    screen: async () => {
-      await state.gate;
-      if (state.down) throw new Error('down');
-      return state.screen;
-    },
-    select: async (showId, index) => {
-      state.selected.push(`${showId}${index}`);
-      state.screen = { showId, index };
-    },
-    failed: () => { state.failed++; },
-  });
-  const take = async (c: StreamedCue) => { forwarder.take(1, c, 1000); await settle(); };
-  const tick = async (ms: number) => { mock.timers.tick(ms); await settle(); };
-  /** FreeShow answers only when the returned function is called. */
-  const hold = () => {
-    let open = () => {};
-    state.gate = new Promise((resolve) => { open = resolve; });
-    return async () => { open(); await settle(); };
-  };
-  return { state, take, tick, hold };
-}
+import { mock, test } from 'node:test';
+import { aim, type Projector } from '@/lib/server/hub/freeshow/projector';
+import { cue, next, section, setup } from './fakeProjector';
 
 test('the song takes the projector and goes on by its times', async (t) => {
   const { state, take, tick } = setup(t);
@@ -172,8 +125,73 @@ test('a hub that starts in the middle of a song goes on only if the song is on t
 
 test('aim: the slide that is there already is not selected again; a repeated one goes on from the screen', () => {
   const following: Projector = { state: 'following' };
-  const target = { showId: 'a', found: [2, 4] };
-  assert.equal(aim(following, { showId: 'a', index: 2 }, { showId: 'a', found: [2] }, false).select, null);
+  const target = { showId: 'a', found: [{ at: 2, letters: [9] }, { at: 4, letters: [9] }] };
+  assert.equal(aim(following, { showId: 'a', index: 2 }, { showId: 'a', found: target.found.slice(0, 1) }, false).select, null);
   assert.equal(aim(following, { showId: 'a', index: 3 }, target, false).select, 4);
   assert.equal(aim({ state: 'opening' }, { showId: 'a', index: 3 }, target, true).select, 2);
+});
+
+test('the song is opened in the window of FreeShow once, also if it starts with an intro without slide', async (t) => {
+  const { state, take } = setup(t);
+  state.without = [0];
+  await take(cue(1, { start: true, now: section(0) }));
+  assert.deepEqual([state.opened, state.selected], [['a'], []]);
+  await take(cue(2, { now: section(1) }));
+  await take(cue(3, { now: section(2) }));
+  assert.deepEqual(state.opened, ['a']);
+  await take(cue(1, { start: true, now: section(1) }, 'b'));
+  assert.deepEqual(state.opened, ['a', 'b']);
+});
+
+test('a hub that starts in the middle of a song opens nothing', async (t) => {
+  const { state, take } = setup(t);
+  state.screen = { showId: 'a', index: 0 };
+  await take(cue(7, { now: section(1) }));
+  assert.deepEqual(state.opened, []);
+});
+
+test('a song without sections: its show is opened at the first slide, and nothing is turned after that', async (t) => {
+  const { state, take, tick } = setup(t);
+  await take(cue(1, { start: true, sections: [], aliveMs: 4000 }));
+  assert.deepEqual([state.selected, state.opened], [['a0'], ['a']]);
+  state.screen = { showId: 'a', index: 2 }; // turned by hand
+  for (const seq of [2, 3, 4]) {
+    await tick(4000);
+    await take(cue(seq, { aliveMs: 4000 }));
+  }
+  await take(cue(5, { stop: true }));
+  await tick(60_000);
+  assert.deepEqual([state.selected, state.opened], [['a0'], ['a']]);
+  assert.deepEqual(state.screen, { showId: 'a', index: 2 });
+  // the next song goes by its sections again
+  await take(cue(1, { start: true, sections: [section(1)], now: section(1) }, 'b'));
+  assert.deepEqual(state.selected, ['a0', 'b1']);
+});
+
+test('a song without sections leaves the projector to whoever takes it', async (t) => {
+  const { state, take, tick } = setup(t);
+  await take(cue(1, { start: true, sections: [], aliveMs: 4000 }));
+  state.screen = null;
+  await tick(4000);
+  await take(cue(2, { aliveMs: 4000 }));
+  assert.deepEqual([state.selected, state.screen], [['a0'], null]);
+});
+
+test('a song without sections: when FreeShow did not answer, its next cue tries again', async (t) => {
+  const { state, take } = setup(t);
+  state.down = true;
+  await take(cue(1, { start: true, sections: [], aliveMs: 4000 }));
+  await take(cue(2, { aliveMs: 4000 }));
+  assert.deepEqual([state.selected, state.failed], [[], 1]);
+  state.down = false;
+  await take(cue(3, { aliveMs: 4000 }));
+  await take(cue(4, { aliveMs: 4000 }));
+  assert.deepEqual([state.selected, state.failed], [['a0'], 1]);
+});
+
+test('a song without sections whose start was lost does not take the projector', async (t) => {
+  const { state, take } = setup(t);
+  await take(cue(1, { start: true, sections: [section(0)], now: section(0) }));
+  await take(cue(2, { aliveMs: 4000 }, 'b'));
+  assert.deepEqual(state.selected, ['a0']);
 });

@@ -10,6 +10,8 @@ export interface PreparedEvent {
   event: LiveEvent;
   copy: OfflineCopy;
   devices: number;
+  /** ClickTrack on this computer does not have its click tracks. */
+  withoutTracks: boolean;
   /** Titles of the songs that FreeShow does not have. */
   withoutSlides: string[];
 }
@@ -18,10 +20,10 @@ export interface PreparedEvent {
 export default function PreparedEvents({ events, locale }: { events: PreparedEvent[]; locale: Locale }) {
   const { hub: { page: t, prepare }, live, events: list } = messages[locale];
   const date = (iso: string, pattern: string) => format(new Date(iso), pattern, { locale: locale === "de" ? de : enGB });
-  if (!events.length) return <Typography color="text.secondary">{t.noEvents}</Typography>;
+  if (!events.length) return <Typography>{t.noEvents}</Typography>;
   return (
     <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0 }}>
-      {events.map(({ event, copy, devices, withoutSlides }) => (
+      {events.map(({ event, copy, devices, withoutTracks, withoutSlides }) => (
         <Box component="li" key={event.id} sx={{ py: 1.5, borderTop: "1px solid", borderColor: "divider" }}>
           <Typography component="a" href={`/live?event=${event.id}`} sx={{ fontWeight: 700, color: "primary.main" }}>
             {event.name || list.unnamed}
@@ -35,8 +37,9 @@ export default function PreparedEvents({ events, locale }: { events: PreparedEve
             ].join(" · ")}
           </Typography>
           {copy.failed > 0 && <Typography variant="body2" color="error">{prepare.failed(copy.failed)}</Typography>}
+          {withoutTracks && <Typography variant="body2" color="error">{t.noTracks}</Typography>}
           {withoutSlides.length > 0 && (
-            <Typography variant="body2" color="error">{t.freeShow.unmatched(withoutSlides.join(", "))}</Typography>
+            <Typography variant="body2" color="error">{t.noSlides(withoutSlides.join(", "))}</Typography>
           )}
         </Box>
       ))}

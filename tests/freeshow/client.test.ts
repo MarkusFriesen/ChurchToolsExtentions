@@ -88,9 +88,9 @@ test('a chord sheet is parsed once, and matched once with the same slides', asyn
   const match = matchOf(sections, slides);
   assert.equal(matchOf(sections, slides), match);
   assert.equal(match.shared, 2);
-  assert.deepEqual(match.slidesFor({ kind: 'chorus' }), [1]);
+  assert.deepEqual(match.slidesFor({ kind: 'chorus' }).map(({ at }) => at), [1]);
   assert.equal(match.slidesFor({ kind: 'chorus' }), match.slidesFor({ kind: 'chorus' }));
-  assert.deepEqual(match.slidesFor({ kind: 'verse', n: 1 }), [0]);
+  assert.deepEqual(match.slidesFor({ kind: 'verse', n: 1 }).map(({ at }) => at), [0]);
   assert.notEqual(matchOf(sections, [[CHORUS], [VERSE]]), match);
 });
 
@@ -109,5 +109,5 @@ test('a song finds its show, and the same match until the slides change', async 
   now += 5000;
   await findShow(song);
   await settle();
-  assert.deepEqual((await findShow(song))?.match.slidesFor({ kind: 'chorus' }), [0]);
+  assert.deepEqual((await findShow(song))?.match.slidesFor({ kind: 'chorus' }).map(({ at }) => at), [0]);
 });

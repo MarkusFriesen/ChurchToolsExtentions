@@ -4,7 +4,7 @@
 
 import type { CueSection } from '@/lib/pageCue';
 import { parseChordPro, type SongSection } from '@/lib/chordpro/parse';
-import { sharedSections, slidesFor } from './match';
+import { sharedSections, slidesFor, type Stretch } from './match';
 import type { Slide } from './show';
 
 export interface Sheet { title: string; sections: SongSection[] }
@@ -28,7 +28,7 @@ export interface Match {
   /** See sharedSections. */
   shared: number;
   /** See slidesFor (match.ts). */
-  slidesFor: (cue: CueSection) => readonly number[];
+  slidesFor: (cue: CueSection) => readonly Stretch[];
 }
 
 const matches = new WeakMap<Slide[], WeakMap<SongSection[], Match>>();
@@ -39,7 +39,7 @@ export function matchOf(sheet: SongSection[], slides: Slide[]): Match {
   matches.set(slides, bySheet);
   let match = bySheet.get(sheet);
   if (!match) {
-    const found = new Map<string, readonly number[]>();
+    const found = new Map<string, readonly Stretch[]>();
     match = {
       shared: sharedSections(sheet, slides),
       slidesFor: (cue) => {

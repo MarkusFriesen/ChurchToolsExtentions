@@ -19,8 +19,7 @@ export default function JoinCard({ returnPath, problem }: JoinCardProps) {
   const { hub: { join: t } } = useT();
   return (
     <Paper component="form" action="/hub/join" method="get" variant="outlined" sx={{ p: 3, width: "100%", maxWidth: 400 }}>
-      <Typography variant="h5" component="h1" sx={{ mb: 1 }}>{t.title}</Typography>
-      <Typography color="text.secondary" sx={{ mb: 2 }}>{t.intro}</Typography>
+      <Typography variant="h5" component="h1" sx={{ mb: 2 }}>{t.title}</Typography>
       {problem && (
         <Alert severity="error" sx={{ mb: 2 }}>{problem === "code" ? t.wrongCode : t.tooManyAttempts}</Alert>
       )}

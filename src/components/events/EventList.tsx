@@ -32,7 +32,7 @@ interface EventListProps {
 /** The upcoming events with songs and the filter for them: the same on the download page and in Live. */
 export default function EventList({ title, state, component, action, emptyText, notices, children }: EventListProps) {
   const { t: { events: t }, dateLocale } = useI18n();
-  const { list, filter, setFilter, error, offline, loading, showSaved } = state;
+  const { list, filter, canFilter, setFilter, error, offline, loading, showSaved } = state;
   const [filterOpen, setFilterOpen] = useState(false);
   const empty = !loading && !(error && showSaved) && list.length === 0;
 
@@ -43,7 +43,7 @@ export default function EventList({ title, state, component, action, emptyText, 
           {title}
         </Typography>
         {action}
-        {filter && !offline && (
+        {filter && canFilter && (
           <Button
             {...tourMark("filter")}
             variant="outlined"
@@ -70,7 +70,7 @@ export default function EventList({ title, state, component, action, emptyText, 
           <Typography color="text.secondary">
             {offline ? t.emptyOffline : emptyText ?? t.empty(filter?.weeks ?? DEFAULT_FILTER.weeks)}
           </Typography>
-          {!offline && !emptyText && (
+          {canFilter && !emptyText && (
             <Button variant="outlined" startIcon={<FilterListIcon />} onClick={() => setFilterOpen(true)} sx={{ mt: 1.5 }}>
               {t.changeFilter}
             </Button>

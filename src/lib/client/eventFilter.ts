@@ -9,6 +9,8 @@ export interface EventFilter { days: number[]; weeks: number }
 export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 export const DEFAULT_FILTER: EventFilter = { days: ALL_DAYS, weeks: 4 };
 export const WEEK_CHOICES = [1, 2, 3, 4, 6, 8];
+/** The offline hub has only the few events prepared for it: all of them are listed. */
+export const EVERYTHING: EventFilter = { days: ALL_DAYS, weeks: Math.max(...WEEK_CHOICES) };
 export const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // Monday first
 
 /** An event leaves the list this long after it ended. */

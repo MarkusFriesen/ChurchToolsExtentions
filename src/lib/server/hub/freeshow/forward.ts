@@ -5,17 +5,23 @@ import type { StreamedCue } from '@/lib/pageCue';
 import { findSong } from '@/lib/client/liveSync/positions';
 import { getFreeShowLeadMs, getFreeShowUrl } from '../../config';
 import { readSnapshot } from '../snapshots';
-import { FreeShowError, selectSlide, slideOnScreen } from './client';
+import { FreeShowError, openShow, selectSlide, showSlides, slideOnScreen } from './client';
 import { Forwarder, type Job } from './forwarder';
 import type { Target } from './projector';
-import { findShow } from './songs';
+import { findShow, showIdOf } from './songs';
+
+const FIRST_SLIDE = [{ at: 0, letters: [0] }];
 
 async function find({ eventId, cue, section }: Job): Promise<Target | null> {
   const songs = (await readSnapshot(eventId))?.setlist.songs ?? [];
   const song = songs[findSong(songs, { ...cue, index: songs.length })];
-  const show = song && (await findShow(song));
-  const found = show?.match.slidesFor(section);
-  return show && found?.length ? { showId: show.showId, found } : null;
+  if (!song) return null;
+  if (!section) {
+    const showId = await showIdOf(song);
+    return showId === null ? null : { showId, found: (await showSlides(showId)).length ? FIRST_SLIDE : [] };
+  }
+  const show = await findShow(song);
+  return show && { showId: show.showId, found: show.match.slidesFor(section) };
 }
 
 /** `failed`: sections that FreeShow did not get since the start, as it did not answer. */
@@ -27,6 +33,9 @@ const store: Store = (global.__hubFreeShowCues ??= { failed: 0 });
 
 export const failedCues = (): number => store.failed;
 
+/** Whether the click moves the slides right now. */
+export const clickPlays = (): boolean => store.forwarder?.plays ?? false;
+
 /** Takes a cue for a prepared event; returns at once and never throws. Does nothing without HUB_FREESHOW_URL. */
 export function forwardCue(eventId: number, cue: StreamedCue): void {
   if (!getFreeShowUrl()) return;
@@ -34,6 +43,8 @@ export function forwardCue(eventId: number, cue: StreamedCue): void {
     find,
     screen: slideOnScreen,
     select: selectSlide,
+    open: openShow,
+    now: () => performance.now(),
     failed: (err) => {
       store.failed++;
       if (!(err instanceof FreeShowError)) console.error(`[hub] slide not shown: ${(err as Error).message}`);
