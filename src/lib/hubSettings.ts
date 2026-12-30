@@ -7,7 +7,7 @@ export interface HubAddresses {
   clickTrackOnline: string;
 }
 
-export type AddressProblem = 'missing' | 'invalid' | 'notHttps' | 'notPlain' | 'notChurchTools';
+export type AddressProblem = 'missing' | 'invalid' | 'notHttps' | 'notPlain' | 'notChurchTools' | 'noClickTrack';
 export type AddressProblems = Partial<Record<keyof HubAddresses, AddressProblem>>;
 
 /** `portTaken`, `ended`: the launcher tries again by itself, less and less often. `absent`: not installed. */

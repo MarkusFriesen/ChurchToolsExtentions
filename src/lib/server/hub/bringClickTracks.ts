@@ -11,9 +11,9 @@ import { getClickTrackOnlineUrl, getConfig, getCueSecret, getHubClickTrackUrl } 
 import { isObject } from '../raw';
 import { readLimited } from '../readLimited';
 
-/** The online ClickTrack asks ChurchTools for the agenda and the lyrics first. */
-const FETCH_TIMEOUT_MS = 20_000;
-const HEALTH_TIMEOUT_MS = 3_000;
+/** What ClickTrack's own page allows, too: it asks ChurchTools for the agenda and the lyrics first. */
+const FETCH_TIMEOUT_MS = 45_000;
+const HEALTH_TIMEOUT_MS = 10_000;
 const HAND_OVER_TIMEOUT_MS = 5_000;
 /** The most that ClickTrack takes. */
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -31,22 +31,25 @@ function songsIn(bytes: Uint8Array, eventId: number): number | null {
   }
 }
 
-/** 404 comes from a ClickTrack that does not have the route yet, or from the proxy in front of one that is down. */
-async function isThere(online: string): Promise<boolean> {
-  try {
-    const res = await fetch(`${online}/api/health`, {
-      cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
-    });
-    await res.body?.cancel();
-    return res.ok;
-  } catch {
-    return false;
-  }
+/**
+ * Whether a ClickTrack answers there: asked before it gets the session, as a mistyped address may be somebody else's.
+ * Any answer but this one is another service, or the proxy in front of a ClickTrack that is down.
+ */
+async function isClickTrack(online: string): Promise<boolean> {
+  const res = await fetch(`${online}/api/health`, {
+    cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
+  });
+  const answer: unknown = res.ok ? await res.json().catch(() => null) : null;
+  return isObject(answer) && answer.ok === true;
 }
 
 async function fetchSetlist(online: string, jar: CookieJar, eventId: number): Promise<Fetched> {
   const cookies = jar.getCookieStringSync(`${getConfig().churchToolsUrl}/`);
   if (!cookies) return { failed: 'refused' };
+  if (!(await isClickTrack(online))) {
+    console.error('[hub] no ClickTrack answers at the address of the online one');
+    return { failed: 'unreachable' };
+  }
   const res = await fetch(`${online}/api/eventsong/setlist/${eventId}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -59,7 +62,8 @@ async function fetchSetlist(online: string, jar: CookieJar, eventId: number): Pr
   if (!res.ok) {
     await res.body?.cancel();
     console.error(`[hub] the online ClickTrack answered ${res.status} for event ${eventId}`);
-    if (res.status === 404) return { failed: (await isThere(online)) ? 'tooOld' : 'unreachable' };
+    // a ClickTrack that does not have the route yet
+    if (res.status === 404) return { failed: 'tooOld' };
     return { failed: res.status < 500 ? 'refused' : 'unreachable' };
   }
   const setlist = await readLimited(res, MAX_BYTES);

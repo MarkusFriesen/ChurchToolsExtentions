@@ -19,6 +19,8 @@ export interface LiveChordPro {
   arrangementId?: number;
   /** True when the file is not from the planned arrangement but from another one of the song. */
   otherArrangement: boolean;
+  /** A file of the planned arrangement could not be loaded: this sheet stands in for it. */
+  plannedFailed?: true;
   text: string;
 }
 
@@ -60,7 +62,7 @@ export type TracksResult = 'saved' | 'tooOld' | 'unreachable' | 'refused' | 'not
 export interface OfflineCopy {
   id: number;
   savedAt: string;
-  /** Songs whose chord sheet could not be loaded. */
+  /** Songs whose chord sheet could not be loaded, also if they have another one instead. */
   failed: number;
   /** Only right after the download, if the hub knows both ClickTracks. */
   tracks?: TracksResult;
@@ -129,6 +131,12 @@ export interface LiveSyncMove {
    */
   seq?: number;
 }
+
+/**
+ * A page turn whose number is further ahead than this counts as made up: real ones grow by one with each turn. Without
+ * the limit a single one with the highest number there is would leave none for the others.
+ */
+export const MAX_SEQ_STEP = 10_000;
 
 /** Sync stream event `presence`: the devices following along in this event. */
 export interface LiveSyncPresence {

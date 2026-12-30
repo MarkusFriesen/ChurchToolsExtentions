@@ -34,8 +34,9 @@ const status = (code: number, body?: unknown): Answer => (_, response) => {
   response.writeHead(code);
   response.end(body === undefined ? undefined : JSON.stringify(body));
 };
-/** 404 for the setlist, but the app is there. */
-const oldClickTrack: Answer = (request, response) => status(request.url === '/api/health' ? 200 : 404)(request, response);
+/** A ClickTrack that is there, and answers for the setlist as given. */
+const clickTrack = (answer: Answer): Answer => (request, response) =>
+  (request.url === '/api/health' ? status(200, { ok: true }) : answer)(request, response);
 
 function signedIn() {
   const jar = new CookieJar();
@@ -53,14 +54,15 @@ beforeEach(() => {
     CLICKTRACK_ONLINE_URL: online.url, HUB_CLICKTRACK_URL: hub.url, CLICKTRACK_CUE_SECRET: SECRET,
   });
   for (const server of [online, hub, elsewhere]) server.asked = [];
-  online.answer = status(200, setlist);
+  online.answer = clickTrack(status(200, setlist));
   hub.answer = status(204);
 });
 
 test('the setlist goes from the online ClickTrack to the one on this computer', async () => {
   assert.equal(await bring(), 'saved');
-  const [asked] = online.asked;
-  assert.deepEqual([online.asked.length, asked.method, asked.url], [1, 'POST', '/api/eventsong/setlist/7']);
+  assert.deepEqual(online.asked.map(({ method, url }) => `${method} ${url}`),
+    ['GET /api/health', 'POST /api/eventsong/setlist/7']);
+  const asked = online.asked[1];
   // only the cookies of ChurchTools, and only in the body
   assert.deepEqual(JSON.parse(asked.body), { cookies: 'ChurchTools_ct=abc; login_token=def' });
   assert.equal(asked.headers.cookie, undefined);
@@ -72,11 +74,38 @@ test('the setlist goes from the online ClickTrack to the one on this computer', 
   assert.equal(given.headers['content-length'], String(given.body.length));
 });
 
+test('whoever answers at a mistyped address does not get the session', async () => {
+  const page: Answer = (_, response) => response.end('<!doctype html>');
+  const away: Answer = (_, response) => {
+    response.writeHead(302, { location: `${elsewhere.url}/api/health` });
+    response.end();
+  };
+  elsewhere.answer = status(200, { ok: true });
+  for (const other of [page, away, status(200, { ok: 'yes' }), status(200), status(404), status(503, { ok: true })]) {
+    online.answer = other;
+    online.asked = [];
+    assert.equal(await bring(), 'unreachable');
+    assert.deepEqual(online.asked.map(({ url, body }) => [url, body]), [['/api/health', '']]);
+    assert.equal(online.asked[0].headers.cookie, undefined);
+  }
+  assert.equal(hub.asked.length, 0);
+});
+
+test('a slow ChurchTools: the setlist may take as long as on the page of ClickTrack', async (t) => {
+  const { timeout } = AbortSignal;
+  // 50 times as fast
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => timeout.call(AbortSignal, ms / 50));
+  online.answer = clickTrack((request, response) => {
+    setTimeout(() => status(200, setlist)(request, response), 30_000 / 50);
+  });
+  assert.equal(await bring(), 'saved');
+});
+
 test('a redirect is not followed: neither the session nor the secret goes elsewhere', async () => {
   const away: Answer = (_, response) => { response.writeHead(307, { location: elsewhere.url }); response.end(); };
-  online.answer = away;
+  online.answer = clickTrack(away);
   assert.equal(await bring(), 'unreachable');
-  online.answer = status(200, setlist);
+  online.answer = clickTrack(status(200, setlist));
   hub.answer = away;
   assert.equal(await bring(), 'notTaken');
   assert.equal(elsewhere.asked.length, 0);
@@ -87,8 +116,7 @@ test('whatever goes wrong online has a name, and the ClickTrack here keeps what 
     [status(401), 'refused'],
     [status(403), 'refused'],
     [status(429), 'refused'],
-    [oldClickTrack, 'tooOld'],
-    [status(404), 'unreachable'], // the proxy, without the app behind it
+    [status(404), 'tooOld'],
     [status(502), 'unreachable'],
     [status(200, { ...setlist, songs: [] }), 'refused'],
     [status(200, { ...setlist, event: { id: 8 } }), 'unreachable'],
@@ -97,9 +125,11 @@ test('whatever goes wrong online has a name, and the ClickTrack here keeps what 
     [(_, response) => response.destroy(), 'unreachable'],
   ];
   for (const [answer, result] of cases) {
-    online.answer = answer;
+    online.answer = clickTrack(answer);
     assert.equal(await bring(), result);
   }
+  online.answer = status(404); // the proxy, without the app behind it
+  assert.equal(await bring(), 'unreachable');
   assert.equal(hub.asked.length, 0);
 });
 

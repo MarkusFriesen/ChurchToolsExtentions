@@ -4,7 +4,14 @@ import { drummerJoinUrl, parseClickTrackInfo } from '@/lib/server/hub/drummer';
 
 test('takes the pairing code and the services from ClickTrack', () => {
   const info = parseClickTrackInfo({ ok: true, app: 'clicktrack', code: '73QPGC', events: [202612271, 'x', -1, 5] });
-  assert.deepEqual(info, { code: '73QPGC', events: [202612271, 5] });
+  assert.deepEqual(info, { code: '73QPGC', events: [202612271, 5], savedAt: {} });
+});
+
+test('takes when each was saved, if this ClickTrack says it', () => {
+  const read = (savedAt: unknown) =>
+    parseClickTrackInfo({ ok: true, app: 'clicktrack', code: '73QPGC', events: [5, 6], savedAt })?.savedAt;
+  assert.deepEqual(read({ 5: '2026-12-26T12:00:00.000Z', 6: 'yesterday', 7: 3 }), { 5: '2026-12-26T12:00:00.000Z' });
+  for (const other of [null, 'x', ['2026-12-26T12:00:00.000Z']]) assert.deepEqual(read(other), {});
 });
 
 test('does not take the answer of another program', () => {

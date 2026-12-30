@@ -89,5 +89,5 @@ export const toLiveEvent = ({ setlist }: Snapshot): LiveEvent => ({ ...setlist.e
 export const toOfflineCopy = ({ savedAt, setlist }: Snapshot): OfflineCopy => ({
   id: setlist.event.id,
   savedAt,
-  failed: setlist.songs.filter((s) => s.chordProStatus === 'failed').length,
+  failed: setlist.songs.filter((s) => s.chordProStatus === 'failed' || s.chordPro?.plannedFailed).length,
 });

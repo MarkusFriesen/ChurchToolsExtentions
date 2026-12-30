@@ -39,7 +39,9 @@ async function upcomingEvents() {
   const upcoming = await listUpcoming();
   const [freeShow, drummer] = await Promise.all([freeShowStatus(upcoming), drummerLink()]);
   const events = upcoming.map((s) => ({
-    withoutTracks: drummer.state === "ok" && !drummer.events.includes(s.setlist.event.id),
+    tracks: drummer.state === "ok"
+      ? { missing: !drummer.events.includes(s.setlist.event.id), savedAt: drummer.savedAt[s.setlist.event.id] }
+      : { missing: false },
     event: toLiveEvent(s),
     copy: toOfflineCopy(s),
     devices: deviceCount(s.setlist.event.id),

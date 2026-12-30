@@ -21,6 +21,7 @@ export const hub = {
     signedOut: "Signed out of ChurchTools",
     devices: (n: number) => `${n} ${n === 1 ? "device" : "devices"} following`,
     noTracks: "Click tracks missing",
+    oldTracks: "Click tracks older than the chord sheets",
     noSlides: (songs: string) => `Not in FreeShow: ${songs}`,
     connections: {
       label: "Connections",
@@ -76,6 +77,7 @@ export const hub = {
       notHttps: "The address must start with https://",
       notPlain: "Only the address, without a path or user name",
       notChurchTools: "No ChurchTools at this address",
+      noClickTrack: "No ClickTrack at this address",
     },
     programs: "Programs",
     states: {

@@ -8,7 +8,7 @@ import { HttpError, handleRoute, isOwnPage, readJsonObject } from '../http';
 import { isObject } from '../raw';
 import { isLoopback } from './peer';
 
-/** The launcher asks ChurchTools for up to 5 s before it saves an address. */
+/** The launcher asks ChurchTools and ClickTrack at once, for up to 5 s, before it saves their addresses. */
 const TIMEOUT_MS = 10_000;
 
 type Waiting = Map<string, (answer: unknown) => void>;

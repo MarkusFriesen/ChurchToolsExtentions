@@ -14,6 +14,7 @@ import { usePrepareOffline } from "@/hooks/live/usePrepareOffline";
 import { useEventList, type ListedEvent } from "@/hooks/useEventList";
 import { useT } from "@/i18n/client";
 import { tourMark } from "@/lib/client/tourSteps";
+import { tracksProblem, type LocalTracks } from "@/lib/client/tracksProblem";
 import type { LiveEvent, OfflineCopy } from "@/lib/liveTypes";
 import type { SessionUser } from "@/lib/types";
 
@@ -21,8 +22,7 @@ export interface PreparedEvent {
   event: LiveEvent;
   copy: OfflineCopy;
   devices: number;
-  /** ClickTrack on this computer does not have its click tracks. */
-  withoutTracks: boolean;
+  tracks: LocalTracks;
   /** Titles of the songs that FreeShow does not have. */
   withoutSlides: string[];
 }
@@ -45,6 +45,7 @@ export default function HubEvents({ prepared, churchTools }: {
   churchTools: SessionUser["churchTools"];
 }) {
   const { hub: { page: t, prepare: { tracks } }, common } = useT();
+  const tracksTexts = { ...tracks, missing: t.noTracks, old: t.oldTracks };
   const router = useRouter();
   const signedIn = churchTools === "signedIn";
   const { error, retry, ...coming } = useEventList({ offline: false, fromChurchTools: true, paused: !signedIn });
@@ -71,10 +72,10 @@ export default function HubEvents({ prepared, churchTools }: {
         {({ event, songs }) => {
           const known = prepared.find((p) => p.event.id === event.id);
           const { prepare, ...state } = stateOf(event.id);
-          const result = state.copy?.tracks;
-          const missing = result && result !== "saved" ? tracks[result] : known?.withoutTracks && t.noTracks;
+          // while it is downloaded, the click tracks are still on their way
+          const wrong = known && !state.working && tracksProblem(state.copy ?? known.copy, known.tracks);
           const problems = known ? [
-            ...(missing ? [missing] : []),
+            ...(wrong ? [tracksTexts[wrong]] : []),
             ...(known.withoutSlides.length ? [t.noSlides(known.withoutSlides.join(", "))] : []),
           ] : [];
           return (
@@ -84,7 +85,7 @@ export default function HubEvents({ prepared, churchTools }: {
                 <PrepareOffline
                   {...state}
                   prepare={signedIn ? prepare : undefined}
-                  states={known && [t.devices(known.devices), ...(result === "saved" ? [tracks.saved] : [])]}
+                  states={known && [t.devices(known.devices), ...(state.copy?.tracks === "saved" ? [tracks.saved] : [])]}
                   problems={problems}
                 />
               )}

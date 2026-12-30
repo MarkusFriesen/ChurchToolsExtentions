@@ -22,6 +22,7 @@ export const hub: typeof en = {
     signedOut: "Von ChurchTools abgemeldet",
     devices: (n) => `${n} ${n === 1 ? "Gerät folgt" : "Geräte folgen"}`,
     noTracks: "Klick-Tracks fehlen",
+    oldTracks: "Klick-Tracks älter als die Akkordblätter",
     noSlides: (songs) => `Nicht in FreeShow: ${songs}`,
     connections: {
       label: "Verbindungen",
@@ -75,6 +76,7 @@ export const hub: typeof en = {
       notHttps: "Die Adresse muss mit https:// beginnen",
       notPlain: "Nur die Adresse, ohne Pfad und Benutzernamen",
       notChurchTools: "Kein ChurchTools unter dieser Adresse",
+      noClickTrack: "Kein ClickTrack unter dieser Adresse",
     },
     programs: "Programme",
     states: { starting: "Startet", running: "Läuft", ended: "Startet neu", stopped: "Aus", absent: "Nicht installiert" },

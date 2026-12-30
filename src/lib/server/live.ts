@@ -62,7 +62,8 @@ interface LoadedChordPro { chordPro: LiveChordPro | null; status: LiveChordProSt
 
 /**
  * Reads the song's ChordPro text: the planned arrangement's file first, then the default arrangement's,
- * then any other arrangement's. Errors other than an expired session are reported as 'failed', not thrown.
+ * then any other arrangement's. Errors other than an expired session are reported as 'failed', or as `plannedFailed` of
+ * the sheet found instead, not thrown.
  */
 async function loadChordPro(
   source: ChurchSource,
@@ -76,6 +77,7 @@ async function loadChordPro(
     (arr?.files ?? []).filter((f) => isChordPro(f.name)).map((file) => ({ file, arr: arr as ServiceArrangement })),
   );
   if (!candidates.length) return { chordPro: null, status: 'missing' };
+  let plannedFailed = false;
   for (const { file, arr } of candidates) {
     try {
       const bytes = await source.readFile(file, {
@@ -85,9 +87,14 @@ async function loadChordPro(
       });
       const text = decodeText(bytes);
       if (!text.trim()) continue;
-      return { chordPro: { file: file.name, arrangement: arr.name, arrangementId: arr.id, otherArrangement: arr !== planned, text }, status: 'ok' };
+      const chordPro: LiveChordPro = {
+        file: file.name, arrangement: arr.name, arrangementId: arr.id, otherArrangement: arr !== planned, text,
+        ...(plannedFailed && { plannedFailed }),
+      };
+      return { chordPro, status: 'ok' };
     } catch (err) {
       if (err instanceof HttpError && err.status === 401) throw err;
+      if (arr === planned) plannedFailed = true;
       console.error(`[live] could not load ${file.name}: ${err instanceof Error ? err.message : 'unknown error'}`);
     }
   }
