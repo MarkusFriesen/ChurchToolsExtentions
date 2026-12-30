@@ -1,10 +1,8 @@
 // The launcher's own page, for when the hub cannot run and has no page: what is wrong, a button to try again and one to
 // turn everything off. Plain HTML, as the app is not there.
+import { escapeMarkup } from './markup.mjs';
 
 /** @typedef {import('./texts.mjs').Texts} Texts */
-
-/** @param {string} text */
-const escape = (text) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
 const STYLE = `
 :root { color-scheme: light dark; --ink: #1b2529; --line: #d5dde0; --paper: #fff; --back: #f3f6f7; --teal: #006780;
@@ -44,7 +42,7 @@ const layout = (t, nonce, body) => `<!doctype html>
 
 /** @param {Texts} t @param {string} nonce @param {string} problem @param {string} hubUrl */
 export const fallbackPage = (t, nonce, problem, hubUrl) => layout(t, nonce, `<p class="problem" role="status" id="problem" `
-  + `data-hub="${escape(hubUrl)}">${escape(problem)}</p>
+  + `data-hub="${escapeMarkup(hubUrl)}">${escapeMarkup(problem)}</p>
 <div class="actions"><form method="post" action="/retry"><button class="main">${t.retry}</button></form>
 <form method="post" action="/stop"><button>${t.stop}</button></form></div>
 <script nonce="${nonce}">${SCRIPT}</script>`);

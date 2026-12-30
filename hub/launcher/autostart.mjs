@@ -9,6 +9,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { escapeMarkup } from './markup.mjs';
+import { PRODUCT } from './paths.mjs';
 
 /**
  * `read`: null if it cannot be set up here. `mustAsk`: there is no installer that has asked.
@@ -19,7 +21,6 @@ import { fileURLToPath } from 'node:url';
  * @typedef {(file: string, args: string[]) => Promise<string | null>} Run
  */
 
-const NAME = 'Songs Hub';
 const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 const APPROVED_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run';
 const AGENT = 'io.github.markusfriesen.songs-hub.autostart';
@@ -35,24 +36,21 @@ function onWindows(program, run) {
   return {
     mustAsk: false,
     async read() {
-      if (await run(reg, ['query', RUN_KEY, '/v', NAME]) === null) return false;
+      if (await run(reg, ['query', RUN_KEY, '/v', PRODUCT]) === null) return false;
       // the first byte is odd while it is switched off in the Task Manager
-      const approved = await run(reg, ['query', APPROVED_KEY, '/v', NAME]);
+      const approved = await run(reg, ['query', APPROVED_KEY, '/v', PRODUCT]);
       const state = /REG_BINARY\s+([0-9a-f]{2})/i.exec(approved ?? '')?.[1];
       return state === undefined || parseInt(state, 16) % 2 === 0;
     },
     async write(on) {
-      if (on && await run(reg, ['add', RUN_KEY, '/v', NAME, '/t', 'REG_SZ', '/d', `"${program}"`, '/f']) === null) {
+      if (on && await run(reg, ['add', RUN_KEY, '/v', PRODUCT, '/t', 'REG_SZ', '/d', `"${program}"`, '/f']) === null) {
         throw new Error('the registry refused it');
       }
-      await run(reg, ['delete', APPROVED_KEY, '/v', NAME, '/f']);
-      if (!on) await run(reg, ['delete', RUN_KEY, '/v', NAME, '/f']);
+      await run(reg, ['delete', APPROVED_KEY, '/v', PRODUCT, '/f']);
+      if (!on) await run(reg, ['delete', RUN_KEY, '/v', PRODUCT, '/f']);
     },
   };
 }
-
-/** @param {string} text */
-const escapeXml = (text) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
 /** Opens the app, or removes this file when the app is gone. @param {string} app @param {string} file */
 const launchAgent = (app, file) => `<?xml version="1.0" encoding="UTF-8"?>
@@ -64,7 +62,7 @@ const launchAgent = (app, file) => `<?xml version="1.0" encoding="UTF-8"?>
   <array>
     <string>/bin/sh</string><string>-c</string>
     <string>if [ -d "$1" ]; then exec /usr/bin/open "$1"; else rm -f "$2"; fi</string>
-    <string>sh</string><string>${escapeXml(app)}</string><string>${escapeXml(file)}</string>
+    <string>sh</string><string>${escapeMarkup(app)}</string><string>${escapeMarkup(file)}</string>
   </array>
   <key>RunAtLoad</key><true/>
 </dict>
@@ -79,7 +77,7 @@ function onMac(app, home, run) {
     mustAsk: true,
     async read() {
       // a file for an app in another folder does not start this one
-      if (!fs.existsSync(file) || !fs.readFileSync(file, 'utf8').includes(`<string>${escapeXml(app)}</string>`)) {
+      if (!fs.existsSync(file) || !fs.readFileSync(file, 'utf8').includes(`<string>${escapeMarkup(app)}</string>`)) {
         return false;
       }
       const disabled = await run('/bin/launchctl', ['print-disabled', domain]);
@@ -111,7 +109,7 @@ export function createAutostart({
   run = runProgram,
 } = {}) {
   if (platform === 'win32') {
-    const program = path.join(folder, '..', `${NAME}.exe`);
+    const program = path.join(folder, '..', `${PRODUCT}.exe`);
     return fs.existsSync(program) ? onWindows(program, run) : NOT_HERE;
   }
   if (platform === 'darwin') {
