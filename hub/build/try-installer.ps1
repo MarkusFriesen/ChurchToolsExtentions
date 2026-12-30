@@ -7,7 +7,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-$folder = Join-Path ([IO.Path]::GetTempPath()) 'Songs Hub'
+# GitHub's TEMP has a short name in it (RUNNER~1), which is not a path to compare with
+$folder = Join-Path $(if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }) 'Songs Hub'
 $programs = [Environment]::GetFolderPath('Programs')
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $approvedKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'

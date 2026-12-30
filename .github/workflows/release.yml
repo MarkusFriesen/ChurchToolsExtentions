@@ -141,8 +141,9 @@ jobs:
       - name: Start and quit it from the image
         if: runner.os == 'macOS'
         run: |
-          volume="$RUNNER_TEMP/songs hub"
-          hdiutil attach out/*.dmg -nobrowse -readonly -mountpoint "$volume"
+          # where a double click opens it, too: the app knows its image by that
+          volume="/Volumes/Songs Hub"
+          hdiutil attach out/*.dmg -nobrowse -readonly
           node eventsong/hub/build/smoke.mjs "$WITH_CLICKTRACK" "$volume/Songs Hub.app/Contents/MacOS/Songs Hub"
           codesign --verify --deep --strict "$volume/Songs Hub.app"
           # an app that still is in its image cannot start with the computer

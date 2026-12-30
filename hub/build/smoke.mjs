@@ -1,5 +1,5 @@
 // Tries an installed Songs Hub for real: starts it as its icon does, waits until all servers answer, starts it again,
-// and turns it off with the button of the hub's page.
+// hands click tracks over as "Download for offline" does, and turns it off with the button of the hub's page.
 //   node hub/build/smoke.mjs <with ClickTrack: yes | no> <program> [<argument> ...]
 // Uses a data folder and ports of its own; asks neither ChurchTools nor FreeShow and opens no browser.
 import { spawnSync } from 'node:child_process';
@@ -75,6 +75,17 @@ if (!process.exitCode) {
   const settings = await fetch(`${hub}/api/hub/settings`).then((response) => response.json());
   if (settings.addresses?.churchTools !== config.churchTools) fail('The hub does not know its settings');
   console.log(`settings: ${settings.servers?.map(({ id, state }) => `${id} ${state}`).join(', ')}`);
+
+  if (clickTrack === 'yes') {
+    const { cue } = JSON.parse(fs.readFileSync(path.join(data, 'secrets.json'), 'utf8'));
+    const now = new Date().toISOString();
+    const { ok, status } = await fetch(`http://localhost:${ports.clickTrack}/api/hub/setlist/1`, {
+      method: 'PUT', headers: { authorization: `Bearer ${cue}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ event: { id: 1, name: 'Test', startDate: now, endDate: '' }, songs: [], fetchedAt: now }),
+    });
+    if (ok) console.log('ClickTrack takes click tracks from EventSong');
+    else fail(`ClickTrack does not take click tracks from EventSong (${status}): is hub/clicktrack.version too old?`);
+  }
 }
 if (fs.existsSync(running)) {
   const { pid, token } = readRunning();
