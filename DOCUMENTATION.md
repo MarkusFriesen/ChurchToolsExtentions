@@ -1,6 +1,6 @@
 # Songs for ChurchTools: documentation
 
-A standalone Next.js app in front of a ChurchTools instance, for the worship team: **Live chord sheets** of an event's songs (transpose, footswitch, page sync between devices, offline as an installable app), the songs of an agenda as **one merged PDF**, a **SongBeamer export**, and a **song folder sync** for SongBeamer. It replaces the former .NET tools of this repository (`EventSongDownloader`, `DownloadAllSongBeamerFiles`; removed, see the git history), with one important difference: **no ChurchTools credentials are stored anywhere**. Each user logs in with their own ChurchTools account, and the app runs as a single Docker container that can be hosted on the internet. For an overview, see the [README](README.md).
+A standalone Next.js app in front of a ChurchTools instance, for the worship team: **Live chord sheets** of an event's songs (transpose, footswitch, page sync between devices, offline as an installable app), the songs of an agenda as **one merged PDF**, a **SongBeamer export**, and a **song folder sync** for SongBeamer. It replaces the former .NET tools of this repository (`EventSongDownloader`, `DownloadAllSongBeamerFiles`; removed, see the git history), with one important difference: **no ChurchTools credentials are stored anywhere**. Each user logs in with their own ChurchTools account, and the app runs as a single Docker container that can be hosted on the internet. For an overview, see the [README](README.md); for how the parts are set up together, with a drawing, see [architecture](architecture/README.md).
 
 - Per-user ChurchTools login (username/password, including two-factor authentication with a TOTP code)
 - No credentials in config files or environment; the password is never stored or logged
@@ -451,6 +451,12 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
 │   ├── mock-churchtools.mjs           # fake ChurchTools server: start file
 │   ├── mock/                          # its data (users, events, agendas, songs, PDFs) and routes/
 │   └── build-sw.mjs, sw.src.js        # service worker of the installed app
+├── hub/                               # Songs Hub, the program for the computer at church
+│   ├── launcher/                      # starts the servers and keeps them running
+│   ├── build/                         # puts the installation together, tries it
+│   └── windows/, macos/               # installers
+├── architecture/                      # how everything is set up, with a drawing
+├── .github/workflows/                 # checks and releases
 └── src/
     ├── app/                           # pages and route handlers; they only parse, check and call src/lib/server
     │   ├── layout.tsx, providers.tsx  # root layout, MUI theme/cache providers
@@ -667,6 +673,76 @@ ClickTrack cannot set these three; they are ignored in a request.
 For a church without (good) internet: a Windows or Mac computer runs this app and serves events that were downloaded
 before. The iPads need only the same Wi-Fi, not the internet, and nothing asks ChurchTools.
 
+### Installing the hub on the church computer
+
+**Songs Hub** is the program for the computer at church. One installer brings the hub, ClickTrack in its hub mode, an
+online EventSong for downloading services, and the Node.js they need. Get it from the
+[releases](https://github.com/MarkusFriesen/ChurchToolsExtentions/releases): `Songs-Hub-<version>-windows-x64.exe`,
+`…-macos-arm64.dmg` (Apple silicon) or `…-macos-x64.dmg` (Intel). It needs Windows 10 or 11 (64 bit) or macOS 13.5.
+
+1. **Install.** The installers are not signed yet, so both systems warn. Compare the file with `SHA256SUMS.txt` of the
+   release first (`certutil -hashfile <file> SHA256`, on a Mac `shasum -a 256 <file>`).
+   - *Windows*: SmartScreen says "Windows protected your PC": **More info**, then **Run anyway**. It asks again for each
+     new version. Windows 11 with *Smart App Control* switched on blocks unsigned programs without a way around it. The
+     installer needs no administrator rights and installs for the person who runs it.
+   - *macOS*: drag **Songs Hub** to **Applications** and open it there, not in the image. macOS says that it cannot check
+     the app: choose **Done**. Then open *System Settings → Privacy & Security*, scroll to *Security* and click **Open
+     Anyway**; the button is there for about an hour after the attempt. This is needed again after an update.
+2. **Set up.** At the first start a page asks for the address of ChurchTools (`https://example.church.tools`) and, if there
+   is one, of the online ClickTrack that hands its services over (`https://click.example.org`).
+3. **Let the devices in.** The firewall of Windows asks at the first start whether *Node.js JavaScript Runtime* may be
+   reached: allow it for **private networks**, and make sure the church Wi-Fi is set to *Private* in the network settings of
+   Windows. Without this no iPad or phone reaches the hub. Whoever is no administrator needs one for this. macOS asks only
+   if its firewall is switched on. The installer changes no firewall rules. For FreeShow's own ports see
+   [Slides in FreeShow](#slides-in-freeshow), step 4.
+
+**Using it.** The icon starts everything and opens the [hub page](#what-the-hub-page-says) in the browser. While it runs, the
+icon opens the page of Songs Hub itself (`http://127.0.0.1:3110`), which only this computer can open:
+
+- *Offline hub*: the hub page, as above.
+- *ClickTrack*: whether the server for the drummer's phone runs; *Not installed* if the installer came without it.
+- *Download for offline*: the online EventSong. Sign in there with internet and download the service.
+- *ClickTrack online*: the address given at set-up. Open the service there with internet, with *Local EventSong hub* set to
+  `http://localhost:3000`, and it hands over the click tracks.
+- **Settings** changes the two addresses, **Quit** ends all servers. On Windows, *Quit Songs Hub* in the Start menu does
+  the same. Closing the browser ends nothing.
+
+**Where things are**
+
+| | Windows | macOS |
+|---|---|---|
+| Program | `%LOCALAPPDATA%\Programs\Songs Hub` | `/Applications/Songs Hub.app` |
+| Data | `%LOCALAPPDATA%\Songs Hub` | `~/Library/Application Support/Songs Hub` |
+
+The data folder holds `config.json` (addresses and ports), `secrets.json` (made at the first start; keep it to yourself),
+the prepared services (`eventsong/events`), what ClickTrack stores (`clicktrack`) and the `logs`. Installing a newer version
+replaces only the program, and uninstalling leaves the data folder; delete it by hand to remove everything. On a Mac, quit
+Songs Hub before replacing the app.
+
+`config.json` may be edited while Songs Hub is stopped:
+
+| Entry | Default | |
+|---|---|---|
+| `ports.hub` | `3000` | the hub, open to the Wi-Fi |
+| `ports.clickTrack` | `3992` | ClickTrack for the phone, open to the Wi-Fi |
+| `ports.online` | `3100` | the online EventSong, this computer only |
+| `ports.launcher` | `3110` | the page of Songs Hub, this computer only |
+| `freeShowPort` | `5506` | REST port of FreeShow on this computer; `null`: off |
+
+**If something is wrong**
+
+| What it says | What to do |
+|---|---|
+| Port … is in use | Another program has it. Quit that one, and Songs Hub goes on by itself, or change the port in `config.json`. |
+| Restarting | The server has ended and starts again after 1 to 30 seconds; the reason is in its file in `logs`. |
+| A file of Songs Hub cannot be used | The message names the file and the entry. A `config.json` that was deleted is made anew. |
+
+How it is made: `hub/launcher` (a program without dependencies that starts the servers and keeps them running),
+`hub/build/assemble.mjs` (puts the parts together), `hub/windows` and `hub/macos` (the installers). The pages below about
+starting the hub by hand say what each setting does; Songs Hub makes these settings itself.
+
+### Starting the hub by hand
+
 **Install** (once, with internet; needs Node.js 20.9 or newer):
 
 ```bash
@@ -847,6 +923,79 @@ same cues as the chord sheets:
 - FreeShow never delays the iPads. If it does not answer, its slide is skipped and the next section tries again.
 - Slides that are changed or moved in FreeShow while a song plays count from the next section on, if they were changed
   at least about three seconds before it.
+
+## Releases
+
+Every push runs the checks (`.github/workflows/ci.yml`: types, lint, tests, build). A tag `v<version>` makes a release
+(`release.yml`): the same checks, then the installers, then the Docker image, and last the release page with all files. If
+one step fails, the later ones do not run. **These pipelines have not run on GitHub yet**; the first tag is their first test.
+
+| Result | Where |
+|---|---|
+| Docker image `ghcr.io/markusfriesen/event-song-downloader`, tags `1.0.0`, `1.0`, `latest` (linux/amd64) | *Packages* of the GitHub account |
+| `event-song-downloader-1.0.0-linux-amd64.tar.gz`: the same image for `docker load` | *Releases* |
+| `Songs-Hub-1.0.0-windows-x64.exe`, `…-macos-arm64.dmg`, `…-macos-x64.dmg` | *Releases* |
+| `SHA256SUMS.txt` | *Releases* |
+
+The version stands in `package.json`, and the tag must name the same one. `.nvmrc` holds the version of Node.js for the
+checks and the installers; the Docker image takes the newest one of the major version in the `Dockerfile`.
+
+### Once: ClickTrack for the installers
+
+ClickTrack is a repository of its own. In this repository, under *Settings → Secrets and variables → Actions*:
+
+- **Variables** → `CLICKTRACK_REPOSITORY` = `MarkusFriesen/ClickTrack` (owner/name). Without it the installers contain only
+  EventSong, and the release says so.
+- **Secrets** → `CLICKTRACK_TOKEN`, only if that repository is private: a fine-grained personal access token for that one
+  repository with *Contents: Read-only*.
+
+`hub/clicktrack.version` names the tag of ClickTrack that goes into the installers.
+
+### Publish a version
+
+1. If ClickTrack has changed: publish it first (see *Releases* in its README) and write its tag into
+   `hub/clicktrack.version`.
+2. Set the version, commit, push, and wait for the green check under *Actions*:
+
+   ```bash
+   npm version 1.1.0 --no-git-tag-version      # package.json and package-lock.json
+   git commit -am "Version 1.1.0" && git push
+   ```
+
+3. Tag this commit and push the tag:
+
+   ```bash
+   git tag -a v1.1.0 -m "Version 1.1.0" && git push origin v1.1.0
+   ```
+
+A version such as `1.1.0-rc.1` becomes a pre-release and does not move `latest`. If a run fails because of GitHub, use
+*Re-run failed jobs*. If the code has to change, publish the next number instead of moving a tag that others may have.
+
+### Who can download the image
+
+GitHub makes a new package **private**, also in a public repository. Either make it public: *Packages* → the package →
+*Package settings* → *Change visibility* → *Public* (this cannot be undone), and everybody can pull it without a login. Or
+leave it private and log in on the server once, with a personal access token (classic) that has only `read:packages`:
+
+```bash
+docker login ghcr.io -u <GitHub user>       # asks for the token; do not type it into the command
+```
+
+How the server gets a new version: [README.Production.md](README.Production.md#redeploy-from-a-release).
+
+### Signing the installers later
+
+Nothing in the pipeline has to change; it signs as soon as these secrets exist:
+
+| | Secrets |
+|---|---|
+| Windows | `WINDOWS_CERTIFICATE` (a `.pfx` file as Base64), `WINDOWS_CERTIFICATE_PASSWORD` |
+| macOS, signing | `APPLE_CERTIFICATE` (*Developer ID Application* as `.p12`, Base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` (`Developer ID Application: Name (TEAMID)`) |
+| macOS, notarisation | `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` (an app-specific password) |
+
+Certificates for Windows are often sold only on a hardware token or as a cloud service, not as a file. In that case replace
+the function `Add-Signature` in `hub/windows/build.ps1`; everything is signed there. SmartScreen warns about a signed
+installer, too, until enough people have downloaded it.
 
 ## Troubleshooting
 

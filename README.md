@@ -25,6 +25,9 @@
 
 ---
 
+**Setting it up for a church?** Start with [architecture](architecture/README.md): one drawing and the steps for the server,
+the computer at church, and the phones and tablets.
+
 A self-hosted web app that puts itself in front of your church's ChurchTools instance. Musicians open the
 next service on their phone or iPad and get exactly the songs on its agenda, in order, in the planned
 arrangement. The tech team keeps the SongBeamer song folder in sync. Everyone logs in with their own
@@ -58,8 +61,8 @@ The heart of the app, and the start page once it is installed on a tablet.
 ### 📡 Offline hub: no internet at church
 
 Prepare the service at home with one tap. At church, a Windows or Mac computer runs the app without internet: the iPads in
-the same Wi-Fi scan a QR code, open the service and turn pages together. See
-[Offline hub](DOCUMENTATION.md#offline-hub).
+the same Wi-Fi scan a QR code, open the service and turn pages together. **Songs Hub** installs it on that computer:
+see [Installing the hub](DOCUMENTATION.md#installing-the-hub-on-the-church-computer).
 
 ### ✏️ Edit chord sheets
 
@@ -137,6 +140,7 @@ lives in the container's memory.
 | | |
 |---|---|
 | [Documentation](DOCUMENTATION.md) | Features in detail, configuration, local development, API reference, security notes, troubleshooting |
+| [Architecture](architecture/README.md) | Server, church computer, phones and tablets: how everything is set up together, with a drawing |
 | [Production deployment](README.Production.md) | Step by step on a server with Traefik (Docker labels, Let's Encrypt) |
 | [Product notes](PRODUCT.md) | Who the app is for and the design principles |
 

@@ -178,6 +178,22 @@ sees exactly what their ChurchTools permissions allow.
 (`mv event-song-downloader.tar.gz event-song-downloader.prev.tar.gz`). To roll back, run
 `docker load -i event-song-downloader.prev.tar.gz && docker-compose rm -sf && docker-compose up -d`.
 
+### Redeploy from a release
+
+Instead of building on your own computer, take the image of a [release](DOCUMENTATION.md#releases). The compose file stays
+as it is: the image gets the name it expects.
+
+```bash
+cd /home/deploy/event-song-downloader
+docker pull ghcr.io/markusfriesen/event-song-downloader:1.0.0     # private package: "docker login ghcr.io" first
+docker tag ghcr.io/markusfriesen/event-song-downloader:1.0.0 event-song-downloader:latest
+docker-compose rm -sf && docker-compose up -d
+```
+
+Without access to ghcr.io from the server, copy `event-song-downloader-1.0.0-linux-amd64.tar.gz` from the release page to it;
+`docker load -i` gives the image the name `event-song-downloader:latest` by itself. To roll back, do the same with the version
+before.
+
 ## Operations
 
 | Task | Command / action (in `/home/deploy/event-song-downloader`) |
