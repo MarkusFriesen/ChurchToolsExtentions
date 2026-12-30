@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { parseConfig } from '../../hub/launcher/config.mjs';
+import { dataPaths } from '../../hub/launcher/paths.mjs';
+import { planServers } from '../../hub/launcher/servers.mjs';
+import { retryDelay } from '../../hub/launcher/supervisor.mjs';
+
+const secrets = { eventSongSession: 'e'.repeat(43), clickTrackSession: 't'.repeat(43), cue: 'c'.repeat(43) };
+const folders = { eventSong: '/app/eventsong', clickTrack: '/app/clicktrack' };
+
+function plan(raw: object, withClickTrack: boolean, env: Record<string, string> = {}) {
+  const config = parseConfig({ churchTools: 'https://a.church.tools', ...raw });
+  // the types of Next.js want NODE_ENV in every environment
+  const own = env as unknown as NodeJS.ProcessEnv;
+  const plans = planServers({ config, secrets, data: dataPaths('/data'), folders, withClickTrack, env: own });
+  return Object.fromEntries(plans.map((server) => [server.id, server]));
+}
+
+test('the hub and ClickTrack are open to the Wi-Fi, the online EventSong is not', () => {
+  const { hub, clickTrack, online } = plan({}, true);
+  assert.deepEqual([hub.host, hub.port, hub.env.HOSTNAME, hub.env.PORT], ['0.0.0.0', 3000, '0.0.0.0', '3000']);
+  assert.deepEqual([clickTrack.host, clickTrack.port], ['0.0.0.0', 3992]);
+  assert.deepEqual([online.host, online.port, online.env.HOSTNAME], ['127.0.0.1', 3100, '127.0.0.1']);
+});
+
+test('the hub never knows ChurchTools; only the online EventSong does, and it is not a hub', () => {
+  const { hub, clickTrack, online } = plan({}, true);
+  assert.equal(hub.env.HUB_MODE, 'offline');
+  assert.equal(clickTrack.env.HUB_MODE, 'offline');
+  assert.equal(hub.env.CHURCHTOOLS_URL, undefined);
+  assert.equal(clickTrack.env.CHURCHTOOLS_URL, undefined);
+  assert.equal(online.env.HUB_MODE, undefined);
+  assert.equal(online.env.CHURCHTOOLS_URL, 'https://a.church.tools');
+  assert.equal(online.env.COOKIE_SECURE, 'false');
+  assert.equal(online.env.HUB_DATA_DIR, hub.env.HUB_DATA_DIR);
+  assert.equal(online.env.SESSION_SECRET, hub.env.SESSION_SECRET);
+  assert.notEqual(clickTrack.env.HUB_DATA_DIR, hub.env.HUB_DATA_DIR);
+});
+
+test('ClickTrack and the hub find each other, with one secret and with the ports of config.json', () => {
+  const { hub, clickTrack } = plan({ ports: { hub: 3300, clickTrack: 3301 }, freeShowPort: 3399 }, true);
+  assert.equal(hub.env.HUB_CLICKTRACK_URL, 'http://localhost:3301');
+  assert.equal(clickTrack.env.EVENTSONG_URL, 'http://localhost:3300');
+  assert.equal(hub.env.CLICKTRACK_CUE_SECRET, clickTrack.env.EVENTSONG_CUE_SECRET);
+  assert.equal(hub.env.HUB_FREESHOW_URL, 'http://localhost:3399');
+});
+
+test('the online ClickTrack may send cues and hand services over only when its address is set', () => {
+  const without = plan({}, true);
+  assert.equal(without.hub.env.HUB_CUE_ORIGINS, undefined);
+  assert.equal(without.clickTrack.env.HUB_HANDOVER_ORIGINS, undefined);
+  const set = plan({ clickTrackOnline: 'https://click.example.org' }, true);
+  assert.equal(set.hub.env.HUB_CUE_ORIGINS, 'https://click.example.org');
+  assert.equal(set.clickTrack.env.HUB_HANDOVER_ORIGINS, 'https://click.example.org');
+});
+
+test('without ClickTrack in the installation EventSong runs alone, and FreeShow can be off', () => {
+  const { hub, clickTrack, online } = plan({ freeShowPort: null }, false);
+  assert.equal(clickTrack, undefined);
+  assert.ok(online);
+  assert.equal(hub.env.HUB_CLICKTRACK_URL, undefined);
+  assert.equal(hub.env.CLICKTRACK_CUE_SECRET, undefined);
+  assert.equal(hub.env.HUB_FREESHOW_URL, undefined);
+});
+
+test('settings of the computer do not reach the servers, the rest does', () => {
+  const { hub, online } = plan({}, true, {
+    Path: '/usr/bin', HUB_PAIRING_CODE: 'ABCDEF', NODE_OPTIONS: '--inspect', COOKIE_SECURE: 'true', hostname: 'pc',
+    NODE_ENV: 'development', NEXT_PRIVATE_WORKER: '1',
+  });
+  assert.equal(hub.env.Path, '/usr/bin');
+  for (const name of ['HUB_PAIRING_CODE', 'NODE_OPTIONS', 'COOKIE_SECURE', 'hostname', 'NEXT_PRIVATE_WORKER']) {
+    assert.equal(hub.env[name], undefined, name);
+  }
+  assert.equal(online.env.NODE_ENV, 'production');
+});
+
+test('a server that keeps ending is started less and less often', () => {
+  assert.deepEqual([0, 1, 2, 5, 50].map(retryDelay), [1000, 2000, 4000, 30_000, 30_000]);
+});

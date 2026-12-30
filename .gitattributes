@@ -1,0 +1,2 @@
+# run on a Mac: line endings of Windows would break them
+hub/macos/* text eol=lf

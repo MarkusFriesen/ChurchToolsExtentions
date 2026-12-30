@@ -1,0 +1,104 @@
+// Keeps one server running: starts it, waits until it answers, and starts it again when it ends.
+import { spawn } from 'node:child_process';
+import { isPortTaken } from './ports.mjs';
+
+const GUARD = new URL('./guard.mjs', import.meta.url).href;
+const FIRST_RETRY_MS = 1000;
+const LONGEST_RETRY_MS = 30_000;
+/** a server that ran so long starts again at once */
+const STABLE_MS = 60_000;
+const STOP_MS = 4000;
+
+/** @param {number} attempt 0 for the first one */
+export const retryDelay = (attempt) => Math.min(LONGEST_RETRY_MS, FIRST_RETRY_MS * 2 ** attempt);
+
+/** @typedef {'starting' | 'running' | 'portTaken' | 'ended' | 'stopped'} ServerState */
+
+export class Supervisor {
+  /**
+   * @param {import('./servers.mjs').ServerPlan} plan
+   * @param {import('./logFile.mjs').LogFile} log output of the server
+   * @param {(text: string) => void} say a line for the launcher's log
+   */
+  constructor(plan, log, say) {
+    this.plan = plan;
+    this.log = log;
+    this.say = say;
+    /** @type {ServerState} */
+    this.state = 'starting';
+    /** @type {import('node:child_process').ChildProcess | null} */
+    this.child = null;
+    /** @type {NodeJS.Timeout | undefined} */
+    this.timer = undefined;
+    this.attempt = 0;
+    this.stopping = false;
+  }
+
+  async start() {
+    const { id, folder, host, port, env } = this.plan;
+    if (await isPortTaken(host, port)) {
+      if (this.stopping) return;
+      if (this.state !== 'portTaken') this.say(`${id}: port ${port} is used by another program`);
+      this.state = 'portTaken';
+      this.retry();
+      return;
+    }
+    if (this.stopping) return;
+    this.state = 'starting';
+    const child = spawn(process.execPath, ['--import', GUARD, 'server.js'], {
+      cwd: folder,
+      env,
+      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+      windowsHide: true,
+    });
+    this.child = child;
+    const started = Date.now();
+    child.stdout?.on('data', (data) => this.log.write(data));
+    child.stderr?.on('data', (data) => this.log.write(data));
+    child.on('error', (err) => this.say(`${id}: ${err.message}`));
+    child.once('close', (code, signal) => {
+      this.child = null;
+      if (this.stopping) return;
+      this.say(`${id}: ended (${signal ?? code})`);
+      this.state = 'ended';
+      if (Date.now() - started > STABLE_MS) this.attempt = 0;
+      this.retry();
+    });
+    this.say(`${id}: started on ${host}:${port}, process ${child.pid}`);
+    await this.waitUntilUp(child);
+  }
+
+  retry() {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.start(), retryDelay(this.attempt++));
+  }
+
+  /** @param {import('node:child_process').ChildProcess} child */
+  async waitUntilUp(child) {
+    while (this.child === child && !this.stopping) {
+      const up = await fetch(`http://127.0.0.1:${this.plan.port}/api/health`, { signal: AbortSignal.timeout(2000) })
+        .then((response) => response.ok, () => false);
+      if (up && this.child === child && !this.stopping) {
+        this.state = 'running';
+        this.say(`${this.plan.id}: running`);
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+
+  async stop() {
+    this.stopping = true;
+    this.state = 'stopped';
+    clearTimeout(this.timer);
+    const child = this.child;
+    if (!child || child.exitCode !== null) return;
+    const closed = new Promise((resolve) => child.once('close', resolve));
+    const kill = setTimeout(() => child.kill('SIGKILL'), STOP_MS);
+    if (child.connected) child.send('stop', () => undefined);
+    else child.kill('SIGKILL');
+    await closed;
+    clearTimeout(kill);
+  }
+}
+

@@ -75,4 +75,39 @@ fs.writeFileSync(new URL('icon-192.png', out), draw(192, 1));
 fs.writeFileSync(new URL('icon-512.png', out), draw(512, 1));
 fs.writeFileSync(new URL('icon-maskable-512.png', out), draw(512, 0.75));
 fs.writeFileSync(new URL('apple-touch-icon.png', out), draw(180, 0.9));
-console.log('icons written to public/');
+
+/** Windows icon file with a PNG for each size. */
+function ico(sizes) {
+  const images = sizes.map((size) => draw(size, 1));
+  const head = Buffer.alloc(6 + 16 * sizes.length);
+  head.writeUInt16LE(1, 2);
+  head.writeUInt16LE(sizes.length, 4);
+  let offset = head.length;
+  sizes.forEach((size, i) => {
+    const entry = 6 + 16 * i;
+    head[entry] = head[entry + 1] = size % 256; // 0 stands for 256
+    head.writeUInt16LE(1, entry + 4);
+    head.writeUInt16LE(24, entry + 6);
+    head.writeUInt32LE(images[i].length, entry + 8);
+    head.writeUInt32LE(offset, entry + 12);
+    offset += images[i].length;
+  });
+  return Buffer.concat([head, ...images]);
+}
+
+/** macOS icon file; the types name the size of the PNG. */
+function icns(types) {
+  const chunk = (type, data) => {
+    const head = Buffer.alloc(8);
+    head.write(type, 'latin1');
+    head.writeUInt32BE(data.length + 8, 4);
+    return Buffer.concat([head, data]);
+  };
+  return chunk('icns', Buffer.concat(Object.entries(types).map(([type, size]) => chunk(type, draw(size, 1)))));
+}
+
+// Songs Hub, the program for the computer at church
+const hub = new URL('../hub/assets/', import.meta.url);
+fs.writeFileSync(new URL('icon.ico', hub), ico([16, 24, 32, 48, 64, 128, 256]));
+fs.writeFileSync(new URL('icon.icns', hub), icns({ ic07: 128, ic08: 256, ic09: 512, ic10: 1024 }));
+console.log('icons written to public/ and hub/assets/');
