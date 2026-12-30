@@ -33,17 +33,16 @@ export type HubSaved = { problems: AddressProblems } | { restarts: boolean };
 /** The questions of the hub, each with its answer. */
 export interface LauncherAnswers {
   /** `askAutostart`: no installer has asked the person (macOS), so the hub's page does, once. */
-  start: { askAutostart: boolean };
+  mustAskAutostart: { askAutostart: boolean };
   settings: HubSettings;
   save: HubSaved;
-  restart: { ok: true };
+  startClickTrack: { ok: true };
   autostart: { autostart: boolean | null };
   quit: { ok: true };
 }
 
 export type LauncherQuestion =
-  | { ask: 'start' | 'settings' | 'quit' }
+  /** `startClickTrack`: now, if it is down, and not when the launcher tries again by itself. */
+  | { ask: 'mustAskAutostart' | 'settings' | 'startClickTrack' | 'quit' }
   | { ask: 'save'; addresses: HubAddresses }
-  /** Not to wait until the launcher tries again by itself. */
-  | { ask: 'restart'; server: 'clickTrack' }
   | { ask: 'autostart'; on: boolean };

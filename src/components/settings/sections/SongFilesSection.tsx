@@ -19,7 +19,7 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import FileGroups from "../files/FileGroups";
 import SyncOptionsDialog from "../options/SyncOptionsDialog";
 import SyncStatus from "../status/SyncStatus";
-import Toast from "../Toast";
+import Toast from "@/components/Toast";
 import FileToolbar from "./FileToolbar";
 
 interface SongFilesSectionProps {

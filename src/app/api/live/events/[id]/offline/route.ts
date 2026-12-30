@@ -1,7 +1,7 @@
 import type { OfflineCopy } from '@/lib/liveTypes';
 import { withChurchTools } from '@/lib/server/auth';
 import { json, requireJson } from '@/lib/server/http';
-import { bringClickTracks } from '@/lib/server/hub/clickTracks';
+import { bringClickTracks } from '@/lib/server/hub/bringClickTracks';
 import { prepareOffline } from '@/lib/server/hub/prepare';
 import { churchToolsSource } from '@/lib/server/source/churchtools/source';
 import { parseEventId } from '@/lib/server/validation';

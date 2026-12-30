@@ -8,7 +8,7 @@ import { isHubMode } from './config';
 import { createChurchToolsClient, fetchWhoAmI, serializeJar } from './churchtools';
 import { getStatus } from './errors';
 import { HttpError, handleRoute } from './http';
-import { getHubVisitor, requireHubComputer } from './hub/access';
+import { getHubVisitor, requireChurchToolsOnHub } from './hub/access';
 import { getSession, type SessionData } from './session';
 
 /**
@@ -42,8 +42,8 @@ export async function persistJar(session: IronSession<SessionData>, jar: CookieJ
 }
 
 /** For everything that needs ChurchTools: in hub mode only the hub computer itself has it, all others get a 403. */
-export async function requireOnline(): Promise<void> {
-  if (isHubMode()) requireHubComputer(await headers());
+export async function requireChurchToolsAccess(): Promise<void> {
+  if (isHubMode()) requireChurchToolsOnHub(await headers());
 }
 
 export interface ChurchToolsContext {
@@ -58,7 +58,7 @@ export interface ChurchToolsContext {
  */
 export function withChurchTools(handler: (ctx: ChurchToolsContext) => Promise<Response>): Promise<Response> {
   return handleRoute(async () => {
-    await requireOnline();
+    await requireChurchToolsAccess();
     const session = await getSession();
     if (!session.jar || !session.user) throw new HttpError(401, 'unauthenticated');
 

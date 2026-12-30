@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { beforeEach, test } from 'node:test';
 import { getConfig, hasChurchTools } from '../../src/lib/server/config';
-import { HttpError, isOwnPage } from '../../src/lib/server/http';
-import { requireHubComputer } from '../../src/lib/server/hub/access';
+import { HttpError, isOwnPage, requireSameOrigin } from '../../src/lib/server/http';
+import { requireChurchToolsOnHub } from '../../src/lib/server/hub/access';
 
 const TOKEN = 'known-only-to-the-server';
 (globalThis as { __hubPeerToken?: string }).__hubPeerToken = TOKEN;
@@ -20,7 +20,7 @@ const from = (address: string, extra: Record<string, string> = {}) =>
   new Headers({ 'x-hub-peer': `${TOKEN} ${address}`, host: 'localhost:3000', ...extra });
 const status = (headers: Headers) => {
   try {
-    requireHubComputer(headers);
+    requireChurchToolsOnHub(headers);
     return 200;
   } catch (err) {
     return (err as HttpError).status;
@@ -56,6 +56,29 @@ test('a page of another origin is refused, also one on another port of the compu
   assert.equal(isOwnPage(new Headers({ host: 'localhost:3000', 'sec-fetch-site': 'none' })), true);
 });
 
+test('uploads: only from a page of this app, also behind the proxy of the online app', () => {
+  const may = (headers: Record<string, string>) => {
+    try {
+      requireSameOrigin(new Request('http://localhost/', { method: 'POST', headers }));
+      return true;
+    } catch (err) {
+      assert.equal((err as HttpError).status, 403);
+      return false;
+    }
+  };
+  const [host, origin, proxied] = ['app:3000', 'https://songs.example', { 'x-forwarded-host': 'songs.example, inner' }];
+  assert.equal(may({ host, ...proxied, origin }), true);
+  assert.equal(may({ host, ...proxied, origin, 'sec-fetch-site': 'same-origin' }), true);
+  assert.equal(may({ host: 'Songs.example', origin }), true);
+  assert.equal(may({ host, origin }), false);
+  assert.equal(may({ host, ...proxied }), false); // no origin
+  assert.equal(may({ host, ...proxied, origin: 'null' }), false);
+  assert.equal(may({ host: '', origin: 'file://' }), false);
+  for (const site of ['same-site', 'cross-site']) assert.equal(may({ host, ...proxied, origin, 'sec-fetch-site': site }), false);
+  // the hub has no proxy: there the host is the one of the request, whatever another header says
+  assert.equal(isOwnPage(new Headers({ host, ...proxied, origin })), false);
+});
+
 /** Routes that check by themselves who asks, or that have nothing to protect. */
 const OTHERS = [
   'api/auth/logout', 'api/auth/me', 'api/branding', 'api/branding/logo', 'api/health', 'api/hub/by-hand',
@@ -73,6 +96,6 @@ test('every other route asks for ChurchTools at the one gate', () => {
     const text = fs.readFileSync(path.join(app, file), 'utf8');
     const handlers = text.match(/export async function (GET|POST|PUT|PATCH|DELETE)/g) ?? [];
     assert.ok(handlers.length > 0, name);
-    assert.match(text, /withSource\(|withChurchTools\(|await requireOnline\(\)/, name);
+    assert.match(text, /withSource\(|withChurchTools\(|await requireChurchToolsAccess\(\)/, name);
   }
 });

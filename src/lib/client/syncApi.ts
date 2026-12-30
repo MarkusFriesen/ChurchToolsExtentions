@@ -1,14 +1,8 @@
 import type { FileStatus, SongFileRow, SongFilesPage, SyncJobKind, SyncOverview, SyncSettings, UploadResult } from "@/lib/syncTypes";
-import { postForFile, readErrorMessage, request, requestJson } from "@/lib/client/api";
+import { jsonInit, postForFile, readErrorMessage, request, requestJson } from "@/lib/client/api";
 import { getClientMessages } from "@/i18n/client";
 
 /** Browser-side calls of the song synchronization API (`/api/sync/*`). */
-
-const jsonInit = (method: string, body: unknown): RequestInit => ({
-  method,
-  body: JSON.stringify(body),
-  headers: { "Content-Type": "application/json" },
-});
 
 export function fetchSyncOverview(signal?: AbortSignal): Promise<SyncOverview> {
   return requestJson<SyncOverview>("/api/sync", undefined, { signal });

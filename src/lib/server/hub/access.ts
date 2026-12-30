@@ -1,5 +1,5 @@
 // Who may do what in hub mode. The devices see the prepared events and nothing else. The browser on the hub computer
-// itself may also sign in to ChurchTools; the gate for that is requireOnline in ../auth.ts.
+// itself may also sign in to ChurchTools; the gate for that is requireChurchToolsAccess in ../auth.ts.
 
 import { headers } from 'next/headers';
 import type { SessionUser } from '@/lib/types';
@@ -21,7 +21,7 @@ export const isHubComputer = async (): Promise<boolean> => isHubMode() && isLoop
  * a device that has joined, or one that has got hold of the computer's cookie, is refused. Pages of other programs on
  * the computer are too, as the cookies of localhost are the same on every port.
  */
-export function requireHubComputer(requestHeaders: Headers): void {
+export function requireChurchToolsOnHub(requestHeaders: Headers): void {
   if (!hasChurchTools() || !isLoopback(requestHeaders)) throw new HttpError(403, (m) => m.notInHubMode);
   if (!isOwnPage(requestHeaders)) throw new HttpError(403, (m) => m.foreignOrigin);
 }

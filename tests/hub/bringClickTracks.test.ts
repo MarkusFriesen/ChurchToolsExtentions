@@ -4,7 +4,7 @@ import { after, beforeEach, test } from 'node:test';
 import type { AddressInfo } from 'node:net';
 import { CookieJar } from 'tough-cookie';
 import { getClickTrackOnlineUrl } from '../../src/lib/server/config';
-import { bringClickTracks } from '../../src/lib/server/hub/clickTracks';
+import { bringClickTracks } from '../../src/lib/server/hub/bringClickTracks';
 
 const SECRET = 'c'.repeat(40);
 const EVENT = 7;

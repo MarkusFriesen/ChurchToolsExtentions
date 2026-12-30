@@ -64,31 +64,23 @@ export function requireJson(request: Request): void {
  * the browser's `Origin` must be this app's host, and `Sec-Fetch-Site` (if sent) same-origin.
  */
 export function requireSameOrigin(request: Request): void {
-  const forbidden = () => new HttpError(403, (m) => m.foreignOrigin);
-  const site = request.headers.get('sec-fetch-site');
-  if (site && site !== 'same-origin') throw forbidden();
-  const origin = request.headers.get('origin');
-  const host = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim() || request.headers.get('host');
-  if (!origin || !host) throw forbidden();
-  let originHost: string;
-  try {
-    originHost = new URL(origin).host;
-  } catch {
-    throw forbidden();
-  }
-  if (originHost.toLowerCase() !== host.toLowerCase()) throw forbidden();
+  const { headers } = request;
+  // the online app has a proxy in front
+  const host = headers.get('x-forwarded-host')?.split(',')[0]?.trim() || headers.get('host');
+  if (!headers.has('origin') || !isOwnPage(headers, host)) throw new HttpError(403, (m) => m.foreignOrigin);
 }
 
 /**
  * Whether a page of this app sent the request, or no page at all: browsers name the origin of every POST and, with
  * `Sec-Fetch-Site`, where any other request comes from. Another port of the same host is another origin.
+ * `host`: of this app; what a proxy says about it counts only where the caller passes it on.
  */
-export function isOwnPage(headers: Headers): boolean {
+export function isOwnPage(headers: Headers, host = headers.get('host')): boolean {
   const site = headers.get('sec-fetch-site');
   if (site && site !== 'same-origin' && site !== 'none') return false;
   const origin = headers.get('origin');
   if (origin === null) return true;
-  return URL.canParse(origin) && new URL(origin).host === headers.get('host')?.toLowerCase();
+  return !!host && URL.canParse(origin) && new URL(origin).host === host.toLowerCase();
 }
 
 /** Enough for every request of the app except saving a chord sheet. */

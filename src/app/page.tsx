@@ -21,7 +21,7 @@ export default async function Home() {
   const user = await getCurrentUser();
   // downloads need ChurchTools, which only the hub's own computer has
   if (user?.hub === "device") redirect("/live");
-  if (user?.hub && !user.churchTools) redirect(user.songsHub ? "/settings" : "/hub");
+  if (user?.hub && !user.churchTools) redirect("/hub"); // which asks for the address if it is missing
   if (!user || user.churchTools === "signedOut") redirect("/login");
   // the church's name as its ChurchTools instance (or CHURCH_NAME) gives it; cached in memory
   const { churchShortName } = await getBranding();

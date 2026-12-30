@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { Confirmation } from "@/components/ConfirmDialog";
-import type { ToastContent } from "@/components/settings/Toast";
+import type { ToastContent } from "@/components/Toast";
 import { saveFile } from "@/lib/client/api";
 import type { RowAction } from "@/lib/client/rowActions";
 import {

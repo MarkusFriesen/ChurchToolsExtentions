@@ -51,7 +51,7 @@ const names = Object.keys(ROUTES) as (keyof typeof ROUTES)[];
 
 test('the page on the hub computer reaches the launcher', async () => {
   for (const name of names) assert.equal((await call(name, '127.0.0.1')).status, 200, name);
-  assert.deepEqual(asked.map(({ ask }) => ask), ['settings', 'save', 'autostart', 'restart', 'quit']);
+  assert.deepEqual(asked.map(({ ask }) => ask), ['settings', 'save', 'autostart', 'startClickTrack', 'quit']);
 });
 
 test('for every other device there is nothing, whatever it claims', async () => {

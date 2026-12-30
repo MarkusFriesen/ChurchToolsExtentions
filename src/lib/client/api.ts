@@ -89,13 +89,14 @@ export async function requestJson<T>(
   return (await response.json()) as T;
 }
 
-function postJson(body?: unknown): RequestInit {
-  return {
-    method: "POST",
-    body: body === undefined ? undefined : JSON.stringify(body),
-    headers: { "Content-Type": "application/json" },
-  };
-}
+/** A request with a JSON body. Routes that change something ask for the content type also without a body. */
+export const jsonInit = (method: "POST" | "PUT", body?: unknown): RequestInit => ({
+  method,
+  body: body === undefined ? undefined : JSON.stringify(body),
+  headers: { "Content-Type": "application/json" },
+});
+
+const postJson = (body?: unknown) => jsonInit("POST", body);
 
 export function login(
   username: string,

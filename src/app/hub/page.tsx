@@ -4,17 +4,16 @@ import { notFound, redirect } from "next/navigation";
 import Box from "@mui/material/Box";
 import Container from "@mui/material/Container";
 import Paper from "@mui/material/Paper";
-import Typography from "@mui/material/Typography";
 import AppHeader from "@/components/AppHeader";
 import AskAutostart from "@/components/hub/AskAutostart";
 import AutoRefresh from "@/components/hub/AutoRefresh";
 import ByHandNotice from "@/components/hub/ByHandNotice";
 import Connections from "@/components/hub/Connections";
 import HubEvents from "@/components/hub/HubEvents";
+import HubTitle from "@/components/hub/HubTitle";
 import JoinPanel from "@/components/hub/JoinPanel";
 import OtherAddresses from "@/components/hub/OtherAddresses";
 import Tour from "@/components/tour/Tour";
-import TourButton from "@/components/tour/TourButton";
 import TourProvider from "@/components/tour/TourProvider";
 import { I18nProvider } from "@/i18n/client";
 import { getLocaleInfo, getMessages } from "@/i18n/server";
@@ -31,8 +30,6 @@ import { isLoopback } from "@/lib/server/hub/peer";
 import { listUpcoming, toLiveEvent, toOfflineCopy } from "@/lib/server/hub/snapshots";
 import { deviceCount } from "@/lib/server/liveSync";
 import type { SessionUser } from "@/lib/types";
-
-const REFRESH_MS = 5_000;
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getMessages()).hub.page.title };
@@ -54,7 +51,7 @@ async function upcomingEvents() {
 /** What the person has to be asked once; nothing if the launcher does not answer. */
 async function firstQuestion(user: SessionUser | null) {
   const nothing = { askAutostart: false };
-  return user?.songsHub ? askLauncher({ ask: "start" }).catch(() => nothing) : nothing;
+  return user?.songsHub ? askLauncher({ ask: "mustAskAutostart" }).catch(() => nothing) : nothing;
 }
 
 /**
@@ -78,14 +75,11 @@ export default async function HubPage() {
   return (
     <I18nProvider initial={i18n}>
     <TourProvider userId={user?.id ?? null}>
-      <AutoRefresh everyMs={REFRESH_MS} />
+      <AutoRefresh />
       {askAutostart ? <AskAutostart /> : <Tour name="hub" />}
       <AppHeader user={user} />
       <Container maxWidth="md" component="main" sx={{ py: { xs: 2, sm: 4 } }}>
-        <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 1, mb: 2 }}>
-          <Typography variant="h5" component="h2">{t.title}</Typography>
-          <TourButton size="small" />
-        </Box>
+        <HubTitle title={t.title} />
         <ByHandNotice />
         <Paper variant="outlined" sx={{ p: 3, display: "flex", flexWrap: "wrap", gap: 4 }}>
           <JoinPanel

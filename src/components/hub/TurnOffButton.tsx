@@ -5,7 +5,7 @@ import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
 import PowerSettingsNewIcon from "@mui/icons-material/PowerSettingsNew";
 import ConfirmDialog, { type Confirmation } from "@/components/ConfirmDialog";
-import Toast from "@/components/settings/Toast";
+import Toast from "@/components/Toast";
 import { useT } from "@/i18n/client";
 import { turnOffHub } from "@/lib/client/hubApi";
 import { tourMark } from "@/lib/client/tourSteps";

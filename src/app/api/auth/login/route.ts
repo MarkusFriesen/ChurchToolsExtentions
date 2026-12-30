@@ -1,6 +1,6 @@
 import type { LoginResponse } from '@/lib/types';
 import { beginAttempt, clientAddress } from '@/lib/server/attemptLimit';
-import { loadSessionUser, requireOnline } from '@/lib/server/auth';
+import { loadSessionUser, requireChurchToolsAccess } from '@/lib/server/auth';
 import { createChurchToolsClient, serializeJar } from '@/lib/server/churchtools';
 import { getCtErrorMessage, getStatus } from '@/lib/server/errors';
 import { HttpError, handleRoute, json, readJsonObject } from '@/lib/server/http';
@@ -24,7 +24,7 @@ function credential(value: unknown, field: string): string {
 
 export async function POST(request: Request): Promise<Response> {
   return handleRoute(async () => {
-    await requireOnline();
+    await requireChurchToolsAccess();
     const body = await readJsonObject(request);
     const username = credential(body.username, 'username');
     const password = credential(body.password, 'password');
