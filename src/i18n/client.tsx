@@ -7,9 +7,6 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, u
 import { useRouter } from "next/navigation";
 import type { Locale as DateFnsLocale } from "date-fns";
 import { de as dateFnsDe, enGB as dateFnsEn } from "date-fns/locale";
-import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
-import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFns";
-import { deDE, enUS } from "@mui/x-date-pickers/locales";
 import {
   DEFAULT_LOCALE,
   INTL_TAGS,
@@ -23,10 +20,6 @@ import {
 import { messages, type Messages } from "./messages";
 
 const DATE_LOCALES: Record<Locale, DateFnsLocale> = { en: dateFnsEn, de: dateFnsDe };
-const PICKER_TEXTS = {
-  en: enUS.components.MuiLocalizationProvider.defaultProps.localeText,
-  de: deDE.components.MuiLocalizationProvider.defaultProps.localeText,
-};
 
 function readCookie(): string | null {
   const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${LOCALE_COOKIE}=([^;]*)`));
@@ -105,13 +98,7 @@ export function I18nProvider({ initial, children }: { initial?: LocaleInfo; chil
 
   return (
     <I18nContext.Provider value={value}>
-      <LocalizationProvider
-        dateAdapter={AdapterDateFns}
-        adapterLocale={value.dateLocale}
-        localeText={PICKER_TEXTS[info.locale]}
-      >
-        {children}
-      </LocalizationProvider>
+      {children}
     </I18nContext.Provider>
   );
 }

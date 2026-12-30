@@ -2,7 +2,7 @@
 // slides tell little (often all are "Verse"), so the way goes over the chord sheet: the section there (matchSection),
 // then the slide with the same words.
 
-import type { CueSection } from '@/lib/liveTypes';
+import type { CueSection } from '@/lib/pageCue';
 import type { SongSection } from '@/lib/chordpro/parse';
 import { matchSection } from '@/lib/chordpro/sectionNames';
 import type { Slide } from './show';

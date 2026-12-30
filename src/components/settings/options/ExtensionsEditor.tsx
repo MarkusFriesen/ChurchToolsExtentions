@@ -62,9 +62,6 @@ export default function ExtensionsEditor({ overview, onSaved }: ExtensionsEditor
 
   return (
     <>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-        {t.settings.options.extensionsHint}
-      </Typography>
       <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, mb: editable ? 1.5 : 0 }}>
         {extensions.map((ext) => (
           <Chip key={ext} label={ext} onDelete={removable ? () => remove(ext) : undefined} />

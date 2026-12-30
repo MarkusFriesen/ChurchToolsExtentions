@@ -5,8 +5,11 @@ import Box from "@mui/material/Box";
 import Snackbar from "@mui/material/Snackbar";
 import type { CueMismatch } from "@/hooks/live/useClickCues";
 import { useT } from "@/i18n/client";
+import type { CueSection } from "@/lib/pageCue";
 
 const SHOWN_MS = 9000;
+/** So many missing sections are named, the others are counted. */
+const NAMED = 5;
 
 interface CueNoticeProps {
   mismatch: CueMismatch | null;
@@ -20,10 +23,10 @@ interface CueNoticeProps {
  */
 export default function CueNotice({ mismatch, onClose }: CueNoticeProps) {
   const { live: { cue: t } } = useT();
-  const nameOf = ({ kind, n }: { kind: keyof typeof t.sections; n?: number }) =>
-    n === undefined ? t.sections[kind] : `${t.sections[kind]} ${n}`;
-  const text = mismatch
-    && (mismatch.missing === "all" ? t.noneMatch : t.someMissing(mismatch.missing.map(nameOf).join(", ")));
+  const nameOf = ({ kind, n }: CueSection) => (n === undefined ? t.sections[kind] : `${t.sections[kind]} ${n}`);
+  const list = (missing: CueSection[]) =>
+    t.someMissing(missing.slice(0, NAMED).map(nameOf).join(", "), Math.max(0, missing.length - NAMED));
+  const text = mismatch && (mismatch.missing === "all" ? t.noneMatch : list(mismatch.missing));
 
   // the live region is always there, so that screen readers announce what appears in it
   return (
@@ -40,7 +43,13 @@ export default function CueNotice({ mismatch, onClose }: CueNoticeProps) {
         sx={{ bottom: "calc(56px + env(safe-area-inset-bottom)) !important" }}
       >
         {text ? (
-          <Alert severity="info" variant="filled" role="presentation" onClose={onClose} sx={{ maxWidth: 560 }}>
+          <Alert
+            severity="info"
+            variant="filled"
+            role="presentation"
+            onClose={onClose}
+            sx={{ maxWidth: 560, maxHeight: "30dvh", overflow: "auto" }}
+          >
             {text}
           </Alert>
         ) : undefined}

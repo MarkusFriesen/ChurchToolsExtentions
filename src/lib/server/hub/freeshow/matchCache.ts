@@ -2,7 +2,7 @@
 // The slides are the same object until FreeShow has others (client.ts), the sections until the text is another one;
 // when either is gone, so is what was kept.
 
-import type { CueSection } from '@/lib/liveTypes';
+import type { CueSection } from '@/lib/pageCue';
 import { parseChordPro, type SongSection } from '@/lib/chordpro/parse';
 import { sharedSections, slidesFor } from './match';
 import type { Slide } from './show';

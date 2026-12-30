@@ -1,4 +1,5 @@
-// Places of songs as the devices tell each other (Live sync), looked up in the setlist of this device.
+// Places of songs as the devices tell each other (Live sync), looked up in the setlist of this device, and what the
+// devices see of the song there.
 
 import type { LiveSong, LiveSyncPeer, LiveSyncPosition, LiveSyncView } from "@/lib/liveTypes";
 import { expectedRange, toWire, viewBounds, type SongLines, type SongPlace } from "./pages";
@@ -12,12 +13,14 @@ export function positionOf(song: LiveSong, index: number, lines: SongLines, plac
 }
 
 /** The song another device means; its setlist may be an older or newer one. -1: not in this setlist. */
-export function findSong(songs: LiveSong[], pos: Pick<LiveSyncPosition, "position" | "songId" | "index">): number {
+export function findSong(
+  songs: LiveSong[], pos: Pick<LiveSyncPosition, "position" | "songId"> & { index?: number },
+): number {
   const exact = songs.findIndex((s) => s.position === pos.position && s.songId === pos.songId);
   if (exact >= 0) return exact;
   const sameSong = songs.findIndex((s) => s.songId === pos.songId);
   if (sameSong >= 0) return sameSong;
-  return pos.index < songs.length ? pos.index : -1;
+  return pos.index !== undefined && pos.index < songs.length ? pos.index : -1;
 }
 
 /** What the devices (but `except`) will see once they have followed to a place of a song; `key`: its placeKey. */

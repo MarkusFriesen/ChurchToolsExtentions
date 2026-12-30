@@ -124,16 +124,10 @@ export default function FootswitchTest({ open, onClose }: FootswitchTestProps) {
         </IconButton>
       </DialogTitle>
       <DialogContent>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          {t.intro}
-        </Typography>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap", mb: 2 }}>
           <Button variant={mediaOn ? "contained" : "outlined"} onClick={startMedia} disabled={mediaOn}>
             {mediaOn ? t.mediaOn : t.mediaOff}
           </Button>
-          <Typography variant="caption" color="text.secondary">
-            {t.mediaHint}
-          </Typography>
           <Button size="small" onClick={() => setEntries([])} disabled={!entries.length}>{t.clear}</Button>
         </Box>
         <Box component="label" sx={{ display: "block", mb: 2 }}>

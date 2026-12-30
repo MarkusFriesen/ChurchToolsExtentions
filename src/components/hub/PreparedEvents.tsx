@@ -16,7 +16,7 @@ export interface PreparedEvent {
 
 /** The events the hub can show. Dates are in the time zone of the computer, where this page is read, too. */
 export default function PreparedEvents({ events, locale }: { events: PreparedEvent[]; locale: Locale }) {
-  const { hub: { page: t, prepare }, live } = messages[locale];
+  const { hub: { page: t, prepare }, live, events: list } = messages[locale];
   const date = (iso: string, pattern: string) => format(new Date(iso), pattern, { locale: locale === "de" ? de : enGB });
   if (!events.length) return <Typography color="text.secondary">{t.noEvents}</Typography>;
   return (
@@ -24,12 +24,12 @@ export default function PreparedEvents({ events, locale }: { events: PreparedEve
       {events.map(({ event, copy, devices, withoutSlides }) => (
         <Box component="li" key={event.id} sx={{ py: 1.5, borderTop: "1px solid", borderColor: "divider" }}>
           <Typography component="a" href={`/live?event=${event.id}`} sx={{ fontWeight: 700, color: "primary.main" }}>
-            {event.name || live.events.unnamed}
+            {event.name || list.unnamed}
           </Typography>
           <Typography variant="body2" color="text.secondary">
             {[
               date(event.startDate, live.dateFormats.event),
-              live.events.songCount(event.songs),
+              list.songCount(event.songs),
               t.savedAt(date(copy.savedAt, live.dateFormats.savedAt)),
               t.devices(devices),
             ].join(" · ")}

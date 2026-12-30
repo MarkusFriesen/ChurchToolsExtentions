@@ -58,12 +58,8 @@ export default function SyncOptionsDialog(props: SyncOptionsDialogProps) {
                 <time dateTime={catalog.fetchedAt} title={formatFull(catalog.fetchedAt)}>
                   {formatRelative(catalog.fetchedAt)}
                 </time>
-                .{" "}
-                {o.reloadHint}
               </>
-            ) : (
-              `${o.catalogNotLoaded} ${o.reloadHint}`
-            )}
+            ) : o.catalogNotLoaded}
           </Typography>
           <Button variant="outlined" onClick={onReloadList} disabled={running} sx={{ borderColor: "divider" }}>
             {o.reload}

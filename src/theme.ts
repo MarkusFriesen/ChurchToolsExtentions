@@ -74,8 +74,7 @@ const theme = createTheme({
       defaultProps: { elevation: 0, color: "inherit" },
       styleOverrides: {
         root: {
-          backgroundColor: "rgba(255,255,255,0.6)",
-          backdropFilter: "blur(12px)",
+          backgroundColor: "#ffffff",
           color: colors.onSurface,
           borderBottom: "1px solid rgba(0,0,0,0.1)",
           borderRadius: 0,
@@ -95,7 +94,6 @@ const theme = createTheme({
         root: {
           "&.Mui-selected": {
             backgroundColor: colors.accentLow,
-            boxShadow: `inset 3px 0 0 ${colors.accent}`,
           },
           "&.Mui-selected:hover": { backgroundColor: "#dcecef" },
         },

@@ -2,7 +2,7 @@
 // as on the devices (src/hooks/live/useClickCues.ts).
 
 import { NO_ORDER, orderCue, type RunOrder } from '@/lib/clickRuns';
-import type { CueSection, StreamedCue } from '@/lib/liveTypes';
+import type { CueSection, StreamedCue } from '@/lib/pageCue';
 
 export interface Run extends RunOrder {
   /** Section that sounds, by its place in the track. */

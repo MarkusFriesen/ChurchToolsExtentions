@@ -14,10 +14,12 @@ const HUB_LINK_PREF = "hubLink";
 
 /**
  * What the server says about the offline hub: `stateOf` an event saved on the server's computer for it (null if none
- * can be saved there), and `hubLink`, the hub's address at church (null: the server names none).
+ * can be saved there), `hubLink`, the hub's address at church (null: the server names none), and `nothingPrepared`:
+ * this is the hub, and it has no event to show.
  */
-export function useOfflineCopies(): { stateOf: (eventId: number) => OfflineState | null; hubLink: string | null } {
-  const [{ canPrepare, copies }, setCopies] = useState<OfflineCopies>({ canPrepare: false, copies: [] });
+export function useOfflineCopies() {
+  const [answer, setCopies] = useState<OfflineCopies>({ canPrepare: false, copies: [] });
+  const { canPrepare, copies, nothingPrepared = false } = answer;
   const [hubLink, setHubLink] = useState<string | null>(null);
   const [working, setWorking] = useState<ReadonlySet<number>>(new Set());
   const [errors, setErrors] = useState<Record<number, string | undefined>>({});
@@ -56,7 +58,8 @@ export function useOfflineCopies(): { stateOf: (eventId: number) => OfflineState
 
   return {
     hubLink,
-    stateOf: (eventId) => (canPrepare ? {
+    nothingPrepared,
+    stateOf: (eventId: number): OfflineState | null => (canPrepare ? {
       copy: copies.find((c) => c.id === eventId),
       working: working.has(eventId),
       error: errors[eventId],

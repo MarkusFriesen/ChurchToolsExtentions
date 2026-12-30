@@ -1,34 +1,48 @@
 "use client";
 
+import type { MouseEvent, ReactNode } from "react";
 import Link from "next/link";
 import Box from "@mui/material/Box";
 import ButtonBase from "@mui/material/ButtonBase";
 import Typography from "@mui/material/Typography";
-import CloudDoneOutlinedIcon from "@mui/icons-material/CloudDoneOutlined";
 import { format } from "date-fns";
-import type { ListedEvent } from "@/hooks/live/useLiveEvents";
+import type { ListedEvent } from "@/hooks/useEventList";
 import { colors } from "@/theme";
 import { useI18n } from "@/i18n/client";
 
-/** An event of the Live list; `saved`: it opens without a connection too. */
-export default function EventRow({ event, songs, saved }: ListedEvent & { saved: boolean }) {
-  const { t: { live: t }, dateLocale } = useI18n();
+interface EventTileProps extends ListedEvent {
+  /** The tile is a link … */
+  href?: string;
+  /** … or it opens and closes something right below it, the element with the id `controls`. */
+  open?: boolean;
+  controls?: string;
+  onClick?: (e: MouseEvent<HTMLElement>) => void;
+  /** At the right end. */
+  children?: ReactNode;
+}
+
+/** One event in a list of events: date, name, time and number of songs. */
+export default function EventTile({ event, songs, href, open = false, controls, onClick, children }: EventTileProps) {
+  const { t: { events: t }, dateLocale } = useI18n();
   const start = new Date(event.startDate);
+  const action = href
+    ? { component: Link, href }
+    : { onClick, "aria-expanded": open, "aria-controls": open ? controls : undefined };
   return (
     <ButtonBase
-      component={Link}
-      href={`/live?event=${event.id}`}
+      {...action}
       sx={{
+        width: "100%",
         display: "flex",
         alignItems: "center",
         justifyContent: "flex-start",
         textAlign: "left",
         gap: 2,
         p: 2,
-        borderRadius: "12px",
-        bgcolor: colors.surfaceContainer,
+        borderRadius: open ? "11px 11px 0 0" : "12px",
+        bgcolor: open ? colors.accentLow : colors.surfaceContainer,
         transition: "background-color 120ms",
-        "&:hover": { bgcolor: colors.surfaceHigh },
+        "&:hover": { bgcolor: open ? colors.accentLow : colors.surfaceHigh },
       }}
     >
       <Box sx={{ minWidth: 56, textAlign: "center", flexShrink: 0 }}>
@@ -47,29 +61,13 @@ export default function EventRow({ event, songs, saved }: ListedEvent & { saved:
         </Typography>
       </Box>
       <Box sx={{ minWidth: 0, flex: 1 }}>
-        <Typography sx={{ fontWeight: 700 }}>{event.name || t.events.unnamed}</Typography>
+        <Typography sx={{ fontWeight: 700 }}>{event.name || t.unnamed}</Typography>
         <Typography variant="body2" color="text.secondary">
-          {format(start, t.dateFormats.eventRow, { locale: dateLocale })}
-          {` · ${t.events.songCount(songs)}`}
+          {format(start, t.dateFormat, { locale: dateLocale })}
+          {` · ${t.songCount(songs)}`}
         </Typography>
       </Box>
-      {saved && (
-        <Box
-          component="span"
-          title={t.events.savedTitle}
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            gap: 0.5,
-            color: colors.onSurfaceVariant,
-            fontSize: "0.8rem",
-            flexShrink: 0,
-          }}
-        >
-          <CloudDoneOutlinedIcon fontSize="small" />
-          <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>{t.events.saved}</Box>
-        </Box>
-      )}
+      {children}
     </ButtonBase>
   );
 }

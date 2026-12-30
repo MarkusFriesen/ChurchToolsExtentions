@@ -34,6 +34,8 @@ export const dynamic = 'force-dynamic';
 const PING_MS = 2_000;
 /** Safari holds back the first bytes of a stream until about 1 KB arrived: a comment of 2 KB opens it at once. */
 const OPENING_PADDING = `:${' '.repeat(2048)}\n\n`;
+/** A device that has not taken this much of what was sent to it is gone or stuck: its stream is given up. */
+const MAX_WAITING_BYTES = 1024 * 1024;
 
 async function requireUser(): Promise<SessionUser> {
   if (isHubMode()) {
@@ -55,8 +57,8 @@ function asHttp(err: unknown): never {
  * Live sync stream of an event (Server-Sent Events): `hello` (names the server's process, by whose clock all times are;
  * the first message), `state` (the group's place, right after connecting), `move`
  * (another device turned the page), `view` (what another device sees changed) and `presence` (the devices following
- * along and what they see), `signal` (another device wants to connect directly), `cue` (from
- * ClickTrack, see ../../cue) and `ping`. `?client=` is the device's
+ * along and what they see), `signal` (another device wants to connect directly), `cue` (where the click track is, from
+ * ClickTrack, see ../../cue; also right after connecting) and `ping`. `?client=` is the device's
  * id, `&seq=` the highest number of a page turn it knows, `&direct=1` that it can connect to others directly.
  * Only for users who can open the event. POST needs no check of its own: it only works for a device in the room.
  */
@@ -96,17 +98,21 @@ async function openStream(
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      const write = (text: string) => {
-        if (!closed) controller.enqueue(encoder.encode(text));
-      };
-      const send = (event: SyncEventName, data: unknown) => write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-      const close = () => {
+      const end = (finish: () => void) => {
         if (closed) return;
         closed = true;
         if (heartbeat) clearInterval(heartbeat);
         leave?.();
-        try { controller.close(); } catch { /* already closed */ }
+        try { finish(); } catch { /* already closed */ }
       };
+      const close = () => end(() => controller.close());
+      const write = (text: string) => {
+        if (closed) return;
+        controller.enqueue(encoder.encode(text));
+        // an error, unlike close(), also drops what is waiting
+        if ((controller.desiredSize ?? 0) < -MAX_WAITING_BYTES) end(() => controller.error(new Error('too slow')));
+      };
+      const send = (event: SyncEventName, data: unknown) => write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 
       write(OPENING_PADDING);
       write('retry: 3000\n\n');
@@ -126,7 +132,7 @@ async function openStream(
       if (heartbeat) clearInterval(heartbeat);
       leave?.();
     },
-  });
+  }, new ByteLengthQueuingStrategy({ highWaterMark: 0 })); // desiredSize in bytes
 
   return new Response(stream, {
     headers: {

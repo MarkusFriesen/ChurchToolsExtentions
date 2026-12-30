@@ -68,7 +68,7 @@ export function useFormat(): Format {
 /** Group order of the file list: what needs attention first, the in-sync majority last. */
 export const GROUP_ORDER: readonly FileStatus[] = ["conflict", "local-changed", "remote-newer", "remote-only", "local-only", "in-sync"];
 
-/** Dot colour per status; the names and explanations are in `t.settings.fileStatus`. */
+/** Dot colour per status; the names are in `t.settings.fileStatus`. */
 export const STATUS_DOT: Record<FileStatus, string> = {
   conflict: colors.statusConflict,
   "local-changed": colors.statusLocalChanged,

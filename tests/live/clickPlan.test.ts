@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { forgetPlan, nextStep, NO_CLICK, takeCue, TURN_BEFORE_MS, type ClickRun } from '@/lib/client/clickPlan';
-import type { PlannedSection, StreamedCue } from '@/lib/liveTypes';
+import {
+  forgetPlan, nextStep, NO_CLICK, RETRY_MS, START_GAP_MS, takeCue, TURN_BEFORE_MS, waitToOpen,
+  type ClickRun, type Sheet,
+} from '@/lib/client/clickPlan';
+import type { PlannedSection, StreamedCue } from '@/lib/pageCue';
 import { ServerClock } from '@/lib/client/liveSync/serverClock';
 import { rememberCue, replayCue } from '@/lib/server/lastCue';
 
@@ -106,7 +109,11 @@ test('a new run drops the plan and everything late from the run before', () => {
   const other = take(run, cue(1, { play: 'b', start: true, next: section(7, 4000) }), 12_000);
   assert.deepEqual(play(other, 12_000, 99_000).turns, [[16_000 - TURN_BEFORE_MS, 7]]);
   assert.equal(takeCue(other, cue(9, { now: played(1) }), 12_000, 12_000), null);
-  assert.equal(takeCue(other, cue(9, { now: played(1), replay: true }), 12_000, 12_000), null);
+  // but if the server says that this run is the one that goes, the device has missed the end of the other
+  assert.ok(takeCue(other, cue(9, { now: played(1), replay: true }), 12_000, 12_000));
+  const stopped = take(other, cue(2, { play: 'b', stop: true }), 13_000);
+  assert.equal(takeCue(stopped, cue(3, { play: 'b', now: played(1), replay: true }), 13_000, 13_000), null);
+  assert.ok(takeCue(stopped, cue(9, { now: played(1) }), 13_000, 13_000));
 });
 
 test('stop ends the plan', () => {
@@ -180,4 +187,58 @@ test('sync off and on again: the replay shows the section that sounds', () => {
   assert.deepEqual(play(off, 25_000, 99_000).turns, []);
   const again = take(off, cue(1, { start: true, replay: true, now: played(1) }), 26_000);
   assert.deepEqual(play(again, 26_000, 99_000).turns, [[26_000, 1]]);
+});
+
+/** Follows the plan as play() does, with the sheet as it is at each moment. */
+function playWith(run: ClickRun, from: number, to: number, sheetAt: (at: number) => Sheet) {
+  const turns: [number, number][] = [];
+  for (let at = from; ;) {
+    const step = nextStep(run, at, sheetAt(at));
+    run = step.run;
+    if (step.show) turns.push([at, step.show.index]);
+    if (step.wakeAt === null || step.wakeAt > to) return { run, turns };
+    assert.ok(step.wakeAt > at);
+    at = step.wakeAt;
+  }
+}
+
+test('a hand on the sheet: the section waits for it, and moves the sheet once', () => {
+  const due = 10_000 - TURN_BEFORE_MS;
+  const { turns } = playWith(take(NO_CLICK, start, 0), 0, 15_000, (at) => (at < due + 500 ? 'busy' : 'free'));
+  assert.deepEqual(turns, [[due + 3 * RETRY_MS, 0]]);
+});
+
+test('a section that starts while the hand is on the sheet is skipped, the next one is not', () => {
+  const { turns } = playWith(take(NO_CLICK, start, 0), 0, 25_000, (at) => (at <= 10_000 ? 'busy' : 'free'));
+  assert.deepEqual(turns, [[20_000 - TURN_BEFORE_MS, 1]]);
+});
+
+test('a cue that comes while the hand is on the sheet does not move it either', () => {
+  const { run } = playWith(take(NO_CLICK, start, 0), 0, 9000, () => 'busy');
+  const again = take(run, cue(2, { now: played(0), next: section(1, 10_000) }), 10_000);
+  const { run: held, show } = nextStep(again, 10_000, 'busy');
+  assert.equal(show, null);
+  assert.equal(nextStep(held, 10_100, 'free').show, null);
+});
+
+test('back from another song the section that sounds is shown', () => {
+  const { run, turns } = playWith(take(NO_CLICK, start, 0), 0, 25_000, () => 'away');
+  assert.deepEqual(turns, []);
+  assert.equal(nextStep(run, 25_000, 'free').show?.index, 1);
+});
+
+test('a song is opened once per run, when its sections are known, and not right after another one', () => {
+  const unnamed = take(NO_CLICK, cue(2, { now: played(0) }), 0);
+  assert.equal(waitToOpen(unnamed, -Infinity, 0), null);
+  const named = take(unnamed, cue(2, { start: true, sections: [], now: played(0), replay: true }), 0);
+  assert.equal(waitToOpen(named, -Infinity, 0), 0);
+  assert.equal(waitToOpen(named, 0, 300), START_GAP_MS - 300);
+  const opened = { ...named, opened: true };
+  const later = cue(3, { start: true, sections: [{ kind: 'verse' }] });
+  assert.equal(waitToOpen(take(opened, later, 0), -Infinity, 0), null);
+  assert.equal(waitToOpen(take(forgetPlan(opened), later, 0), -Infinity, 0), null);
+  const lost = take(opened, cue(3, { stop: true, lost: true }), 0);
+  assert.equal(waitToOpen(lost, -Infinity, 0), null);
+  assert.equal(waitToOpen(take(lost, later, 0), -Infinity, 0), null);
+  assert.equal(waitToOpen(take(opened, cue(1, { play: 'b', start: true, sections: [] }), 0), -Infinity, 0), 0);
 });

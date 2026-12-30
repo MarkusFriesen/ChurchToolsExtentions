@@ -87,8 +87,7 @@ export default function KeyPicker(props: KeyPickerProps) {
           );
         })}
       </Box>
-      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mt: 1.5, gap: 1 }}>
-        <Typography variant="caption" color="text.secondary">{t.deviceOnly}</Typography>
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", mt: 1 }}>
         <Button size="small" onClick={onReset} disabled={!customized}>{t.reset}</Button>
       </Box>
     </Popover>

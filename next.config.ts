@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV === "development";
 
+/** Host names from which tablets and phones may use the dev server (DEV_ORIGINS, comma-separated). */
+const devOrigins = (process.env.DEV_ORIGINS ?? "").split(",").map((host) => host.trim()).filter(Boolean);
+
 /**
  * Limits what a page may load and where it may send data, in case foreign markup ever gets into one. Inline scripts and
  * styles must stay allowed: Next.js and Emotion write them into the static pages (/live), which cannot have a nonce.
@@ -22,9 +25,8 @@ const contentSecurityPolicy = [
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
-  // development only: lets tablets and phones in the home network (http://192.168.2.x:<port>) load the dev server's
-  // scripts, which Next.js otherwise blocks for any address but localhost
-  allowedDevOrigins: ["192.168.2.*"],
+  // Next.js otherwise blocks the dev server's scripts for any address but localhost; without effect in production
+  ...(isDev && { allowedDevOrigins: devOrigins }),
   serverExternalPackages: [
     "@churchtools/churchtools-client",
     "axios",

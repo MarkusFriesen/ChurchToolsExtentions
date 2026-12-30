@@ -6,6 +6,7 @@ import Container from "@mui/material/Container";
 import LinearProgress from "@mui/material/LinearProgress";
 import Typography from "@mui/material/Typography";
 import AppHeader from "@/components/AppHeader";
+import TourProvider from "@/components/tour/TourProvider";
 import SongDownloader from "@/components/SongDownloader";
 import { getCurrentUser } from "@/lib/server/auth";
 import { isHubMode } from "@/lib/server/config";
@@ -28,9 +29,10 @@ export default async function Home() {
 
   return (
     <I18nProvider initial={i18n}>
+    <TourProvider userId={user.id}>
     <Box sx={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
       <AppHeader user={user} />
-      <Container maxWidth="lg" component="main" sx={{ flexGrow: 1 }}>
+      <Container maxWidth="md" component="main" sx={{ flexGrow: 1 }}>
         <Box sx={{ py: { xs: 2, sm: 4 } }}>
           <Suspense fallback={<LinearProgress />}>
             <SongDownloader />
@@ -64,6 +66,7 @@ export default async function Home() {
         </Typography>
       </Box>
     </Box>
+    </TourProvider>
     </I18nProvider>
   );
 }

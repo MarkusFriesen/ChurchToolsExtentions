@@ -14,8 +14,13 @@ const FILTER_PREF = "eventsFilter";
 
 export interface ListedEvent { event: Omit<LiveEvent, "songs">; songs: number }
 
-/** The events of the Live list, as filtered on this device, and the ones saved on it. */
-export function useLiveEvents() {
+export type EventListState = ReturnType<typeof useEventList>;
+
+/**
+ * The upcoming events with songs, as filtered on this device (one filter for the download page and Live). `offline`:
+ * without a connection, the events saved on the device are listed.
+ */
+export function useEventList({ offline: listSaved }: { offline: boolean }) {
   const [filter, setFilterState] = useState<EventFilter | null>(null);
   const [events, setEvents] = useState<LiveEvent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -24,8 +29,9 @@ export function useLiveEvents() {
 
   useEffect(() => {
     void getPref<EventFilter>(FILTER_PREF, DEFAULT_FILTER).then((f) => setFilterState({ ...DEFAULT_FILTER, ...f }));
+    if (!listSaved) return;
     void listSavedSetlists().then((list) => setSaved(list.map((s) => ({ event: s.event, songs: s.songs.length }))));
-  }, []);
+  }, [listSaved]);
 
   const weeks = filter?.weeks;
   const daysKey = filter ? [...filter.days].sort().join(",") : undefined;
@@ -42,11 +48,11 @@ export function useLiveEvents() {
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        if (err instanceof NetworkError) setOffline(true);
+        if (listSaved && err instanceof NetworkError) setOffline(true);
         else setError(errorMessage(err));
       });
     return () => controller.abort();
-  }, [weeks, daysKey]);
+  }, [weeks, daysKey, listSaved]);
 
   const setFilter = (next: EventFilter) => {
     setFilterState(next);

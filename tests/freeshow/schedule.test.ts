@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { LiveCue } from '@/lib/liveTypes';
+import type { LiveCue } from '@/lib/pageCue';
 import { nextStep, NO_RUN, type Run, type Step } from '@/lib/server/hub/freeshow/schedule';
 
 const verse = { kind: 'verse', n: 1, index: 0 } as const;

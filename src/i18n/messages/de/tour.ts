@@ -1,0 +1,77 @@
+import type { tour as en } from "../en/tour";
+import { chordEditor } from "./chordEditor";
+import { common } from "./common";
+import { download } from "./download";
+import { header } from "./header";
+import { live } from "./live";
+import { settings } from "./settings";
+
+export const tour: typeof en = {
+  name: "Rundgang",
+  start: "Rundgang noch einmal zeigen",
+  next: "Weiter",
+  done: "Fertig",
+  skip: "Überspringen",
+  progress: (current, total) => `${current}/${total}`,
+  steps: {
+    download: {
+      welcome: {
+        title: "Willkommen bei Songs",
+        text: "Ein kurzer Rundgang. Jede Seite stellt sich vor, wenn du sie zum ersten Mal öffnest.",
+      },
+      open: { title: "Event wählen", text: "Seine Lieder öffnen sich direkt darunter, bereit zum Herunterladen." },
+      filter: { title: "Tage und Wochen", text: "Wähle, welche Wochentage und wie viele Wochen die Liste zeigt." },
+      live: { title: header.sections.live, text: "Dieselben Lieder als Akkordblätter für die Bühne, auch offline." },
+      settings: {
+        title: header.settings,
+        text: "Sprache, Akkordblätter, der Liederordner für SongBeamer und dieser Rundgang.",
+      },
+    },
+    songs: {
+      pdf: { title: "PDF", text: "Ein PDF mit allen angehakten Liedern, in der Reihenfolge des Ablaufplans." },
+      songbeamer: { title: download.songs.songBeamer, text: "Der Ablaufplan mit allen Liedern, zum Öffnen in SongBeamer." },
+      select: { title: "Lieder wählen", text: "Alle sind angehakt. Entferne den Haken bei Liedern, die du nicht brauchst." },
+    },
+    events: {
+      open: { title: "Event wählen", text: "Öffne es einmal, solange du online bist. Danach geht es auch ohne Netz." },
+      filter: { title: "Tage und Wochen", text: "Wähle, welche Wochentage und wie viele Wochen die Liste zeigt." },
+    },
+    setlist: {
+      swipe: {
+        title: "Zum nächsten Lied wischen",
+        text: "Ein Fußschalter geht auch: Er blättert Bildschirm für Bildschirm und dann zum nächsten Lied.",
+      },
+      fullScreen: { title: "Tippen für Vollbild", text: "Ein Tipp auf das Akkordblatt blendet die Leisten aus, ein weiterer wieder ein." },
+      songs: { title: "Zu jedem Lied springen", text: "Tippe auf den Titel, um alle Lieder des Events zu sehen." },
+      key: { title: live.keyPicker.title, text: "Wähle eine andere Tonart: Akkorde und Capo ziehen mit. Nur auf diesem Gerät." },
+      edit: {
+        title: "Falscher Akkord?",
+        text: `Tippe hier und wähle „${live.settings.editChords}“, um das Lied auf dem Bildschirm zu korrigieren.`,
+      },
+      settings: {
+        title: live.setlist.settings,
+        text: `Mit „${live.settings.syncPages}“ blättert einer für alle, die es eingeschaltet haben. Auch hier: Schriftgröße und Fußschalter-Test.`,
+      },
+    },
+    settings: {
+      chords: { title: chordEditor.title, text: "Korrigiere die Akkorde und Texte, die Live anzeigt." },
+      sync: {
+        title: settings.page.title,
+        text: "Zeigt, ob die Liederdateien auf dem Server zu ChurchTools passen, und holt, was neu ist.",
+      },
+      options: { title: settings.page.options, text: "Welche Dateitypen synchronisiert werden und wo sie liegen." },
+      files: { title: "Liederdateien", text: "Abweichende Dateien stehen oben, jede mit ihrem nächsten Schritt." },
+    },
+    chords: {
+      open: { title: "Lied wählen", text: "Öffnet seine ChordPro-Datei aus ChurchTools zum Bearbeiten." },
+      reload: { title: chordEditor.reloadList, text: "Zeigt Dateien, die seitdem in ChurchTools dazugekommen sind." },
+    },
+    editor: {
+      source: {
+        title: "Akkordblatt bearbeiten",
+        text: "Ein Akkord steht in eckigen Klammern direkt vor seiner Silbe: Stille [G]Nacht, heilige [D]Nacht.",
+      },
+      save: { title: common.save, text: "Ersetzt die Datei in ChurchTools für alle. Du wirst vorher gefragt." },
+    },
+  },
+};

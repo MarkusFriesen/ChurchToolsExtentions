@@ -19,6 +19,8 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
 import type { ChordProFile, ChordProRef } from "@/lib/chordProTypes";
 import { ChangedMeanwhileError, fetchChordProFile, LoginExpiredError, saveChordProFile } from "@/lib/client/chordProApi";
+import { tourMark } from "@/lib/client/tourSteps";
+import Tour from "@/components/tour/Tour";
 import { addMissingDetails, type CompletedText } from "@/lib/chordpro/details";
 import { useT } from "@/i18n/client";
 import { colors } from "@/theme";
@@ -162,6 +164,7 @@ export default function ChordProEditor({ songId, arrangementId, name, backHref }
 
   return (
     <>
+      <Tour name="editor" />
       <Button startIcon={<ArrowBackIcon />} size="small" sx={{ ml: -1, mb: 1 }} onClick={() => (edited ? setQuestion("leave") : leave())}>
         {t.common.back}
       </Button>
@@ -185,6 +188,7 @@ export default function ChordProEditor({ songId, arrangementId, name, backHref }
               </Typography>
             </Box>
             <Button
+              {...tourMark("save")}
               variant="contained"
               startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <CloudUploadOutlinedIcon />}
               disabled={!dirty || saving || !text.trim()}

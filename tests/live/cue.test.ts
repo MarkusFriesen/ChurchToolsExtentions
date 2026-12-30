@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { LiveCue, PlannedSection } from '@/lib/liveTypes';
-import { checkCue } from '@/lib/pageCue';
+import { readCue, readStreamedCue, type LiveCue, type PlannedSection } from '@/lib/pageCue';
 import { rememberCue, replayCue } from '@/lib/server/lastCue';
 
 const section = (index: number, inMs: number): PlannedSection => ({ kind: 'verse', n: index + 1, index, inMs });
@@ -9,7 +8,12 @@ const played = (index: number) => ({ kind: 'verse', n: index + 1, index }) as co
 const cue = (seq: number, more: object = {}): LiveCue =>
   ({ songId: 1, arrangementId: 1, position: 1, play: 'a', seq, ...more });
 const body = (more: object) => ({ ...cue(1, more) }) as Record<string, unknown>;
-const refused = (more: object) => assert.throws(() => checkCue(body(more)), /Invalid cue/);
+const checkCue = (raw: object): LiveCue => {
+  const read = readCue(raw);
+  assert.ok(read);
+  return read;
+};
+const refused = (more: object) => assert.equal(readCue(body(more)), null);
 
 test('a plan is taken over field by field', () => {
   const ahead = [{ ...section(1, 2000), extra: 1 }, section(2, 3000)];
@@ -34,8 +38,31 @@ test('a plan needs a next section, rising times and at most 64 entries; a wrong 
 
 test('anything else that is wrong costs the cue', () => {
   refused({ next: section(0, -1) });
-  refused({ now: { kind: 'solo', index: 1 } });
+  refused({ now: { kind: 'verse', index: -1 } });
+  refused({ now: { index: 1 } });
   refused({ position: 0 });
+});
+
+test('sections of a kind only a newer ClickTrack knows are left out, the rest counts', () => {
+  const solo = (index: number, inMs?: number) => ({ kind: 'solo', index, inMs });
+  const sections = [{ kind: 'verse' }, { kind: 'solo' }];
+  assert.deepEqual(checkCue(body({ start: true, sections, now: solo(0) })), cue(1, { start: true, sections: [{ kind: 'verse' }] }));
+  assert.deepEqual(
+    checkCue(body({ next: section(0, 1000), ahead: [solo(1, 2000), section(2, 3000)] })),
+    cue(1, { next: section(0, 1000), ahead: [section(2, 3000)] }),
+  );
+  assert.deepEqual(
+    checkCue(body({ next: solo(0, 1000), ahead: [section(1, 2000), section(2, 3000)] })),
+    cue(1, { next: section(1, 2000), ahead: [section(2, 3000)] }),
+  );
+  assert.deepEqual(checkCue(body({ next: solo(0, 1000) })), cue(1));
+});
+
+test('a device reads what the server adds; a request cannot say it', () => {
+  const stop = { ...body({ stop: true }), lost: true, replay: true, sentAt: 5 };
+  assert.deepEqual(readStreamedCue(stop), stop);
+  assert.deepEqual(checkCue(stop), cue(1, { stop: true }));
+  assert.equal(readStreamedCue({ ...stop, sentAt: 'x' }), null);
 });
 
 test('aliveMs: whole milliseconds from 1 s to 60 s; a request cannot say that the click is lost', () => {
@@ -51,9 +78,10 @@ test('an empty plan is dropped, and any plan of a stop is ignored', () => {
   assert.deepEqual(checkCue(body({ stop: true, ahead: 'x' })), cue(1, { stop: true }));
 });
 
-test('100 sections are taken', () => {
+test('100 sections are taken, more than 200 are not', () => {
   const sections = Array.from({ length: 100 }, () => ({ kind: 'chorus' }));
   assert.equal(checkCue(body({ start: true, sections })).sections?.length, 100);
+  refused({ start: true, sections: Array.from({ length: 201 }, () => ({ kind: 'chorus' })) });
 });
 
 const planned = cue(2, { now: played(0), next: section(1, 1000), ahead: [section(2, 3000), section(3, 5000)] });
@@ -102,6 +130,14 @@ test('a run that was replaced or has stopped is over: its late cues change nothi
   last = rememberCue(last, run('b', 2, { stop: true }), 5);
   assert.equal(rememberCue(last, run('b', 3, { now: played(1) }), 6), last);
   assert.equal(replayCue(last, 7)?.stop, true);
+});
+
+test('a run that was replaced goes on once the other one has stopped, not before', () => {
+  const run = (play: string, seq: number, more: object = {}) => ({ ...cue(seq, more), play });
+  let last = rememberCue(rememberCue(null, run('a', 1), 0), run('b', 1), 0);
+  assert.equal(rememberCue(last, run('a', 2), 1), last);
+  last = rememberCue(last, run('b', 2, { stop: true }), 2);
+  assert.equal(rememberCue(last, run('a', 3, { now: played(1) }), 3).cue.play, 'a');
 });
 
 test('without a section to come the one that sounds stays; the count-in has none', () => {

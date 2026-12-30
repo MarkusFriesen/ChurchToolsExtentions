@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
-import type { StreamedCue } from '@/lib/liveTypes';
+import type { StreamedCue } from '@/lib/pageCue';
 import { CueMemory } from '@/lib/server/cueMemory';
 
 const played = { kind: 'verse', index: 0 } as const;
@@ -63,6 +63,15 @@ test('without a promise, or after a stop, nothing is made up', (t) => {
   take(cue(3, { stop: true, aliveMs: 1000 }));
   mock.timers.tick(500_000);
   assert.deepEqual([sent.length, lost.length], [3, 0]);
+});
+
+test('of a late first cue the sections still reach the devices, once', () => {
+  const { sent, take } = room();
+  const start = cue(1, { start: true, sections: [{ kind: 'verse' }] });
+  take(cue(2, { now: played }));
+  take(start);
+  take(start);
+  assert.deepEqual(sent, [cue(2, { now: played }), { ...cue(2, { ...start, seq: 2, now: played }), replay: true }]);
 });
 
 test('late cues of a run that was replaced do not reach the devices, nor keep the new run alive', (t) => {

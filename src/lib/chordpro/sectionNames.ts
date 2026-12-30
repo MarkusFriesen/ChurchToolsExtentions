@@ -1,7 +1,7 @@
 // Finds the sections of a chord sheet that the click track names (page cues from ClickTrack, see
 // src/hooks/live/useClickCues.ts): "Verse 2" there is "Strophe 2", "2. Strophe" or "V2" here. Pure functions, no DOM.
 
-import type { CueKind, CueSection } from '@/lib/liveTypes';
+import type { CueKind, CueSection } from '@/lib/pageCue';
 import type { SectionKind, SongSection } from './parse';
 
 type SheetSection = Pick<SongSection, 'kind' | 'label' | 'recall'>;
@@ -14,12 +14,12 @@ type SheetSection = Pick<SongSection, 'kind' | 'label' | 'recall'>;
 const HEADINGS: { kind: CueKind | null; words: RegExp; short?: RegExp }[] = [
   // sung between the parts the click knows: neither the chorus nor a part of its own there
   { kind: null, words: /\b(post ?(chorus|refrain)|nach ?refrain)\b/ },
-  { kind: 'prechorus', words: /\b(pre ?(chorus|refrain)|vor ?refrain)\b/, short: /^(pre|pc)$/ },
-  { kind: 'chorus', words: /\b(chorus|refrain|kehrvers|kehrreim)\b/, short: /^(ref|chor|c)$/ },
-  { kind: 'bridge', words: /\b(bridge|brucke|mittelteil)\b/, short: /^(br|b)$/ },
-  { kind: 'verse', words: /\b(verse|vers|strophe)\b/, short: /^(str|v)$/ },
-  { kind: 'interlude', words: /\b(interlude|zwischenspiel|turnaround)\b/ },
-  { kind: 'instrumental', words: /\b(instrumental|solo)\b/, short: /^inst$/ },
+  { kind: 'prechorus', words: /\b(pre ?(chorus(es)?|refrains?)|vor ?refrains?)\b/, short: /^(pre|pc)$/ },
+  { kind: 'chorus', words: /\b(chorus(es)?|refrains?|kehrverse?|kehrreime?)\b/, short: /^(refr?|chor|c)$/ },
+  { kind: 'bridge', words: /\b(bridges?|brucken?|mittelteile?)\b/, short: /^(br|b)$/ },
+  { kind: 'verse', words: /\b(verses?|vers|strophen?)\b/, short: /^(str|v)$/ },
+  { kind: 'interlude', words: /\b(interludes?|zwischenspiele?|turnaround)\b/ },
+  { kind: 'instrumental', words: /\b(instrumentals?|solo)\b/, short: /^inst$/ },
   { kind: 'intro', words: /\b(intro|vorspiel|einleitung)\b/ },
   { kind: 'outro', words: /\b(outro|nachspiel)\b/ },
   { kind: 'ending', words: /\b(ending|schluss)\b/, short: /^(end|ende)$/ },
@@ -47,7 +47,10 @@ export interface SectionName {
   part: number;
 }
 
-/** The numbers of a heading, and the heading without them. "2x" and "x2" only say how often it is sung. */
+/**
+ * The numbers of a heading, and the heading without them. "2x" and "x2" only say how often it is sung, and what is in
+ * brackets is a remark ("Capo 3"), unless it is just a number.
+ */
 function readNumbers(label: string): { words: string; numbers: number[]; part: number } {
   const numbers: number[] = [];
   let part = 0;
@@ -56,7 +59,10 @@ function readNumbers(label: string): { words: string; numbers: number[]; part: n
     .replace(/ß/g, 'ss')
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
-    .replace(/\b(x\s*\d+|\d+\s*(x|mal))\b/g, ' ')
+    .replace(/[([](?!\s*\d+\s*[)\]])[^)\]]*[)\]]?/g, ' ')
+    .replace(/\bx\s*\d+\b/g, ' ')
+    .replace(/\d+\s*(x|mal)\b/g, ' ')
+    .replace(/(\d+)(st|nd|rd|th|te|ter)\b/g, '$1 ')
     .replace(/(\d+)\s*[-–]\s*(\d+)/g, (_, from: string, to: string) => {
       for (let n = Number(from); n <= Number(to) && numbers.length < 20; n++) numbers.push(n);
       return ' ';
@@ -79,7 +85,22 @@ export function nameOfSection({ kind, label, recall }: SheetSection): SectionNam
   return own ? { kind: own, numbers: [], part: 0 } : null;
 }
 
+/** A section of the sheet (its index) that the click can mean. */
 interface Candidate { at: number; name: SectionName }
+
+const namesOfSheets = new WeakMap<readonly SheetSection[], Candidate[]>();
+
+/** What the click can mean of a sheet; read once, since a sheet does not change (a new text is a new array). */
+function namesOf(sheet: readonly SheetSection[]): Candidate[] {
+  const known = namesOfSheets.get(sheet);
+  if (known) return known;
+  const names = sheet.flatMap((s, at) => {
+    const name = nameOfSection(s);
+    return name ? [{ at, name }] : [];
+  });
+  namesOfSheets.set(sheet, names);
+  return names;
+}
 
 /** Of "Verse 1a" and "Verse 1b" the first: that is where the verse starts. */
 function firstParts(found: Candidate[]): Candidate[] {
@@ -107,11 +128,7 @@ function pick({ kind, n }: CueSection, all: Candidate[]): Candidate[] {
  * than once, none when it is not there.
  */
 export function matchSection(cue: CueSection, sheet: readonly SheetSection[]): number[] {
-  const named = sheet.flatMap((s, at) => {
-    const name = nameOfSection(s);
-    return name ? [{ at, name }] : [];
-  });
-  const ofKind = (kind: CueKind | undefined) => named.filter((c) => c.name.kind === kind);
+  const ofKind = (kind: CueKind | undefined) => namesOf(sheet).filter((c) => c.name.kind === kind);
   const own = ofKind(cue.kind);
   return pick(cue, own.length ? own : ofKind(SIBLING[cue.kind])).map((c) => c.at);
 }

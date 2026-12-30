@@ -48,7 +48,6 @@ export const settings = {
     failed: "Synchronization failed",
     unknownError: "Unknown error",
     never: "Not synchronized yet",
-    neverHint: (types: string) => `Loads all song files (${types}) from ChurchTools into the storage on the server.`,
     checked: (when: string) => `Compared with ChurchTools ${when}`,
     allInSync: "All in sync",
     differing: (n: number, differing: string, all: string) => `${differing} of ${all} files ${n === 1 ? "differs" : "differ"}`,
@@ -85,14 +84,14 @@ export const settings = {
     saving: "Saving the result",
   },
 
-  /** The file statuses (group names of the list) and their explanations. */
+  /** The file statuses (group names of the list). */
   fileStatus: {
-    conflict: { label: "Conflict", description: "Changed locally and in ChurchTools" },
-    "local-changed": { label: "Changed locally", description: "The file in storage differs from the loaded version" },
-    "remote-newer": { label: "Newer in ChurchTools", description: "ChurchTools has a newer version" },
-    "remote-only": { label: "Only in ChurchTools", description: "Not loaded into storage yet" },
-    "local-only": { label: "Local only", description: "Not (or no longer) in ChurchTools" },
-    "in-sync": { label: "In sync", description: "Same locally and in ChurchTools" },
+    conflict: "Conflict",
+    "local-changed": "Changed locally",
+    "remote-newer": "Newer in ChurchTools",
+    "remote-only": "Only in ChurchTools",
+    "local-only": "Local only",
+    "in-sync": "In sync",
   },
 
   files: {
@@ -131,7 +130,6 @@ export const settings = {
   options: {
     title: "Options",
     fileTypes: "File types",
-    extensionsHint: "Only files with these extensions are synchronized and shown. The default is .sng (SongBeamer).",
     extensionLabel: "Extension",
     invalidExtension: "An extension is a dot and 1–10 letters or digits, e.g. .sng",
     add: "Add",
@@ -141,7 +139,6 @@ export const settings = {
     catalog: "ChurchTools list",
     catalogLoaded: (n: number, formatted: string) => (n === 1 ? "1 file, loaded" : `${formatted} files, loaded`),
     catalogNotLoaded: "Not loaded yet.",
-    reloadHint: "Reloading compares the storage with ChurchTools without downloading any files.",
     reload: "Reload list",
   },
 

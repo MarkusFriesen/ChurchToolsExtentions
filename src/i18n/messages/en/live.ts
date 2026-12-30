@@ -1,48 +1,19 @@
-/** Texts of the live area: the event list, the song view with its settings, key picker and footswitch test. */
+import type { CueKind } from "@/lib/pageCue";
+
+/** Texts of the live area: installing the app, the song view with its settings, key picker and footswitch test. */
 export const live = {
   /** date-fns patterns. */
   dateFormats: {
     /** Event in the subtitle of the song view. */
     event: "EEE d MMM, HH:mm",
-    /** Weekday and time of an event in the event list. */
-    eventRow: "EEEE, HH:mm",
     /** When the saved copy of an event was fetched. */
     savedAt: "d MMM, HH:mm",
-  },
-  events: {
-    allDays: "All days",
-    weeks: (n: number) => `${n} ${n === 1 ? "week" : "weeks"}`,
-    filterLabel: (summary: string) => `Filter: ${summary}`,
-    introOffline: "No connection: here are the events saved on this device.",
-    /** The list is still loading; the saved events are shown meanwhile. */
-    introLoading: "Loading all events. The ones saved on this device are ready to open.",
-    /** The list could not be loaded (an error message says why). */
-    introSaved: "Here are the events saved on this device.",
-    intro: "Choose an event: its songs appear with chords, to swipe through.",
-    offline: "Offline. Opened events stay saved on the device.",
-    emptyOffline: "No event is saved on this device yet. Open an event while you are online.",
-    empty: (weeks: number) => `No events with songs in the next ${weeks} ${weeks === 1 ? "week" : "weeks"}.`,
-    listLabel: "Events",
-    unnamed: "Untitled event",
-    songCount: (n: number) => `${n} ${n === 1 ? "song" : "songs"}`,
-    savedTitle: "Saved on this device, also available offline",
-    saved: "Available offline",
-    filter: {
-      title: "Filter events",
-      weekdays: "Weekdays",
-      allDays: "All days",
-      weeksAhead: "Weeks ahead",
-      reset: "Default",
-      done: "Done",
-    },
   },
   pwa: {
     later: "Later",
     install: "Install",
-    installTitle: "Install as an app:",
-    installBody: "starts from the home screen and opens saved events even without a network.",
-    inAppTitle: "To install, open this page in Safari.",
-    inAppBody: "This browser can’t add apps to the home screen.",
+    installTitle: "Install as an app",
+    inAppTitle: "To install, open this page in Safari",
     tapOn: "Tap",
     shareIcon: "Share",
     shareSafari: "“Share” in Safari’s toolbar,",
@@ -55,7 +26,7 @@ export const live = {
   setlist: {
     chordProFailed: "The ChordPro file of this song could not be loaded from ChurchTools.",
     noChordPro: (arrangement: string | null) =>
-      `There is no ChordPro file (.cho or .chordpro) for this song in ChurchTools. Upload one to the arrangement${arrangement ? ` “${arrangement}”` : ""} so it appears here with chords.`,
+      `No ChordPro file (.cho or .chordpro) in ChurchTools${arrangement ? `, arrangement “${arrangement}”` : ""}.`,
     offlineNotSaved: "No connection, and this event is not saved on the device yet.",
     songOf: (i: number, n: number) => `Song ${i}/${n}`,
     inSync: "In sync",
@@ -86,7 +57,9 @@ export const live = {
     noneMatch: "The click’s sections do not match this chord sheet. Pages are not turned for this song.",
     /** The connection is down while the click runs; the pages turn by the last known plan. */
     onItsOwn: "Following the plan, reconnecting …",
-    someMissing: (names: string) => `Not in this chord sheet: ${names}. Pages are not turned there.`,
+    /** `more`: how many are missing besides the ones named. */
+    someMissing: (names: string, more: number) =>
+      `Not in this chord sheet: ${names}${more ? ` +${more} more` : ""}. Pages are not turned there.`,
     sections: {
       intro: "Intro",
       verse: "Verse",
@@ -98,17 +71,14 @@ export const live = {
       tag: "Tag",
       outro: "Outro",
       ending: "Ending",
-    },
+    } satisfies Record<CueKind, string>,
   },
   settings: {
-    /** Name of the info button next to a setting, for screen readers. */
-    about: (name: string) => `About “${name}”`,
     textSize: "Text size",
     smaller: "Smaller text",
     larger: "Larger text",
     turnPages: "Turn pages together",
     syncPages: "Sync pages",
-    syncHint: "Everyone who has this event open and has this switched on sees the same spot: whoever turns the page turns it for everyone, as far as the smallest screen can follow. The next song comes once everyone is at the end. If others see less than you, small name badges at the right edge show where their screens start and end. The key stays per device. If somebody plays the event’s click track in ClickTrack and turns pages there, the next section comes onto the screen by itself, just before it starts.",
     connectedWith: (names: string) => `Connected to ${names}`,
     connectedAlone: "Connected – nobody else yet.",
     directAll: "Directly over the Wi-Fi",
@@ -117,7 +87,6 @@ export const live = {
     disconnected: "No connection – still trying.",
     connecting: "Connecting …",
     footswitch: "Footswitch",
-    footswitchHint: "Not turning pages? The test shows what the pedal sends to the app.",
     testFootswitch: "Test footswitch",
     song: "Song",
     editChords: "Edit chord sheet",
@@ -139,21 +108,18 @@ export const live = {
     planned: "planned",
     file: "file",
     keyLabel: (key: string, mark: string) => `Key ${key}${mark ? ` (${mark})` : ""}`,
-    deviceOnly: "Saved on this device only.",
     reset: "Reset",
   },
   footswitchTest: {
     title: "Test footswitch",
     close: "Close test",
     mediaTitle: "Footswitch test",
-    intro: "Press the pedals (also in the footswitch’s other modes). Everything that arrives here appears in the list – the newest line at the top.",
     mediaOn: "Listening to media keys",
     mediaOff: "Listen to media keys",
-    mediaHint: "Plays inaudible silence so that play/pause and “Next track” arrive here.",
     clear: "Clear list",
-    fieldLabel: "Nothing arrives? Tap into this field, then press the pedals:",
-    placeholder: "Tap here",
-    empty: "Nothing received yet.",
+    fieldLabel: "Nothing arriving?",
+    placeholder: "Tap here, then press the pedals",
+    empty: "Press the pedals. Nothing received yet.",
     space: "Space",
     keyEntry: (pressed: boolean, key: string, code: string, keyCode: number) =>
       `Key ${pressed ? "down" : "up"}: ${key} · code ${code} · ${keyCode}`,

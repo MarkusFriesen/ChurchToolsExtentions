@@ -1,11 +1,10 @@
 "use client";
 
-import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Divider from "@mui/material/Divider";
 import Popover from "@mui/material/Popover";
-import InfoTip from "@/components/InfoTip";
 import LanguageSelect from "@/components/LanguageSelect";
+import TourButton from "@/components/tour/TourButton";
 import type { SongSheet } from "@/hooks/live/useSongKeys";
 import type { TextSize } from "@/hooks/live/useTextSize";
 import type { LiveSong } from "@/lib/liveTypes";
@@ -39,11 +38,11 @@ const PAPER_SX = {
 
 /**
  * The settings menu of the song view: the details of the song on screen, then the language, the text size, the page
- * sync and, last, the footswitch test.
+ * sync, the footswitch test and, last, the guided tour.
  */
 export default function SongSettings(props: SongSettingsProps) {
   const { anchorEl, song, sheet, editHref, textSize, sync, onSyncChange, onTestFootswitch, onClose } = props;
-  const { common, live: { settings: t } } = useT();
+  const { common, tour, live: { settings: t } } = useT();
 
   return (
     <Popover
@@ -63,10 +62,7 @@ export default function SongSettings(props: SongSettingsProps) {
         </>
       )}
       <MenuSection title={common.language}>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, mt: 1 }}>
-          <LanguageSelect fullWidth hideHint />
-          <InfoTip label={t.about(common.language)} text={common.languageHint} />
-        </Box>
+        <LanguageSelect fullWidth />
       </MenuSection>
       <Divider />
       <TextSizeSection {...textSize} />
@@ -74,10 +70,11 @@ export default function SongSettings(props: SongSettingsProps) {
       <SyncSection sync={sync} onChange={onSyncChange} />
       <Divider />
       <MenuSection title={t.footswitch}>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-          <Button variant="outlined" size="small" onClick={onTestFootswitch}>{t.testFootswitch}</Button>
-          <InfoTip label={t.about(t.testFootswitch)} text={t.footswitchHint} />
-        </Box>
+        <Button variant="outlined" size="small" onClick={onTestFootswitch}>{t.testFootswitch}</Button>
+      </MenuSection>
+      <Divider />
+      <MenuSection title={tour.name}>
+        <TourButton size="small" onStart={onClose} />
       </MenuSection>
     </Popover>
   );

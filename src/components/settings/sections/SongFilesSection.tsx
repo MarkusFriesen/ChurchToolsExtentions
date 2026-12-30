@@ -13,6 +13,7 @@ import { useSongFileActions } from "@/hooks/settings/useSongFileActions";
 import { useSyncJob } from "@/hooks/settings/useSyncJob";
 import { useSearch } from "@/hooks/useSearch";
 import type { SyncOverview } from "@/lib/syncTypes";
+import { tourMark } from "@/lib/client/tourSteps";
 import { useT } from "@/i18n/client";
 import ConfirmDialog from "../ConfirmDialog";
 import FileGroups from "../files/FileGroups";
@@ -66,12 +67,14 @@ export default function SongFilesSection({ overview, setOverview, refresh }: Son
         </Typography>
         <Button
           startIcon={<TuneIcon />}
+          {...tourMark("options")}
           onClick={() => setOptionsOpen(true)}
           sx={{ display: { xs: "none", sm: "inline-flex" } }}
         >
           {t.options}
         </Button>
         <IconButton
+          {...tourMark("options")}
           aria-label={t.options}
           onClick={() => setOptionsOpen(true)}
           sx={{ display: { sm: "none" }, color: "primary.main", mr: -1 }}

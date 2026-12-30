@@ -62,6 +62,8 @@ export interface OfflineCopies {
   copies: OfflineCopy[];
   /** Address of the offline hub at church, if the server knows one (HUB_LINK_URL): the devices get a link to it. */
   hubLink?: string;
+  /** In hub mode: no upcoming event has been saved there, so there is nothing to list. */
+  nothingPrepared?: true;
 }
 
 /**
@@ -117,71 +119,6 @@ export interface LiveSyncMove {
    * higher number than the current place counts, between equal numbers the one with the higher `from`.
    */
   seq?: number;
-}
-
-/** The sections ClickTrack, the click-track app, knows. */
-export const CUE_KINDS = [
-  'intro', 'verse', 'prechorus', 'chorus', 'bridge', 'instrumental', 'interlude', 'tag', 'outro', 'ending',
-] as const;
-export type CueKind = (typeof CUE_KINDS)[number];
-
-/** A section as the click track calls it, e.g. verse 2. */
-export interface CueSection { kind: CueKind; n?: number }
-/** `index`: its place in the track, which tells a repeated chorus from the first one. */
-export interface PlayedSection extends CueSection { index: number }
-/** `inMs`: milliseconds until its first click. */
-export interface PlannedSection extends PlayedSection { inMs: number }
-
-/**
- * Sync stream event `cue`: where the click track of a song is (src/hooks/live/useClickCues.ts). The same type is
- * PageCue in ClickTrack (src/lib/page-cue.ts).
- */
-export interface LiveCue {
-  songId: number;
-  arrangementId: number;
-  /** As LiveSong.position. */
-  position: number;
-  /** Names one run of the click, from Play to its end. */
-  play: string;
-  /** Increases within a run; one that is not higher than the last came late. */
-  seq: number;
-  /** First cue of a run, with all sections of the song in order (none: the click has no sections). */
-  start?: true;
-  sections?: CueSection[];
-  /** The section that sounds; missing during the count-in. */
-  now?: PlayedSection;
-  /** The next section and the milliseconds until its first click; missing when nothing is known to follow. */
-  next?: PlannedSection;
-  /**
-   * The sections after `next`, as the click plays them if nobody touches anything: later and later, at most
-   * MAX_CUE_AHEAD. The devices follow this plan by themselves while they have no connection.
-   */
-  ahead?: PlannedSection[];
-  /** The click has stopped. */
-  stop?: true;
-  /**
-   * The sender promises another cue of this run within so many milliseconds. When none comes for three times as long,
-   * the server ends the run (src/lib/server/cueMemory.ts). Missing from older versions of ClickTrack.
-   */
-  aliveMs?: number;
-}
-
-export const MAX_CUE_AHEAD = 64;
-
-/** A cue as the server passes it on to the devices. */
-export interface StreamedCue extends LiveCue {
-  /** When the server sent it, on the server's own steady clock (as in the event `ping`): it may arrive late. */
-  sentAt?: number;
-  /**
-   * Only with `stop`: the server made it up because nothing came from the click any more. A later cue of the run makes
-   * it go on.
-   */
-  lost?: true;
-  /**
-   * Not a new cue but the latest one again, brought up to date, for a device that has just connected. Unless the click
-   * has stopped it is a `start`. The device may know its `seq` already.
-   */
-  replay?: true;
 }
 
 /** Sync stream event `presence`: the devices following along in this event. */

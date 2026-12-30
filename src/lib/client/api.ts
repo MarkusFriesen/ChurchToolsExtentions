@@ -1,7 +1,6 @@
 import type {
   Agenda,
   ApiError,
-  CtEvent,
   LoginRequest,
   LoginResponse,
   MergeRequest,
@@ -118,15 +117,6 @@ export async function logout(): Promise<void> {
   }
 }
 
-export function fetchEvents(
-  from: string,
-  to: string,
-  signal?: AbortSignal,
-): Promise<CtEvent[]> {
-  const query = new URLSearchParams({ from, to });
-  return requestJson<CtEvent[]>(`/api/events?${query}`, undefined, { signal });
-}
-
 export async function fetchAgenda(
   eventId: number,
   signal?: AbortSignal,
@@ -143,7 +133,7 @@ export function fetchSongs(eventId: number, signal?: AbortSignal): Promise<Song[
   return requestJson<Song[]>(`/api/events/${eventId}/songs`, undefined, { signal });
 }
 
-/** Events of the Live list: in the range, on the given weekdays (0 = Sunday), with at least one song. */
+/** Events of the event list: in the range, on the given weekdays (0 = Sunday), with at least one song. */
 export function fetchLiveEvents(from: string, to: string, days: number[], signal?: AbortSignal): Promise<LiveEvent[]> {
   const query = new URLSearchParams({
     from,

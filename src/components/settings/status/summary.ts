@@ -23,7 +23,7 @@ function jobDetail(job: SyncJobState, t: Texts, formatNumber: Format["formatNumb
 }
 
 export function summarize(overview: SyncOverview, t: Texts, { formatNumber, formatRelative }: Format): Summary {
-  const { job, counts, catalog, settings } = overview;
+  const { job, counts, catalog } = overview;
   if (job?.status === "running") {
     return {
       tone: "running",
@@ -35,7 +35,7 @@ export function summarize(overview: SyncOverview, t: Texts, { formatNumber, form
     return { tone: "error", headline: t.status.failed, meta: job.error ?? t.status.unknownError };
   }
   if (!catalog.fetchedAt) {
-    return { tone: "idle", headline: t.status.never, meta: t.status.neverHint(settings.extensions.join(", ")) };
+    return { tone: "idle", headline: t.status.never, meta: "" };
   }
   const all = counts?.all ?? 0;
   const differing = all - (counts?.["in-sync"] ?? 0);

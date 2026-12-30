@@ -7,8 +7,9 @@
 // page turn that is newer than the current place counts. All devices thus end up at the same place, whatever the order.
 
 import type {
-  LiveSyncMove, LiveSyncPeer, LiveSyncPosition, LiveSyncPresence, LiveSyncView, LiveSyncViewChange, StreamedCue,
+  LiveSyncMove, LiveSyncPeer, LiveSyncPosition, LiveSyncPresence, LiveSyncView, LiveSyncViewChange,
 } from "@/lib/liveTypes";
+import type { StreamedCue } from "@/lib/pageCue";
 import { DirectPeers, directSupported, type DirectSignal } from "./directPeers";
 import { isAfter, isCount, isPosition, isRecord, isView, stampOf } from "./messages";
 import { Retry, SILENT_MS, STALE_MS } from "./retry";

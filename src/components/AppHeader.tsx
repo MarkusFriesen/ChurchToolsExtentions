@@ -14,6 +14,7 @@ import Typography from "@mui/material/Typography";
 import LogoutIcon from "@mui/icons-material/Logout";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import { logout } from "@/lib/client/api";
+import { tourMark } from "@/lib/client/tourSteps";
 import { branding } from "@/lib/branding";
 import { colors } from "@/theme";
 import type { SessionUser } from "@/lib/types";
@@ -79,6 +80,7 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
             return (
               <Button
                 key={s.href}
+                {...tourMark(s.key)}
                 component={Link}
                 href={s.href}
                 aria-current={active ? "page" : undefined}
@@ -104,8 +106,9 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
             {user.firstName} {user.lastName}
           </Typography>
         )}
-        {!user?.hub && <Tooltip title={t.header.settingsTooltip}>
+        {!user?.hub && <Tooltip title={t.header.settings}>
           <IconButton
+            {...tourMark("settings")}
             component={Link}
             href="/settings"
             aria-label={t.header.settings}

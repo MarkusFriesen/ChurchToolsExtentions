@@ -44,3 +44,4 @@ Each user logs in with their own ChurchTools account; the app stores no credenti
 2. Admin surfaces answer their main question at a glance and keep details one step away.
 3. Never surprise ChurchTools: nothing is written there without an explicit, confirmed action.
 4. No stored credentials, ever.
+5. The screen does not explain itself in subtitles: a clear label is enough, and the tour (`src/components/tour/`) introduces each page once. An empty state offers the next step as a button.

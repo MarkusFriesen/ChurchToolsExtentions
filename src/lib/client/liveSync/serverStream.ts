@@ -1,8 +1,7 @@
 // The server's event stream of one event (Live sync), see src/app/api/live/sync/[id]/route.ts.
 
-import type {
-  LiveSyncMove, LiveSyncPresence, LiveSyncSignal, LiveSyncViewChange, StreamedCue,
-} from "@/lib/liveTypes";
+import type { LiveSyncMove, LiveSyncPresence, LiveSyncSignal, LiveSyncViewChange } from "@/lib/liveTypes";
+import { readStreamedCue, type StreamedCue } from "@/lib/pageCue";
 
 /** What the server sends, by the name of the message. */
 interface ServerMessages {
@@ -16,7 +15,7 @@ interface ServerMessages {
   view: LiveSyncViewChange;
   presence: LiveSyncPresence & { error?: string };
   signal: LiveSyncSignal;
-  /** Where the click track is (ClickTrack). */
+  /** Where the click track is (ClickTrack). One that cannot be read is dropped. */
   cue: StreamedCue;
 }
 
@@ -30,7 +29,8 @@ export function openServerStream(url: string, handlers: Handlers, heard: (source
       if (!heard(source)) return;
       let data: unknown;
       try { data = JSON.parse((e as MessageEvent<string>).data); } catch { return; }
-      handle(data);
+      if (name === "cue") data = readStreamedCue(data);
+      if (data !== null) handle(data);
     });
   }
   return source;

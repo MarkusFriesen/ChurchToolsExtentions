@@ -19,6 +19,7 @@ import { useChordProList } from "@/hooks/useChordProList";
 import { useSearch } from "@/hooks/useSearch";
 import { chordEditorHref } from "@/lib/client/chordProApi";
 import type { SyncOverview } from "@/lib/syncTypes";
+import { tourMark } from "@/lib/client/tourSteps";
 import { useT } from "@/i18n/client";
 
 interface ChordProFilesProps {
@@ -43,7 +44,7 @@ export default function ChordProFiles({ overview, setOverview }: ChordProFilesPr
         <Typography variant="body2" color="text.secondary">
           {loading ? t.settings.status.loadingList : listAge}
         </Typography>
-        <Button size="small" onClick={reload} disabled={loading}>
+        <Button {...tourMark("reload-list")} size="small" onClick={reload} disabled={loading}>
           {catalog.fetchedAt ? e.reloadList : e.loadList}
         </Button>
       </Box>
@@ -67,7 +68,7 @@ export default function ChordProFiles({ overview, setOverview }: ChordProFilesPr
         />
       )}
       {list && list.items.length > 0 && (
-        <Paper sx={{ overflow: "hidden" }}>
+        <Paper {...tourMark("chord-files")} sx={{ overflow: "hidden" }}>
           <List disablePadding aria-label={e.title}>
             {list.items.map((item, i) => (
               <ListItem

@@ -49,6 +49,8 @@ export const hub = {
     hint: "The first time, it asks for the pairing code shown on that computer. This app here does not switch over: the hub is a page of its own.",
     open: "Open the hub",
   },
+  /** In the Live list of the hub, instead of events. */
+  nothingPrepared: "No event is prepared on the hub yet.",
   prepare: {
     download: "Download for offline",
     working: "Downloading …",

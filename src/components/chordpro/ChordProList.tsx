@@ -8,6 +8,7 @@ import Typography from "@mui/material/Typography";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { useSyncOverview } from "@/hooks/settings/useSyncOverview";
 import { useT } from "@/i18n/client";
+import Tour from "@/components/tour/Tour";
 import ChordProFiles from "./ChordProFiles";
 
 /** The ChordPro files in ChurchTools the user may edit. */
@@ -17,6 +18,7 @@ export default function ChordProList() {
   const { overview, setOverview, error } = useSyncOverview();
   return (
     <>
+      <Tour name="chords" />
       <Button component={Link} href="/settings" startIcon={<ArrowBackIcon />} size="small" sx={{ ml: -1, mb: 1 }}>
         {t.common.back}
       </Button>

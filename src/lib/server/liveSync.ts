@@ -7,11 +7,11 @@
 
 import { randomUUID } from 'node:crypto';
 import type {
-  LiveCue, LiveSyncMove, LiveSyncPosition, LiveSyncPresence, LiveSyncSignal, LiveSyncView, LiveSyncViewChange,
-  StreamedCue,
+  LiveSyncMove, LiveSyncPosition, LiveSyncPresence, LiveSyncSignal, LiveSyncView, LiveSyncViewChange,
 } from '@/lib/liveTypes';
+import type { LiveCue, StreamedCue } from '@/lib/pageCue';
 import { messages } from '@/i18n/messages';
-import { CueMemory } from './cueMemory';
+import { CueRoom } from './cueRoom';
 import { renderText, type ServerText } from './http';
 
 export type SyncEventName = 'hello' | 'move' | 'state' | 'presence' | 'view' | 'signal' | 'cue' | 'ping';
@@ -36,7 +36,7 @@ interface Room {
   /** Highest number of a page turn that a device has mentioned (LiveSyncMove.seq). */
   seq: number;
   /** Where the click track is, or that it has stopped, for devices that join later or again. */
-  click: CueMemory;
+  click: CueRoom;
   /** Removes the room some time after the last device left. */
   expiry: ReturnType<typeof setTimeout> | null;
 }
@@ -87,7 +87,7 @@ function broadcast(room: Room, event: SyncEventName, data: unknown, except?: str
 
 function openRoom(eventId: number): Room {
   const room: Room = {
-    clients: new Map(), state: null, seq: 0, expiry: null, click: new CueMemory((cue) => broadcast(room, 'cue', cue)),
+    clients: new Map(), state: null, seq: 0, expiry: null, click: new CueRoom((cue) => broadcast(room, 'cue', cue)),
   };
   rooms.set(eventId, room);
   return room;
@@ -192,22 +192,23 @@ export function publishView(eventId: number, clientId: string, userId: number, v
 }
 
 /**
- * A cue of the click track goes to all devices of the event, and to the ones that connect while it is current. Without
- * a room (no device had the event open lately) nothing happens, unless `keep` is set: then the cue is remembered for
- * the first device that connects. The offline hub sets it for its prepared events, where the click may well start
+ * A cue of the click track, sent by the person `sender`, goes to all devices of the event, and to the ones that connect
+ * while it is current. False if it does not count, as somebody else leads or it comes too fast (admitCue). Without a
+ * room (no device had the event open lately) nothing happens, unless `keep` is set: then the cue is remembered for the
+ * first device that connects. The offline hub sets it for its prepared events, where the click may well start
  * before any device has joined, or right after a restart. `onLost` gets the stop that ends the run when its sender has
- * fallen silent.
+ * fallen silent; from then on somebody else can lead.
  */
 export function publishCue(
-  eventId: number, cue: LiveCue, keep = false, onLost?: (stop: StreamedCue) => void,
-): void {
+  eventId: number, cue: LiveCue, sender: number, keep = false, onLost?: (stop: StreamedCue) => void,
+): boolean {
   let room = rooms.get(eventId);
   if (!room) {
-    if (!keep || cue.stop || rooms.size >= MAX_ROOMS) return;
+    if (!keep || cue.stop || rooms.size >= MAX_ROOMS) return true;
     room = openRoom(eventId);
     expireLater(eventId, room);
   }
-  room.click.take(cue, onLost);
+  return room.click.take(cue, sender, onLost);
 }
 
 /** How many devices have the event open with page sync on. */

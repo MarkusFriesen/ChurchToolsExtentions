@@ -1,7 +1,7 @@
 // Passes the click cues on to FreeShow: the slide of a section is on the projector shortly before its first click. The
 // cue route only drops a cue here and never waits.
 
-import type { StreamedCue } from '@/lib/liveTypes';
+import type { StreamedCue } from '@/lib/pageCue';
 import { findSong } from '@/lib/client/liveSync/positions';
 import { getFreeShowLeadMs, getFreeShowUrl } from '../../config';
 import { readSnapshot } from '../snapshots';

@@ -1,7 +1,7 @@
 // Turns the click cues into slides: what is due when, one request to FreeShow after the other. When a newer section is
 // due while FreeShow is asked for an older one, the older one is dropped. Knows FreeShow only by `Slides`.
 
-import type { CueSection, StreamedCue } from '@/lib/liveTypes';
+import type { CueSection, StreamedCue } from '@/lib/pageCue';
 import { aim, type Projector, type Screen, type Target } from './projector';
 import { nextStep, NO_RUN, type Run } from './schedule';
 

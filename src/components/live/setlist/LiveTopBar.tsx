@@ -10,6 +10,7 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import SettingsIcon from "@mui/icons-material/Settings";
 import type { SongSheet } from "@/hooks/live/useSongKeys";
 import type { LiveSong } from "@/lib/liveTypes";
+import { tourMark } from "@/lib/client/tourSteps";
 import { useT } from "@/i18n/client";
 import { BAR_MOTION, barItem } from "./barMotion";
 import KeyButton from "./KeyButton";
@@ -22,6 +23,8 @@ interface LiveTopBarProps {
   eventName?: string;
   subtitle: string;
   fullScreen: boolean;
+  /** The user may edit chord sheets of this event: the tour says that the settings lead to the editor. */
+  canEdit: boolean;
   onOpenSongs: (anchor: HTMLElement) => void;
   onOpenKey: (anchor: HTMLElement) => void;
   onOpenSettings: (anchor: HTMLElement) => void;
@@ -29,7 +32,7 @@ interface LiveTopBarProps {
 
 /** In full screen the bar fades to transparent and shrinks to the song title: buttons, subtitle and line go. */
 export default function LiveTopBar(props: LiveTopBarProps) {
-  const { song, sheet, eventName, subtitle, fullScreen, onOpenSongs, onOpenKey, onOpenSettings } = props;
+  const { song, sheet, eventName, subtitle, fullScreen, canEdit, onOpenSongs, onOpenKey, onOpenSettings } = props;
   const { live: { setlist: t } } = useT();
 
   return (
@@ -41,7 +44,6 @@ export default function LiveTopBar(props: LiveTopBarProps) {
         ...(fullScreen && {
           backgroundColor: "transparent",
           borderBottomColor: "transparent",
-          backdropFilter: "none",
         }),
         "@media (prefers-reduced-motion: reduce)": { transition: "none", "& *": { transition: "none !important" } },
       }}
@@ -75,9 +77,10 @@ export default function LiveTopBar(props: LiveTopBarProps) {
             <KeyButton prepared={sheet.prepared} keys={sheet.keys} onOpen={onOpenKey} />
           </Box>
         )}
-        <Box sx={barItem(fullScreen)} inert={fullScreen}>
+        <Box {...(canEdit ? tourMark("song-edit") : undefined)} sx={barItem(fullScreen)} inert={fullScreen}>
           <Tooltip title={t.settings}>
             <IconButton
+              {...tourMark("song-settings")}
               onClick={(e) => onOpenSettings(e.currentTarget)}
               aria-label={t.settingsLabel}
               aria-haspopup="dialog"

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useEffectEvent, useRef } from "react";
 import { keyDirection } from "@/lib/client/pageTurner";
+import { isTourOpen } from "@/lib/client/tour";
 
 interface Options {
   /** The songs are shown. */
@@ -23,7 +24,7 @@ export function usePageTurner({ ready, paused, onTurn }: Options) {
   const focusKeys = useCallback(() => { keySinkRef.current?.focus({ preventScroll: true }); }, []);
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (paused || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (paused || isTourOpen() || e.altKey || e.ctrlKey || e.metaKey) return;
     const target = e.target as HTMLElement | null;
     const editable = target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable);
     if (editable && target !== keySinkRef.current) return;

@@ -3,14 +3,14 @@
 // click has stopped meanwhile.
 
 import { NO_ORDER, orderCue, QUIET_MS, type RunOrder } from '@/lib/clickRuns';
-import type { CueSection, PlayedSection, StreamedCue } from '@/lib/liveTypes';
+import type { CueSection, PlayedSection, StreamedCue } from '@/lib/pageCue';
 
 export interface LastCue {
   /** The latest cue of the run that leads. */
   cue: StreamedCue;
   order: RunOrder;
-  /** The sections of the song; only the first cue of a run has them. */
-  sections: CueSection[];
+  /** The sections of the song; null while the cue that names them has not arrived. */
+  sections: CueSection[] | null;
   /** When it arrived; not the time of day, which may be set while the app runs. */
   at: number;
 }
@@ -21,13 +21,16 @@ const played = ({ kind, n, index }: PlayedSection): PlayedSection =>
 
 /**
  * What to remember after `cue`; `last` itself if the cue came late (orderCue). That the click has stopped is
- * remembered, too: a device may have missed it.
+ * remembered, too: a device may have missed it. A late cue still tells the sections if they were missing.
  */
 export function rememberCue(last: LastCue | null, cue: StreamedCue, at = performance.now()): LastCue {
   const taken = orderCue(last?.order ?? NO_ORDER, cue);
-  if (last && !taken) return last;
+  const sameRun = last?.cue.play === cue.play;
+  if (last && !taken) {
+    return sameRun && cue.sections && !last.sections && !last.cue.stop ? { ...last, sections: cue.sections } : last;
+  }
   if (last && taken && !taken.leads) return { ...last, order: taken.order };
-  const sections = cue.sections ?? (last?.cue.play === cue.play ? last.sections : []);
+  const sections = cue.sections ?? (last && sameRun ? last.sections : null);
   return { cue, order: taken?.order ?? NO_ORDER, sections, at };
 }
 
@@ -51,7 +54,7 @@ export function replayCue(last: LastCue | null, at = performance.now()): Streame
   if (!upcoming && elapsed >= QUIET_MS) return null;
   const now = started.length ? played(started[started.length - 1]) : before;
   return {
-    ...cue, ...mark, start: true, sections: last.sections,
+    ...cue, ...mark, start: true, sections: last.sections ?? [],
     ...(now && { now }), ...(upcoming && { next: upcoming }), ...(rest.length > 0 && { ahead: rest }),
   };
 }

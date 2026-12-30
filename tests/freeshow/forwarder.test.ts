@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mock, test, type TestContext } from 'node:test';
-import type { StreamedCue } from '@/lib/liveTypes';
+import type { StreamedCue } from '@/lib/pageCue';
 import { Forwarder } from '@/lib/server/hub/freeshow/forwarder';
 import { aim, type Projector, type Screen, type Target } from '@/lib/server/hub/freeshow/projector';
 

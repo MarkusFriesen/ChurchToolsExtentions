@@ -1,10 +1,8 @@
 "use client";
 
-import Box from "@mui/material/Box";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import Switch from "@mui/material/Switch";
 import Typography from "@mui/material/Typography";
-import InfoTip from "@/components/InfoTip";
 import type { LiveSyncStatus } from "@/lib/client/liveSync/state";
 import { useT } from "@/i18n/client";
 import type { Messages } from "@/i18n/messages";
@@ -37,14 +35,11 @@ export default function SyncSection({ sync, onChange }: { sync: SyncInfo; onChan
 
   return (
     <MenuSection title={t.turnPages}>
-      <Box sx={{ display: "flex", alignItems: "center" }}>
-        <FormControlLabel
-          control={<Switch checked={sync.on} onChange={(e) => onChange(e.target.checked)} />}
-          label={t.syncPages}
-          sx={{ ml: -0.5, mr: 0.5 }}
-        />
-        <InfoTip label={t.about(t.syncPages)} text={t.syncHint} />
-      </Box>
+      <FormControlLabel
+        control={<Switch checked={sync.on} onChange={(e) => onChange(e.target.checked)} />}
+        label={t.syncPages}
+        sx={{ ml: -0.5, mr: 0 }}
+      />
       {sync.on && (
         <Typography variant="body2" sx={{ mt: 0.75, fontWeight: 600 }} aria-live="polite">
           {statusText(sync, t)}

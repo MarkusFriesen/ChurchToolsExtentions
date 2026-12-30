@@ -9,5 +9,4 @@ export const common: typeof en = {
   loading: "Lädt …",
   language: "Sprache",
   languageAuto: (browserLanguage: string) => `Automatisch (Browser: ${browserLanguage})`,
-  languageHint: "Ohne Auswahl folgt die App der Sprache deines Browsers.",
 };

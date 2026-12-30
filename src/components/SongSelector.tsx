@@ -1,192 +1,121 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Checkbox from "@mui/material/Checkbox";
-import CircularProgress from "@mui/material/CircularProgress";
 import Divider from "@mui/material/Divider";
-import LinearProgress from "@mui/material/LinearProgress";
 import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
 import ListItemButton from "@mui/material/ListItemButton";
 import ListItemIcon from "@mui/material/ListItemIcon";
 import ListItemText from "@mui/material/ListItemText";
-import ListSubheader from "@mui/material/ListSubheader";
-import Typography from "@mui/material/Typography";
-import Paper from "@mui/material/Paper";
 import DownloadIcon from "@mui/icons-material/Download";
 import FolderZipOutlined from "@mui/icons-material/FolderZipOutlined";
-import { useEventSongs } from "@/hooks/useEventSongs";
+import type { SongRow } from "@/hooks/useEventSongs";
 import { exportSongBeamer, mergeSongs, saveFile } from "@/lib/client/api";
 import { colors } from "@/theme";
+import { tourMark } from "@/lib/client/tourSteps";
 import { useT } from "@/i18n/client";
 import { errorMessage } from "@/lib/errorMessage";
 
-interface Selection {
-  eventId: number;
-  keys: Set<string>;
-}
-
 interface SongSelectorProps {
-  eventId: number | null;
-  /** Called once the agenda/songs of the current event have finished loading. */
-  onLoaded?: () => void;
+  eventId: number;
+  agendaName: string;
+  rows: SongRow[];
 }
 
-export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
-  const t = useT();
-  const { agenda, rows, loading, error } = useEventSongs(eventId);
-
-  useEffect(() => {
-    // wait one frame so the list is laid out before the parent measures/scrolls
-    if (eventId === null || loading) return;
-    const frame = requestAnimationFrame(() => onLoaded?.());
-    return () => cancelAnimationFrame(frame);
-  }, [eventId, loading, onLoaded]);
-
-  // `null` (or a selection of another event) means "everything selected" – the default.
-  const [selection, setSelection] = useState<Selection | null>(null);
-  const [downloading, setDownloading] = useState(false);
+/** The songs of an event, all ticked at first, and what to download: one PDF of the ticked ones, or for SongBeamer. */
+export default function SongSelector({ eventId, agendaName, rows }: SongSelectorProps) {
+  const { download: { songs: t } } = useT();
+  const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
+  const [working, setWorking] = useState<"pdf" | "songbeamer" | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
 
-  const selectableRows = useMemo(() => rows.filter((row) => row.file !== null), [rows]);
+  const withFile = rows.flatMap(({ key, songName, file }) => (file ? [{ key, songName, file }] : []));
+  const ticked = withFile.filter((row) => !unticked.has(row.key));
+  const allTicked = withFile.length > 0 && ticked.length === withFile.length;
 
-  const selectedKeys = useMemo(
-    () =>
-      selection && selection.eventId === eventId
-        ? selection.keys
-        : new Set(selectableRows.map((row) => row.key)),
-    [selection, eventId, selectableRows],
-  );
-
-  const selectedRows = selectableRows.filter((row) => selectedKeys.has(row.key));
-  const allSelected =
-    selectableRows.length > 0 && selectedRows.length === selectableRows.length;
-  const someSelected = selectedRows.length > 0 && !allSelected;
-
-  function updateSelection(keys: Set<string>) {
-    if (eventId === null) return;
-    setSelection({ eventId, keys });
-  }
-
-  function toggleAll() {
-    updateSelection(
-      allSelected ? new Set() : new Set(selectableRows.map((row) => row.key)),
-    );
-  }
+  const toggleAll = () => setUnticked(new Set(allTicked ? withFile.map((row) => row.key) : []));
 
   function toggleRow(key: string) {
-    const keys = new Set(selectedKeys);
-    if (keys.has(key)) keys.delete(key);
-    else keys.add(key);
-    updateSelection(keys);
+    const next = new Set(unticked);
+    if (!next.delete(key)) next.add(key);
+    setUnticked(next);
   }
 
-  async function download() {
-    if (!agenda || selectedRows.length === 0) return;
-    setDownloading(true);
+  async function download(kind: "pdf" | "songbeamer", fileName: string, load: () => Promise<Blob>) {
+    setWorking(kind);
     setDownloadError(null);
     try {
-      const blob = await mergeSongs({
-        fileUrls: selectedRows.map((row) => row.file!.fileUrl),
-        fileNames: selectedRows.map((row) => `${row.songName} – ${row.file!.name}`),
-        fileName: `${agenda.name}.pdf`,
-      });
-      saveFile(blob, `${agenda.name}.pdf`);
+      saveFile(await load(), fileName);
     } catch (err) {
       setDownloadError(errorMessage(err));
     } finally {
-      setDownloading(false);
+      setWorking(null);
     }
+  }
+
+  function downloadPdf() {
+    const fileName = `${agendaName}.pdf`;
+    void download("pdf", fileName, () => mergeSongs({
+      fileUrls: ticked.map((row) => row.file.fileUrl),
+      fileNames: ticked.map((row) => `${row.songName} – ${row.file.name}`),
+      fileName,
+    }));
   }
 
   /** The agenda as a SongBeamer ZIP: schedule (Schedule.col) and the .sng files of all planned songs. */
-  async function downloadSongBeamer() {
-    if (!agenda || eventId === null || exporting) return;
-    setExporting(true);
-    setDownloadError(null);
-    try {
-      const fileName = `${agenda.name}.zip`;
-      const blob = await exportSongBeamer({ eventIds: [eventId], fileName });
-      saveFile(blob, fileName);
-    } catch (err) {
-      setDownloadError(errorMessage(err));
-    } finally {
-      setExporting(false);
-    }
-  }
-
-  if (eventId === null) {
-    return (
-      <Typography color="text.secondary" sx={{ py: 2 }}>
-        {t.download.songs.chooseEvent}
-      </Typography>
-    );
-  }
-  if (loading) return <LinearProgress sx={{ my: 2 }} />;
-  if (error) {
-    return (
-      <Alert severity="error" sx={{ m: 2 }}>
-        {error}
-      </Alert>
-    );
-  }
-  if (!agenda) {
-    return (
-      <Alert severity="info" sx={{ m: 2 }}>
-        {t.download.songs.noAgenda}
-      </Alert>
-    );
-  }
-  if (rows.length === 0) {
-    return (
-      <Alert severity="info" sx={{ m: 2 }}>
-        {t.download.songs.noSongs(agenda.name)}
-      </Alert>
-    );
+  function downloadSongBeamer() {
+    const fileName = `${agendaName}.zip`;
+    void download("songbeamer", fileName, () => exportSongBeamer({ eventIds: [eventId], fileName }));
   }
 
   return (
-    <Paper sx={{ overflow: "hidden" }}>
-      <List
-        subheader={
-          <ListSubheader
-            component="div"
-            disableSticky
-            sx={{ display: "flex", alignItems: "center", gap: 2, py: 1, lineHeight: 1.4 }}
+    <Box {...tourMark("songs")}>
+      {/* stays below the app header (64px) while a long list scrolls */}
+      <Box sx={{ position: "sticky", top: 64, zIndex: 1, bgcolor: "background.paper", px: 2, py: 1.5 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+          <Button
+            {...tourMark("pdf")}
+            variant="contained"
+            startIcon={<DownloadIcon />}
+            loading={working === "pdf"}
+            loadingPosition="start"
+            disabled={working !== null || ticked.length === 0}
+            onClick={downloadPdf}
           >
-            <Box sx={{ flex: 1, minWidth: 0 }}>{agenda.name}</Box>
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<FolderZipOutlined />}
-              loading={exporting}
-              loadingPosition="start"
-              disabled={downloading}
-              onClick={downloadSongBeamer}
-              title={t.download.songs.songBeamerTitle}
-              aria-label={t.download.songs.songBeamerLabel(agenda.name)}
-              sx={{ flexShrink: 0 }}
-            >
-              {t.download.songs.songBeamer}
-            </Button>
-          </ListSubheader>
-        }
-      >
-        <ListItem disablePadding>
-          <ListItemButton
-            onClick={toggleAll}
-            disabled={selectableRows.length === 0 || downloading}
-            dense
+            {t.pdf(ticked.length)}
+          </Button>
+          <Button
+            {...tourMark("songbeamer")}
+            variant="outlined"
+            startIcon={<FolderZipOutlined />}
+            loading={working === "songbeamer"}
+            loadingPosition="start"
+            disabled={working !== null}
+            onClick={downloadSongBeamer}
           >
+            {t.songBeamer}
+          </Button>
+        </Box>
+        {downloadError && (
+          <Alert severity="error" sx={{ mt: 1 }} onClose={() => setDownloadError(null)}>
+            {downloadError}
+          </Alert>
+        )}
+      </Box>
+      <Divider />
+
+      <List sx={{ pt: 0 }}>
+        <ListItem disablePadding {...tourMark("select")}>
+          <ListItemButton onClick={toggleAll} disabled={withFile.length === 0 || working === "pdf"} dense>
             <ListItemIcon>
               <Checkbox
                 edge="start"
-                checked={allSelected}
-                indeterminate={someSelected}
+                checked={allTicked}
+                indeterminate={ticked.length > 0 && !allTicked}
                 tabIndex={-1}
                 disableRipple
                 slotProps={{ input: { "aria-labelledby": "select-all-label" } }}
@@ -194,86 +123,39 @@ export default function SongSelector({ eventId, onLoaded }: SongSelectorProps) {
             </ListItemIcon>
             <ListItemText
               id="select-all-label"
-              primary={t.download.songs.selectAll}
+              primary={t.selectAll}
               slotProps={{ primary: { sx: { fontWeight: 500 } } }}
             />
           </ListItemButton>
         </ListItem>
         <Divider component="li" />
 
-        {rows.map((row) => {
-          const labelId = `song-row-${row.key}`;
-          const missing = row.file === null;
+        {rows.map(({ key, group, songName, file }) => {
+          const labelId = `song-row-${key}`;
           return (
             <ListItem
-              key={row.key}
+              key={key}
               disablePadding
-              sx={{
-                // zebra per song: all PDFs of one planned song share the same background
-                bgcolor: row.group % 2 === 1 ? colors.accentLow : "transparent",
-              }}
+              // zebra per song: all PDFs of one planned song share the same background
+              sx={{ bgcolor: group % 2 === 1 ? colors.accentLow : "transparent" }}
             >
-              <ListItemButton
-                onClick={() => toggleRow(row.key)}
-                disabled={missing || downloading}
-                dense
-              >
+              <ListItemButton onClick={() => toggleRow(key)} disabled={!file || working === "pdf"} dense>
                 <ListItemIcon>
                   <Checkbox
                     edge="start"
-                    checked={!missing && selectedKeys.has(row.key)}
-                    disabled={missing || downloading}
+                    checked={!!file && !unticked.has(key)}
+                    disabled={!file || working === "pdf"}
                     tabIndex={-1}
                     disableRipple
                     slotProps={{ input: { "aria-labelledby": labelId } }}
                   />
                 </ListItemIcon>
-                <ListItemText
-                  id={labelId}
-                  primary={missing ? row.songName : row.file!.name}
-                  secondary={missing ? t.download.songs.noPdf : row.songName}
-                />
+                <ListItemText id={labelId} primary={file?.name ?? songName} secondary={file ? songName : t.noPdf} />
               </ListItemButton>
             </ListItem>
           );
         })}
       </List>
-
-      {downloadError && (
-        <Alert severity="error" sx={{ m: 1 }} onClose={() => setDownloadError(null)}>
-          {downloadError}
-        </Alert>
-      )}
-
-      <Box sx={{ m: 2, display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap" }}>
-        <Box sx={{ position: "relative", width: "fit-content" }}>
-          <Button
-            variant="contained"
-            startIcon={<DownloadIcon />}
-            disabled={downloading || loading || selectedRows.length === 0}
-            onClick={download}
-          >
-            {t.download.songs.download(selectedRows.length)}
-          </Button>
-          {downloading && (
-            <CircularProgress
-              size={24}
-              sx={{
-                position: "absolute",
-                top: "50%",
-                left: "50%",
-                marginTop: "-12px",
-                marginLeft: "-12px",
-              }}
-            />
-          )}
-        </Box>
-        {downloading && (
-          <Typography variant="body2" color="text.secondary">
-            {t.download.songs.merging}
-          </Typography>
-        )}
-      </Box>
-    </Paper>
+    </Box>
   );
 }

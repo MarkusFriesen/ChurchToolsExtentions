@@ -50,6 +50,7 @@ export const hub: typeof en = {
     hint: "Beim ersten Mal fragt die Seite nach dem Kopplungscode, der an dem Computer angezeigt wird. Diese App hier schaltet nicht um: Der Hub ist eine eigene Seite.",
     open: "Hub öffnen",
   },
+  nothingPrepared: "Auf dem Hub ist noch kein Event vorbereitet.",
   prepare: {
     download: "Für offline herunterladen",
     working: "Wird heruntergeladen …",

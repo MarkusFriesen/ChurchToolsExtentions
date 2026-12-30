@@ -13,7 +13,7 @@
 // others see less, the sheet is marked (ViewBounds). The song list, dots and arrow buttons still jump at once.
 // The click track (useClickCues) scrolls each device for itself: that is not a page turn, only what it sees changes.
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { LiveSong, LiveSyncMove, LiveSyncView } from "@/lib/liveTypes";
 import {
   fromWire, groupStep, lineAtTop, placeKey, placeTop, rangeAt, screenAt, songLines, type SongPlace,
@@ -21,13 +21,12 @@ import {
 import { compareViews, expectViews, findSong, peersAt, positionOf } from "@/lib/client/liveSync/positions";
 import { scrollBehavior } from "@/lib/client/scrollStep";
 import { useClickCues } from "./useClickCues";
+import { OWN_MOVE_WINDOW_MS, type ScrollState } from "./useCueScroll";
 import { useLiveSync } from "./useLiveSync";
-import { useSheetLayout } from "./useSheetLayout";
+import { useSheetResize } from "./useSheetResize";
 import type { SongSheet } from "./useSongKeys";
 import type { SongStrip } from "./useSongStrip";
 
-/** How long after a tap, swipe or key a settled scroll still counts as this person's own page turn. */
-const OWN_MOVE_WINDOW_MS = 2500;
 /**
  * A scroll has settled when nothing moved for this long; scrolling to a place of the group may take a moment to start.
  */
@@ -53,45 +52,34 @@ export function useGroupSync({ eventId, on, songs, sheets, strip, ready }: Optio
     setSliding,
   } = strip;
 
-  const stateRef = useRef({
+  const stateRef = useRef<ScrollState & { lastKey: string; sentView: string }>({
     ownMoveAt: 0,
+    timer: null,
+    target: null,
+    rest: null,
     /** Place of the group: the last one sent or followed to. */
     lastKey: "",
-    timer: null as ReturnType<typeof setTimeout> | null,
-    /** Where a scroll that is still running will end. */
-    target: null as { song: number; top: number } | null,
-    /** The click track moved this device, and the scrolling has not settled yet. */
-    alone: false,
-    /** The screen after the last scroll: a place is new only if the line at the top changed, not the size. */
-    rest: null as ReturnType<typeof screenAt> | null,
     /** What the others were last told this device sees. */
     sentView: "",
   });
   /** What this device sees, as told to the others. */
   const [ownView, setOwnView] = useState<LiveSyncView | null>(null);
 
-  const click = useClickCues({ on, songs, sheets, strip, onScrollTo: goAlone });
+  const click = useClickCues({ on, songs, sheets, strip, group: { stateRef, openSong, scheduleSync } });
   const sync = useLiveSync({
     eventId,
     enabled: on && songs.length > 0 && strip.viewport.w > 0,
     onMove: followMove,
-    onCue: click.follow, onClock: click.clockChanged,
+    onCue: click.follow,
+    onClock: click.clockChanged,
     isCurrent: (view) => view.place === stateRef.current.lastKey,
   });
   const live = on && sync.status === "live";
 
   /** This person touches, scrolls or presses a key: what scrolls now is their page turn. */
   function markOwnMove() {
-    const state = stateRef.current;
-    const i = songIndexRef.current;
-    const slot = slotRefs.current[i];
-    if (state.alone && slot) {
-      // how far the click track had come is not their page turn, only what they scroll from here
-      if (click.interrupt()) state.target = null;
-      state.rest = screenAt(i, slot);
-    }
-    state.alone = false;
-    state.ownMoveAt = Date.now();
+    click.handOver();
+    stateRef.current.ownMoveAt = Date.now();
   }
 
   /** This person's swipe decides, wherever the strip was on its way to. */
@@ -103,7 +91,8 @@ export function useGroupSync({ eventId, on, songs, sheets, strip, ready }: Optio
     const slot = slotRefs.current[i];
     if (!song || !slot) return null;
     const { target, lastKey } = stateRef.current;
-    const range = rangeAt(slot, songLines(slot), top ?? (target?.song === i ? target.top : slot.scrollTop));
+    const at = top ?? (target?.song === i ? target.top : slot.scrollTop);
+    const range = rangeAt(slot, songLines(slot), at);
     return { position: song.position, songId: song.songId, ...range, place: lastKey };
   }
 
@@ -130,12 +119,10 @@ export function useGroupSync({ eventId, on, songs, sheets, strip, ready }: Optio
     sync.updatePeers((peers) => expectViews(peers, song, count, place, stateRef.current.lastKey, except));
   }
 
-  /** Brings a song onto the screen, scrolled down to `top`; false if it is there already. */
-  function openSong(i: number, top: number, smooth = true): boolean {
-    if (i === songIndexRef.current) return false;
+  /** Brings another song onto the screen, scrolled down to `top`. */
+  function openSong(i: number, top: number, smooth = true) {
     songIndexRef.current = i;
     scrollToSong(i, smooth, top);
-    return true;
   }
 
   /**
@@ -146,21 +133,15 @@ export function useGroupSync({ eventId, on, songs, sheets, strip, ready }: Optio
     if (!slot) return null;
     const state = stateRef.current;
     const top = placeTop(slot, songLines(slot), place);
-    click.interrupt();
+    click.stop();
     state.ownMoveAt = 0;
     state.lastKey = key;
     const view = viewOf(i, top);
     state.target = { song: i, top };
-    if (!openSong(i, top, smooth)) slot.scrollTo({ top, behavior: scrollBehavior() });
+    if (i !== songIndexRef.current) openSong(i, top, smooth);
+    else slot.scrollTo({ top, behavior: scrollBehavior() });
     scheduleSync();
     return view;
-  }
-
-  /** The click track scrolls this device, to `top` of a song: nobody follows, they only hear what it sees then. */
-  function goAlone(i: number, top: number) {
-    Object.assign(stateRef.current, { ownMoveAt: 0, alone: true, target: { song: i, top } });
-    openSong(i, top);
-    scheduleSync();
   }
 
   /** Takes everybody to a place. The others hear of it at once, not only when this device has scrolled there. */
@@ -240,6 +221,7 @@ export function useGroupSync({ eventId, on, songs, sheets, strip, ready }: Optio
   function scheduleSync() {
     const state = stateRef.current;
     if (state.timer) clearTimeout(state.timer);
+    state.timer = null;
     if (!on) return;
     state.timer = setTimeout(onSettled, state.target ? SETTLE_TARGET_MS : SETTLE_MS);
   }
@@ -254,7 +236,6 @@ export function useGroupSync({ eventId, on, songs, sheets, strip, ready }: Optio
     // a finger holds the strip between two songs: goes on when it lets go
     if (between && touchRef.current && (!touchRef.current.panning || "onscrollend" in window)) return;
     state.target = null;
-    state.alone = false;
     // whatever stopped the strip on its way, it never stays between two songs
     if (between) el.scrollTo({ left: i * el.clientWidth, behavior: "instant" });
     setSliding(false);
@@ -274,13 +255,19 @@ export function useGroupSync({ eventId, on, songs, sheets, strip, ready }: Optio
     else sendPlace(i, rest.line);
   }
 
-  useSheetLayout({
+  // another song or a new connection: the others are told what this device sees in any case
+  useEffect(() => {
+    if (live && slotRefs.current[songIndex]) stateRef.current.sentView = "";
+  }, [live, sync.connection, songIndex, songs, slotRefs]);
+
+  // what this device sees also changes without scrolling
+  useSheetResize({
     slotRefs, songIndex, songs, live, connection: sync.connection,
-    onNew: () => { stateRef.current.sentView = ""; },
-    onLayout: () => {
+    onResize: () => {
       const i = songIndexRef.current;
       const slot = slotRefs.current[i];
-      if (slot && stateRef.current.rest?.song === i) stateRef.current.rest = screenAt(i, slot);
+      const state = stateRef.current;
+      if (slot && state.rest?.song === i) state.rest = screenAt(i, slot);
       reportView();
     },
   });
@@ -292,7 +279,10 @@ export function useGroupSync({ eventId, on, songs, sheets, strip, ready }: Optio
     status: sync.status,
     direct: sync.direct,
     peers: sync.peers,
-    bounds, held, click,
+    /** Where others see less of the song on screen. */
+    bounds,
+    held,
+    click: { mismatch: click.mismatch, dismissMismatch: click.dismissMismatch },
     /** The click runs, but its cues do not get here now. */
     onItsOwn: on && click.running && !sync.server,
     markOwnMove, dropTarget, jumpTo, stepTogether, leadSwipe, scheduleSync,

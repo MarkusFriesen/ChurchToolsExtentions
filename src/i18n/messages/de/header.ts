@@ -5,7 +5,6 @@ export const header: typeof en = {
   sectionsLabel: "Bereiche",
   home: "Zur Liederauswahl",
   settings: "Einstellungen",
-  settingsTooltip: "Einstellungen und Liedersynchronisierung",
   logout: "Abmelden",
   pageTitles: {
     download: "Event Song Downloader",

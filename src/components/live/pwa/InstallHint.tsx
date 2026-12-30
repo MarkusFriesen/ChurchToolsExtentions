@@ -56,7 +56,7 @@ export default function InstallHint() {
           </Box>
         )}
       >
-        <b>{t.installTitle}</b> {t.installBody}
+        {t.installTitle}
       </Alert>
     );
   }
@@ -64,7 +64,7 @@ export default function InstallHint() {
   if (env === "ios-inapp") {
     return (
       <Alert severity="info" icon={<InstallMobileIcon />} sx={{ mb: 2 }} action={laterButton}>
-        <b>{t.inAppTitle}</b> {t.inAppBody}
+        {t.inAppTitle}
       </Alert>
     );
   }
