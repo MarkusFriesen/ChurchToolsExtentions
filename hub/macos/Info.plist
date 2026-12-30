@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Songs Hub</string>
+  <key>CFBundleDisplayName</key><string>Songs Hub</string>
+  <key>CFBundleIdentifier</key><string>io.github.markusfriesen.songs-hub</string>
+  <key>CFBundleExecutable</key><string>Songs Hub</string>
+  <key>CFBundleIconFile</key><string>icon</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>@VERSION@</string>
+  <key>CFBundleVersion</key><string>@VERSION@</string>
+  <!-- the oldest macOS for which Node.js 24 is built -->
+  <key>LSMinimumSystemVersion</key><string>13.5</string>
+  <!-- it runs in the background and is used in the browser: no icon in the Dock -->
+  <key>LSUIElement</key><true/>
+</dict>
+</plist>
