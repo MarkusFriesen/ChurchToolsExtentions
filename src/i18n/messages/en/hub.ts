@@ -36,7 +36,10 @@ export const hub = {
       allSongs: "All songs there",
       slidesFailed: (n: number) => `${n} ${n === 1 ? "slide" : "slides"} not shown`,
     },
-    /** A song without sections in its click track plays. */
+    /** The song that plays now. */
+    playing: "Playing",
+    countIn: "Count-in",
+    /** It has no sections in its click track. */
     byHand: {
       text: "No click track: turn by hand",
       notifications: "Notifications",

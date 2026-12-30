@@ -1,5 +1,7 @@
 // Shared types of the Live section (event list and chord sheets).
 
+import type { PlayedSection } from './pageCue';
+
 /** An event in the Live list, with the number of songs in its agenda. */
 export interface LiveEvent {
   id: number;
@@ -160,11 +162,20 @@ export interface LiveSyncViewChange {
   view: LiveSyncView;
 }
 
-/** A song that plays now without sections in its click track, for the hub page (GET /api/hub/by-hand). */
-export interface ByHandSong {
+/** The song that plays now, for the hub page (GET /api/hub/now-playing). */
+export interface NowPlaying {
   /** Names the run of the click (LiveCue.play). */
   play: string;
   title: string;
+  /** Its click track has no sections: nothing turns its pages and slides. */
+  byHand: boolean;
+  /** The section that sounds; null during the count-in, and if it is not known. */
+  now: PlayedSection | null;
+  next: PlayedSection | null;
+  /** How long `now` has been sounding. */
+  sinceMs: number;
+  /** Until the first click of `next`; null without one. */
+  untilMs: number | null;
 }
 
 /** Why a song could not be imported into FreeShow. */

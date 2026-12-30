@@ -1,4 +1,5 @@
 import Box from "@mui/material/Box";
+import { PULSE } from "@/components/motion";
 import { colors } from "@/theme";
 import type { Tone } from "./summary";
 
@@ -9,12 +10,6 @@ const COLOR: Record<Tone, string> = {
   error: colors.error,
   idle: colors.outline,
   running: colors.primary,
-};
-
-const PULSE = {
-  animation: "sync-pulse 1.4s ease-in-out infinite alternate",
-  "@keyframes sync-pulse": { from: { opacity: 1 }, to: { opacity: 0.3 } },
-  "@media (prefers-reduced-motion: reduce)": { animation: "none" },
 };
 
 /** The state of the synchronization as a colored dot. */

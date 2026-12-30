@@ -8,10 +8,10 @@ import Typography from "@mui/material/Typography";
 import AppHeader from "@/components/AppHeader";
 import AskAutostart from "@/components/hub/AskAutostart";
 import AutoRefresh from "@/components/hub/AutoRefresh";
-import ByHandNotice from "@/components/hub/ByHandNotice";
 import Connections from "@/components/hub/Connections";
 import HubEvents from "@/components/hub/HubEvents";
 import JoinPanel from "@/components/hub/JoinPanel";
+import NowPlaying from "@/components/hub/NowPlaying";
 import OtherAddresses from "@/components/hub/OtherAddresses";
 import Tour from "@/components/tour/Tour";
 import TourButton from "@/components/tour/TourButton";
@@ -86,7 +86,7 @@ export default async function HubPage() {
           <Typography variant="h5" component="h2">{t.title}</Typography>
           <TourButton size="small" />
         </Box>
-        <ByHandNotice />
+        <NowPlaying />
         <Paper variant="outlined" sx={{ p: 3, display: "flex", flexWrap: "wrap", gap: 4 }}>
           <JoinPanel
             title={t.ipads}

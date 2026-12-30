@@ -19,6 +19,8 @@ export const colors = {
   outline: "#6d797e",
   outlineVariant: "#bcc8cf",
   footer: "#1a1a1a",
+  // the hub page: a song plays whose pages nobody else turns
+  byHand: "#ffd9a8",
   // song synchronization: status dots and the rule between list rows
   statusConflict: "#ba1a1a",
   statusLocalChanged: "#d9730d",
