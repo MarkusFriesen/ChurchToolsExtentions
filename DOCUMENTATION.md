@@ -190,6 +190,7 @@ Configuration is done via environment variables. They are validated on first use
 | `HUB_CLICKTRACK_URL` | no | – | Hub mode only: address of ClickTrack in its own hub mode on the hub computer, `http://localhost:3001`; the hub page then shows [a QR code for the phone of the Music Director](#clicktrack-on-the-phone-of-the-music-director). Only `localhost`, `127.0.0.1` or `[::1]` with a port. Not set: off. |
 | `CLICKTRACK_ONLINE_URL` | no | – | Address of the online ClickTrack, `https://…` without a path. With `HUB_CLICKTRACK_URL` and `CLICKTRACK_CUE_SECRET`, "Download for offline" then [brings the click tracks along](#click-tracks-with-the-download). `http://` only for this computer (tests). Not set: off. |
 | `HUB_FREESHOW_LEAD_MS` | no | `1000` | How long before the first click of a section its slide appears, in milliseconds (0 to 3000). |
+| `HUB_LINK_URL` | no | – | On the normal server only, not on the hub: address of the hub in the church Wi-Fi, e.g. `http://192.168.1.20:3000`. The Live list then shows **Hub at church** (see [Offline hub](#offline-hub)). Not set: no entry. |
 | `HOSTNAME` | no | `0.0.0.0` | Address the server listens on; `0.0.0.0` = reachable from other devices. |
 | `DEV_ORIGINS` | no | – | Development only: host names, comma-separated, from which tablets and phones may use the dev server, e.g. `192.168.2.*` (see [below](#test-on-a-tablet-or-phone)). |
 | `PORT` | no | `3000` | Port the server listens on inside the container. |
