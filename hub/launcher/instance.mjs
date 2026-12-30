@@ -3,6 +3,9 @@ import fs from 'node:fs';
 
 /** @typedef {{ pid: number, port: number, token: string }} Running */
 
+/** Where to send the person: the hub's page, or the launcher's if the hub cannot run; null while it starts. */
+/** @typedef {Running & { url: string | null }} Found */
+
 /** @param {string} file @returns {Running | null} */
 function read(file) {
   try {
@@ -16,12 +19,16 @@ function read(file) {
 /** @param {Running} running @param {string} path @param {string} method */
 const ask = ({ port, token }, path, method) => fetch(`http://127.0.0.1:${port}${path}`, {
   method, headers: { 'x-songs-hub-token': token }, signal: AbortSignal.timeout(3000),
-}).then((response) => response.ok, () => false);
+}).catch(() => null);
 
 /** The launcher that runs now, or null. A file left behind by a crash does not count. @param {string} file */
 export async function findRunning(file) {
   const running = read(file);
-  return running && await ask(running, '/ping', 'GET') ? running : null;
+  const response = running && await ask(running, '/ping', 'GET');
+  if (!running || !response?.ok) return null;
+  // version 1.0 answers without a body and has a page at any time
+  const url = response.status === 204 ? `http://127.0.0.1:${running.port}/` : (await response.json()).url;
+  return /** @type {Found} */ ({ ...running, url });
 }
 
 /** @param {number} pid */

@@ -7,6 +7,7 @@ import { getMessages } from '@/i18n/server';
 import { hasChurchTools, isHubMode } from '../config';
 import { HttpError, handleRoute, isOwnPage } from '../http';
 import { getSession } from '../session';
+import { hasLauncher } from './launcher';
 import { isLoopback } from './peer';
 
 /** The browser on the hub computer; other devices have random ids above this one. */
@@ -37,13 +38,18 @@ export async function getHubUser(): Promise<SessionUser | null> {
   return hub && user ? { ...user, hub: 'device' } : null;
 }
 
-/** getHubUser for the pages: on the hub computer also whether somebody has signed in to ChurchTools there, and who. */
+/**
+ * getHubUser for the pages: on the hub computer also whether Songs Hub runs the hub, and whether somebody has signed in
+ * to ChurchTools there, and who.
+ */
 export async function getHubVisitor(): Promise<SessionUser | null> {
   const user = await getHubUser();
-  if (user?.hub !== 'computer' || !hasChurchTools()) return user;
+  if (user?.hub !== 'computer') return user;
+  const computer: SessionUser = hasLauncher() ? { ...user, songsHub: true } : user;
+  if (!hasChurchTools()) return computer;
   const { jar, user: person } = await getSession();
-  if (!jar || !person) return { ...user, churchTools: 'signedOut' };
-  return { ...user, firstName: person.firstName, lastName: person.lastName, churchTools: 'signedIn' };
+  if (!jar || !person) return { ...computer, churchTools: 'signedOut' };
+  return { ...computer, firstName: person.firstName, lastName: person.lastName, churchTools: 'signedIn' };
 }
 
 /** Wraps a route handler of the Live section in hub mode; 401 for a device that has not joined. */

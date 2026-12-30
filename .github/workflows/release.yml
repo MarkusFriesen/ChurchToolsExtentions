@@ -106,19 +106,10 @@ jobs:
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: ./eventsong/hub/windows/build.ps1 -App app -Version $env:VERSION -Output out
-      - name: Install, start, quit and uninstall it
+      - name: Install, start, turn off, update and uninstall it
         if: runner.os == 'Windows'
         shell: pwsh
-        run: |
-          $folder = Join-Path $env:RUNNER_TEMP 'Songs Hub'
-          $setup = (Get-Item out/*.exe).FullName
-          $install = Start-Process $setup -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
-            "/DIR=`"$folder`""
-          if ($install.ExitCode -ne 0) { throw "The installer ended with $($install.ExitCode)" }
-          node eventsong/hub/build/smoke.mjs $env:WITH_CLICKTRACK "$folder/Songs Hub.exe"
-          if ($LASTEXITCODE -ne 0) { throw 'The installed Songs Hub does not run' }
-          Start-Process "$folder/unins000.exe" -Wait -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
-          if (Test-Path "$folder/node/node.exe") { throw 'The uninstaller left the program behind' }
+        run: ./eventsong/hub/build/try-installer.ps1 -Setup (Get-Item out/*.exe).FullName -ClickTrack $env:WITH_CLICKTRACK
 
       - name: Unlock the certificate of Apple
         if: runner.os == 'macOS'
@@ -154,7 +145,31 @@ jobs:
           hdiutil attach out/*.dmg -nobrowse -readonly -mountpoint "$volume"
           node eventsong/hub/build/smoke.mjs "$WITH_CLICKTRACK" "$volume/Songs Hub.app/Contents/MacOS/Songs Hub"
           codesign --verify --deep --strict "$volume/Songs Hub.app"
+          # an app that still is in its image cannot start with the computer
+          [ "$(node eventsong/hub/build/autostart.mjs "$volume/Songs Hub.app/Contents/Resources/launcher")" = unknown ]
+          mkdir -p "$HOME/Applications"
+          cp -R "$volume/Songs Hub.app" "$HOME/Applications/"
           hdiutil detach "$volume" -force
+      - name: Let it start at sign-in, and delete the app
+        if: runner.os == 'macOS'
+        run: |
+          app="$HOME/Applications/Songs Hub.app"
+          agent="$HOME/Library/LaunchAgents/io.github.markusfriesen.songs-hub.autostart.plist"
+          autostart() { node eventsong/hub/build/autostart.mjs "$app/Contents/Resources/launcher" "$@"; }
+          [ "$(autostart)" = off ]
+          [ "$(autostart on)" = on ]
+          plutil -lint "$agent"
+          [ "$(autostart off)" = off ]
+          [ ! -e "$agent" ]
+          [ "$(autostart on)" = on ]
+          # what the system runs at the next sign-in, once the app is gone: it removes its own entry
+          rm -rf "$app"
+          command=()
+          for i in 0 1 2 3 4 5; do
+            command+=("$(/usr/libexec/PlistBuddy -c "Print :ProgramArguments:$i" "$agent")")
+          done
+          "${command[@]}"
+          [ ! -e "$agent" ]
 
       - uses: actions/upload-artifact@v7
         with:

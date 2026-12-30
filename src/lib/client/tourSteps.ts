@@ -12,7 +12,8 @@ export type TourMark =
   | "songs" | "select" | "pdf" | "songbeamer"
   | "events" | "filter" | "prepare" | "hub-link"
   | "hub-join" | "hub-addresses" | "hub-phone" | "hub-connections" | "hub-freeshow" | "hub-notifications"
-  | "hub-events" | "hub-sign-in"
+  | "hub-events" | "hub-sign-in" | "hub-off"
+  | "hub-church-tools" | "hub-click-track" | "hub-servers" | "hub-autostart"
   | "sheet" | "song-title" | "key" | "song-edit" | "song-settings"
   | "chord-sheets" | "sync" | "options" | "files"
   | "chord-files" | "reload-list"
@@ -77,6 +78,17 @@ export const TOURS: { [N in TourName]: { ready: string; steps: TourStep<keyof Te
       { key: "events", at: at("hub-events") },
       { key: "signIn", at: at("hub-sign-in") },
       { key: "download", at: at("download") },
+      { key: "settings", at: at("settings") },
+      { key: "off", at: at("hub-off") },
+    ],
+  },
+  hubSettings: {
+    ready: at("hub-church-tools"),
+    steps: [
+      { key: "churchTools", at: at("hub-church-tools") },
+      { key: "clickTrack", at: at("hub-click-track") },
+      { key: "programs", at: at("hub-servers") },
+      { key: "autostart", at: at("hub-autostart") },
     ],
   },
   setlist: {

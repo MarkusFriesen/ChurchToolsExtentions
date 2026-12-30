@@ -1,4 +1,5 @@
-// Tries an installed Songs Hub for real: starts it as its icon does, waits until all servers answer, and quits it.
+// Tries an installed Songs Hub for real: starts it as its icon does, waits until all servers answer, starts it again,
+// and turns it off with the button of the hub's page.
 //   node hub/build/smoke.mjs <with ClickTrack: yes | no> <program> [<argument> ...]
 // Uses a data folder and ports of its own; asks neither ChurchTools nor FreeShow and opens no browser.
 import { spawnSync } from 'node:child_process';
@@ -30,8 +31,11 @@ function fail(message) {
 }
 
 const env = { ...process.env, SONGS_HUB_DATA_DIR: data, SONGS_HUB_NO_BROWSER: '1' };
-const started = spawnSync(program, args, { env, stdio: ['ignore', 'inherit', 'inherit'], timeout: 60_000 });
-if (started.status !== 0) fail(`The program ended with ${started.status ?? started.error?.message}`);
+const start = () => {
+  const { status, error } = spawnSync(program, args, { env, stdio: ['ignore', 'inherit', 'inherit'], timeout: 60_000 });
+  if (status !== 0) fail(`The program ended with ${status ?? error?.message}`);
+};
+start();
 
 const pages = [[ports.hub, '/hub']];
 if (clickTrack === 'yes') pages.push([ports.clickTrack, '/api/health']);
@@ -46,11 +50,44 @@ for (const [port, page] of pages) {
 }
 if (clickTrack === 'no' && await answers(ports.clickTrack, '/api/health')) fail('ClickTrack runs, but should not');
 
+const hub = `http://localhost:${ports.hub}`;
 const running = path.join(data, 'running.json');
+/** @returns {{ pid: number, token: string }} */
+const readRunning = () => JSON.parse(fs.readFileSync(running, 'utf8'));
+const isAlive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+if (!process.exitCode) {
+  const { pid, token } = readRunning();
+  start(); // the icon once more
+  if (readRunning().pid !== pid) fail('A second start did not find the first one');
+  const ping = await fetch(`http://127.0.0.1:${ports.launcher}/ping`, { headers: { 'x-songs-hub-token': token } });
+  const { url } = await ping.json();
+  if (url !== `${hub}/hub`) fail(`A second start would open ${url}`);
+  if (await answers(ports.launcher, '/')) fail('The launcher shows a page although the hub runs');
+
+  const settings = await fetch(`${hub}/api/hub/settings`).then((response) => response.json());
+  if (settings.addresses?.churchTools !== config.churchTools) fail('The hub does not know its settings');
+  console.log(`settings: ${settings.servers?.map(({ id, state }) => `${id} ${state}`).join(', ')}`);
+}
 if (fs.existsSync(running)) {
-  const { token } = JSON.parse(fs.readFileSync(running, 'utf8'));
-  await fetch(`http://127.0.0.1:${ports.launcher}/stop`, { method: 'POST', headers: { 'x-songs-hub-token': token } });
-  for (let tries = 0; tries < 50 && fs.existsSync(running); tries++) await wait(200);
-  if (fs.existsSync(running) || await answers(ports.hub, '/api/health')) fail('Songs Hub did not quit');
-  else console.log('quit');
+  const { pid, token } = readRunning();
+  const off = await fetch(`${hub}/api/hub/off`, {
+    method: 'POST', headers: { origin: hub, 'content-type': 'application/json' }, body: '{}',
+  }).then((response) => response.status, (err) => err.message);
+  if (off !== 200) {
+    fail(`The hub cannot be turned off: ${off}`);
+    await fetch(`http://127.0.0.1:${ports.launcher}/stop`, { method: 'POST', headers: { 'x-songs-hub-token': token } });
+  }
+  for (let tries = 0; tries < 50 && isAlive(pid); tries++) await wait(200);
+  const left = [];
+  for (const [port, page] of pages) if (await answers(port, page)) left.push(port);
+  if (isAlive(pid) || fs.existsSync(running) || left.length) fail(`Songs Hub did not quit ${left}`);
+  else console.log('turned off');
 }

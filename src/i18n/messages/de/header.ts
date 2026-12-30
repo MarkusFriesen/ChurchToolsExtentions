@@ -10,6 +10,7 @@ export const header: typeof en = {
     download: "Download – Songs",
     login: "Anmelden – Songs",
     settings: "Liedersynchronisierung – Songs",
+    hubSettings: "Einstellungen – Songs",
     chordSheets: "Akkordblätter – Songs",
   },
 };

@@ -63,6 +63,7 @@ export const server = {
 
   // --- song store and access ---
   noSongViewPermission: "You don't have permission to view songs in ChurchTools.",
+  songsHubFailed: "Songs Hub could not do this",
   freeShowUnreachable: "FreeShow does not answer",
   foreignOrigin: "Request from a foreign origin rejected",
   invalidSong: "ChurchTools returned an invalid song",

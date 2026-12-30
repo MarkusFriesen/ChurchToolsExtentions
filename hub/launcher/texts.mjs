@@ -1,26 +1,15 @@
-// The texts of the launcher: labels and short states only, in German and English.
+// The texts of the launcher, for when the hub has no page: short states, in German and English.
 
 const en = {
   lang: 'en',
-  churchTools: 'ChurchTools address',
-  clickTrackOnline: 'ClickTrack address (optional)',
-  save: 'Save',
-  back: 'Back',
-  settings: 'Settings',
-  stop: 'Quit',
-  open: 'Open',
-  stopped: 'Songs Hub has quit',
-  servers: { hub: 'Offline hub', clickTrack: 'ClickTrack', handover: 'ClickTrack online' },
-  states: { starting: 'Starting', running: 'Running', ended: 'Restarting', stopped: 'Off', absent: 'Not installed' },
+  retry: 'Try again',
+  stop: 'Turn off',
+  stopped: 'Turned off',
+  starting: 'Starting …',
   /** @param {number} port */
-  portTaken: (port) => `Port ${port} is in use`,
-  problems: {
-    missing: 'Address missing',
-    invalid: 'Not a valid address',
-    notHttps: 'The address must start with https://',
-    notPlain: 'Only the address, without a path or user name',
-    notChurchTools: 'No ChurchTools at this address',
-  },
+  portTaken: (port) => `Port ${port} is used by another program`,
+  /** @param {string} log */
+  notRunning: (log) => `The offline hub does not start\n${log}`,
   errors: {
     /** @param {number} port @param {string} file */
     launcherPort: (port, file) => `Port ${port} is used by another program.\n\n${file}`,
@@ -34,26 +23,12 @@ const en = {
 /** @type {typeof en} */
 const de = {
   lang: 'de',
-  churchTools: 'ChurchTools-Adresse',
-  clickTrackOnline: 'ClickTrack-Adresse (optional)',
-  save: 'Speichern',
-  back: 'Zurück',
-  settings: 'Einstellungen',
-  stop: 'Beenden',
-  open: 'Öffnen',
-  stopped: 'Songs Hub ist beendet',
-  servers: { hub: 'Offline-Hub', clickTrack: 'ClickTrack', handover: 'ClickTrack online' },
-  states: {
-    starting: 'Startet', running: 'Läuft', ended: 'Startet neu', stopped: 'Aus', absent: 'Nicht installiert',
-  },
-  portTaken: (port) => `Port ${port} ist belegt`,
-  problems: {
-    missing: 'Adresse fehlt',
-    invalid: 'Keine gültige Adresse',
-    notHttps: 'Die Adresse muss mit https:// beginnen',
-    notPlain: 'Nur die Adresse, ohne Pfad und Benutzernamen',
-    notChurchTools: 'Kein ChurchTools unter dieser Adresse',
-  },
+  retry: 'Erneut versuchen',
+  stop: 'Ausschalten',
+  stopped: 'Ausgeschaltet',
+  starting: 'Startet …',
+  portTaken: (port) => `Port ${port} wird von einem anderen Programm benutzt`,
+  notRunning: (log) => `Der Offline-Hub startet nicht\n${log}`,
   errors: {
     launcherPort: (port, file) => `Port ${port} wird von einem anderen Programm benutzt.\n\n${file}`,
     file: (detail) => `Eine Datei von Songs Hub ist nicht lesbar.\n\n${detail}`,

@@ -13,6 +13,7 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import LogoutIcon from "@mui/icons-material/Logout";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
+import TurnOffButton from "@/components/hub/TurnOffButton";
 import { logout } from "@/lib/client/api";
 import { tourMark } from "@/lib/client/tourSteps";
 import { colors } from "@/theme";
@@ -107,7 +108,7 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
             {user.firstName} {user.lastName}
           </Typography>
         )}
-        {!user?.hub && <Tooltip title={t.header.settings}>
+        {(!user?.hub || user.songsHub) && <Tooltip title={t.header.settings}>
           <IconButton
             {...tourMark("settings")}
             component={Link}
@@ -135,6 +136,7 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
         >
           {t.header.logout}
         </Button>}
+        {user?.songsHub && <TurnOffButton />}
       </Toolbar>
     </AppBar>
   );

@@ -1,24 +1,9 @@
-// The launcher's page on this computer: set-up, states, Quit. Loopback only, and only for its own pages: another
-// website in the same browser must not be able to stop the hub or change its addresses.
+// The launcher's port on this computer. A second start of the program finds the running one here, and the installer
+// ends it; both know the token of running.json. There is a page only while the hub cannot run and so has none itself.
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
-import { readAddress } from './addresses.mjs';
-import { findChurchTools } from './churchTools.mjs';
-import { isComplete } from './config.mjs';
-import { contentSecurityPolicy, rowsHtml, settingsPage, statusPage, stoppedPage } from './page.mjs';
+import { contentSecurityPolicy, fallbackPage, stoppedPage } from './fallback.mjs';
 import { textsFor } from './texts.mjs';
-
-const MAX_BODY = 4096;
-
-/** @param {http.IncomingMessage} request */
-async function readForm(request) {
-  let text = '';
-  for await (const chunk of request) {
-    text += chunk;
-    if (text.length > MAX_BODY) throw new Error('too large');
-  }
-  return new URLSearchParams(text);
-}
 
 /** @param {unknown} given @param {string} token */
 function isToken(given, token) {
@@ -26,28 +11,15 @@ function isToken(given, token) {
     && timingSafeEqual(Buffer.from(given), Buffer.from(token));
 }
 
-/** The form as saved, or what is wrong with it. ClickTrack may be empty. @param {URLSearchParams} form */
-export function readSettings(form) {
-  const values = { churchTools: form.get('churchTools') ?? '', clickTrackOnline: form.get('clickTrackOnline') ?? '' };
-  const churchTools = readAddress(values.churchTools);
-  const clickTrack = values.clickTrackOnline.trim() ? readAddress(values.clickTrackOnline) : { address: '' };
-  /** @type {import('./page.mjs').Problems} */
-  const problems = {};
-  if ('problem' in churchTools) problems.churchTools = churchTools.problem;
-  if ('problem' in clickTrack) problems.clickTrackOnline = clickTrack.problem;
-  if ('problem' in churchTools || 'problem' in clickTrack) return { values, problems };
-  return { values, addresses: { churchTools: churchTools.address, clickTrackOnline: clickTrack.address } };
-}
-
 /**
  * @param {{ hub: import('./hub.mjs').Hub, port: number, token: string, quit: () => void }} options
- * `token` is known to a second start of the launcher, from running.json
  */
 export function createControl({ hub, port, token, quit }) {
   const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
+  const own = `http://${hosts[0]}/`;
 
   /** @param {http.IncomingMessage} request @param {http.ServerResponse} response */
-  async function answer(request, response) {
+  function answer(request, response) {
     /** @param {number} status @param {Record<string, string>} [headers] @param {string} [body] */
     const send = (status, headers = {}, body = '') => {
       response.writeHead(status, {
@@ -56,51 +28,55 @@ export function createControl({ hub, port, token, quit }) {
       response.end(body);
     };
     const nonce = randomBytes(16).toString('base64');
-    /** @param {string} body @param {number} [status] */
-    const page = (body, status = 200) => send(status, {
+    /** @param {string} body */
+    const page = (body) => send(200, {
       'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': contentSecurityPolicy(nonce),
     }, body);
+    /** @param {object} body */
+    const json = (body) => send(200, { 'Content-Type': 'application/json' }, JSON.stringify(body));
 
     // a website whose name was pointed at this computer has another Host
     if (!hosts.includes(request.headers.host ?? '')) return send(403);
     const { pathname } = new URL(request.url ?? '/', 'http://localhost');
-    const byLauncher = isToken(request.headers['x-songs-hub-token'], token);
-    if (request.method === 'POST' && !byLauncher && !hosts.some((h) => request.headers.origin === `http://${h}`)) {
-      return send(403);
-    }
     const t = textsFor(request.headers['accept-language'] ?? '');
 
-    switch (`${request.method} ${pathname}`) {
-      case 'GET /':
-        if (!isComplete(hub.config)) return send(303, { Location: '/settings' });
-        return page(statusPage(t, nonce, hub.rows(t)));
-      case 'GET /servers':
-        return send(200, { 'Content-Type': 'text/html; charset=utf-8' }, rowsHtml(t, hub.rows(t)));
-      case 'GET /settings':
-        return page(settingsPage(t, nonce, hub.config, {}, isComplete(hub.config)));
-      case 'POST /settings': {
-        const { values, addresses, problems } = readSettings(await readForm(request));
-        if (!addresses) return page(settingsPage(t, nonce, values, problems, isComplete(hub.config)), 400);
-        if (await findChurchTools(addresses.churchTools) === 'wrong') {
-          return page(settingsPage(t, nonce, values, { churchTools: 'notChurchTools' }, isComplete(hub.config)), 400);
-        }
-        await hub.change(addresses);
-        return send(303, { Location: '/' });
+    if (request.headers['x-songs-hub-token'] !== undefined) {
+      if (!isToken(request.headers['x-songs-hub-token'], token)) return send(403);
+      if (request.method === 'GET' && pathname === '/ping') {
+        // where the person can go now; null while the hub starts, which then opens its page itself
+        const trouble = hub.inTrouble ? own : null;
+        return json({ url: hub.isUp ? hub.url : trouble });
       }
-      case 'POST /stop':
+      if (request.method === 'POST' && pathname === '/stop') {
         response.once('close', quit);
-        return page(stoppedPage(t, nonce));
-      case 'GET /ping':
-        return send(byLauncher ? 204 : 403);
-      default:
-        return send(404);
+        return send(204);
+      }
+      return send(404);
     }
+
+    // the page asks this until the hub runs, also once it does
+    if (request.method === 'GET' && pathname === '/state') return json({ up: hub.isUp, problem: hub.problem(t) });
+    if (!hub.inTrouble) return send(404);
+    if (request.method === 'GET' && pathname === '/') return page(fallbackPage(t, nonce, hub.problem(t), hub.url));
+    // no other website may turn off the hub
+    if (request.method !== 'POST' || !hosts.some((h) => request.headers.origin === `http://${h}`)) return send(403);
+    if (pathname === '/retry') {
+      hub.servers.get('hub')?.tryNow();
+      return send(303, { Location: '/' });
+    }
+    if (pathname === '/stop') {
+      response.once('close', quit);
+      return page(stoppedPage(t, nonce));
+    }
+    return send(404);
   }
 
   return http.createServer((request, response) => {
-    answer(request, response).catch(() => {
+    try {
+      answer(request, response);
+    } catch {
       if (!response.headersSent) response.writeHead(400);
       response.end();
-    });
+    }
   });
 }

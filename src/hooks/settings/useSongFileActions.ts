@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Confirmation } from "@/components/settings/ConfirmDialog";
+import type { Confirmation } from "@/components/ConfirmDialog";
 import type { ToastContent } from "@/components/settings/Toast";
 import { saveFile } from "@/lib/client/api";
 import type { RowAction } from "@/lib/client/rowActions";

@@ -9,6 +9,7 @@ export const header = {
     download: "Download – Songs",
     login: "Sign in – Songs",
     settings: "Song synchronization – Songs",
+    hubSettings: "Settings – Songs",
     chordSheets: "Chord sheets – Songs",
   },
 };

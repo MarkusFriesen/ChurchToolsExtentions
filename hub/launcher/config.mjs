@@ -6,11 +6,12 @@ import { readAddress } from './addresses.mjs';
 
 /**
  * @typedef {{ hub: number, clickTrack: number, launcher: number }} Ports
- * @typedef {{ churchTools: string, clickTrackOnline: string, ports: Ports, freeShowPort: number | null }} HubConfig
+ * @typedef {{ churchTools: string, clickTrackOnline: string, ports: Ports, freeShowPort: number | null,
+ *   autostartAsked: boolean }} HubConfig
  * @typedef {{ eventSongSession: string, clickTrackSession: string, cue: string }} HubSecrets
  */
 
-/** @type {Ports} */
+/** `launcher`: how a second start finds the first one, see control.mjs. @type {Ports} */
 export const DEFAULT_PORTS = { hub: 3000, clickTrack: 3992, launcher: 3110 };
 /** REST port of FreeShow's API */
 const DEFAULT_FREESHOW_PORT = 5506;
@@ -56,11 +57,14 @@ export function parseConfig(raw) {
   if (freeShowPort !== null && !isPort(freeShowPort)) {
     throw new Error('"freeShowPort" must be a number from 1024 to 65535, or null for off');
   }
-  return { churchTools: address('churchTools'), clickTrackOnline: address('clickTrackOnline'), ports, freeShowPort };
+  return {
+    churchTools: address('churchTools'),
+    clickTrackOnline: address('clickTrackOnline'),
+    ports,
+    freeShowPort,
+    autostartAsked: given.autostartAsked === true,
+  };
 }
-
-/** The set-up page is needed until ChurchTools is known; ClickTrack is optional. @param {HubConfig} config */
-export const isComplete = (config) => config.churchTools !== '';
 
 /** @param {string} file @returns {unknown} undefined: there is no such file */
 function readJson(file) {

@@ -6,13 +6,14 @@ import { planServers } from '../../hub/launcher/servers.mjs';
 import { retryDelay } from '../../hub/launcher/supervisor.mjs';
 
 const secrets = { eventSongSession: 'e'.repeat(43), clickTrackSession: 't'.repeat(43), cue: 'c'.repeat(43) };
+const codes = { hub: 'EVENTS', clickTrack: 'CLICKS' };
 const folders = { eventSong: '/app/eventsong', clickTrack: '/app/clicktrack' };
 
 function plan(raw: object, withClickTrack: boolean, env: Record<string, string> = {}) {
   const config = parseConfig({ churchTools: 'https://a.church.tools', ...raw });
   // the types of Next.js want NODE_ENV in every environment
   const own = env as unknown as NodeJS.ProcessEnv;
-  const plans = planServers({ config, secrets, data: dataPaths('/data'), folders, withClickTrack, env: own });
+  const plans = planServers({ config, secrets, codes, data: dataPaths('/data'), folders, withClickTrack, env: own });
   return Object.fromEntries(plans.map((server) => [server.id, server]));
 }
 
@@ -22,6 +23,13 @@ test('one EventSong and one ClickTrack, open to the Wi-Fi', () => {
   const { hub, clickTrack } = plans;
   assert.deepEqual([hub.host, hub.port, hub.env.HOSTNAME, hub.env.PORT], ['0.0.0.0', 3000, '0.0.0.0', '3000']);
   assert.deepEqual([clickTrack.host, clickTrack.port], ['0.0.0.0', 3992]);
+});
+
+test('only the hub may ask the launcher, and each has the pairing code of this run', () => {
+  const { hub, clickTrack } = plan({}, true, { HUB_LAUNCHER: '1' });
+  assert.equal(hub.env.HUB_LAUNCHER, '1');
+  assert.equal(clickTrack.env.HUB_LAUNCHER, undefined);
+  assert.deepEqual([hub.env.HUB_PAIRING_CODE, clickTrack.env.HUB_PAIRING_CODE], ['EVENTS', 'CLICKS']);
 });
 
 test('both run as hubs, and only EventSong knows ChurchTools, if there is one', () => {
@@ -69,7 +77,8 @@ test('settings of the computer do not reach the servers, the rest does', () => {
     NODE_ENV: 'development', NEXT_PRIVATE_WORKER: '1',
   });
   assert.equal(hub.env.Path, '/usr/bin');
-  for (const name of ['HUB_PAIRING_CODE', 'NODE_OPTIONS', 'COOKIE_SECURE', 'hostname', 'NEXT_PRIVATE_WORKER']) {
+  assert.equal(hub.env.HUB_PAIRING_CODE, 'EVENTS');
+  for (const name of ['NODE_OPTIONS', 'COOKIE_SECURE', 'hostname', 'NEXT_PRIVATE_WORKER']) {
     assert.equal(hub.env[name], undefined, name);
   }
   assert.equal(hub.env.NODE_ENV, 'production');

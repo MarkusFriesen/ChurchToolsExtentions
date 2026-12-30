@@ -15,7 +15,7 @@ import { useSearch } from "@/hooks/useSearch";
 import type { SyncOverview } from "@/lib/syncTypes";
 import { tourMark } from "@/lib/client/tourSteps";
 import { useT } from "@/i18n/client";
-import ConfirmDialog from "../ConfirmDialog";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import FileGroups from "../files/FileGroups";
 import SyncOptionsDialog from "../options/SyncOptionsDialog";
 import SyncStatus from "../status/SyncStatus";

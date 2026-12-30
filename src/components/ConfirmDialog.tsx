@@ -13,9 +13,13 @@ export interface Confirmation {
   text: string;
   confirmLabel: string;
   run: () => Promise<void>;
+  /** Default: "Cancel". */
+  cancelLabel?: string;
+  /** If "no" is an answer, too. */
+  refuse?: () => Promise<void>;
 }
 
-/** Asks before something is overwritten. `confirmation` null: closed. */
+/** Asks before something is done that cannot be taken back. `confirmation` null: closed. */
 export default function ConfirmDialog({ confirmation, onClose }: {
   confirmation: Confirmation | null;
   onClose: () => void;
@@ -25,15 +29,19 @@ export default function ConfirmDialog({ confirmation, onClose }: {
     onClose();
     void confirmation?.run();
   };
+  const cancel = () => {
+    onClose();
+    void confirmation?.refuse?.();
+  };
 
   return (
-    <Dialog open={confirmation !== null} onClose={onClose} maxWidth="xs" fullWidth>
+    <Dialog open={confirmation !== null} onClose={cancel} maxWidth="xs" fullWidth>
       <DialogTitle>{confirmation?.title}</DialogTitle>
       <DialogContent>
         <DialogContentText>{confirmation?.text}</DialogContentText>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button onClick={onClose}>{common.cancel}</Button>
+        <Button autoFocus onClick={cancel}>{confirmation?.cancelLabel ?? common.cancel}</Button>
         <Button variant="contained" onClick={confirm}>{confirmation?.confirmLabel}</Button>
       </DialogActions>
     </Dialog>

@@ -59,7 +59,8 @@ test('a page of another origin is refused, also one on another port of the compu
 /** Routes that check by themselves who asks, or that have nothing to protect. */
 const OTHERS = [
   'api/auth/logout', 'api/auth/me', 'api/branding', 'api/branding/logo', 'api/health', 'api/hub/by-hand',
-  'api/hub/freeshow/import', 'api/hub/status', 'api/live/cue/[id]', 'hub/join',
+  'api/hub/freeshow/import', 'api/hub/off', 'api/hub/settings', 'api/hub/settings/autostart',
+  'api/hub/settings/restart', 'api/hub/status', 'api/live/cue/[id]', 'hub/join',
 ];
 
 test('every other route asks for ChurchTools at the one gate', () => {

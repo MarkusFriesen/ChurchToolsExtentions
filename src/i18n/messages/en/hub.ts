@@ -64,6 +64,36 @@ export const hub = {
       },
     },
   },
+  /** The settings of Songs Hub, on its computer. */
+  settings: {
+    title: "Settings",
+    churchTools: "ChurchTools address",
+    clickTrackOnline: "ClickTrack address (optional)",
+    restarting: "Restarting …",
+    problems: {
+      missing: "Address missing",
+      invalid: "Not a valid address",
+      notHttps: "The address must start with https://",
+      notPlain: "Only the address, without a path or user name",
+      notChurchTools: "No ChurchTools at this address",
+    },
+    programs: "Programs",
+    states: {
+      starting: "Starting", running: "Running", ended: "Restarting", stopped: "Off", absent: "Not installed",
+    },
+    portTaken: (port: number) => `Port ${port} is used by another program`,
+    restart: "Restart",
+    autostart: "Autostart",
+    askAutostart: "Start Songs Hub when you sign in to this computer?",
+    yes: "Yes",
+    no: "No",
+    notAnswering: "Songs Hub is not answering",
+  },
+  off: {
+    button: "Turn off",
+    question: "This will turn off the app, are you sure?",
+    done: "Turned off",
+  },
   link: {
     button: "Hub at church",
     open: "Open the hub",

@@ -73,6 +73,20 @@ export const tour: typeof en = {
       },
       signIn: { title: hub.page.signIn, text: "Dann stehen hier auch die kommenden Events, bereit zum Herunterladen." },
       download: { title: header.sections.download, text: "Die Lieder eines Events als ein PDF oder für SongBeamer." },
+      settings: { title: header.settings, text: "Die Adressen von ChurchTools und ClickTrack und der Start mit dem Computer." },
+      off: { title: hub.off.button, text: "Beendet Songs Hub für alle Geräte. Über sein Symbol startet es wieder." },
+    },
+    hubSettings: {
+      churchTools: {
+        title: hub.settings.churchTools,
+        text: "Was im Browser steht, wenn du ChurchTools öffnest, etwa https://example.church.tools. Nicht die Adresse dieser App.",
+      },
+      clickTrack: {
+        title: "ClickTrack",
+        text: "Falls deine Gemeinde ein eigenes ClickTrack hat: Jeder Download bringt dann die Klick-Tracks mit.",
+      },
+      programs: { title: hub.settings.programs, text: "Was auf diesem Computer läuft. ClickTrack spielt den Klick auf dem Handy des Schlagzeugers." },
+      autostart: { title: hub.settings.autostart, text: "Startet Songs Hub, wenn du dich an diesem Computer anmeldest." },
     },
     setlist: {
       swipe: {

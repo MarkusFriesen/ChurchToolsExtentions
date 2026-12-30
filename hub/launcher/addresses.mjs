@@ -2,7 +2,9 @@
 
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
-/** @typedef {'missing' | 'invalid' | 'notHttps' | 'notPlain'} AddressProblem */
+/** @typedef {import('../../src/lib/hubSettings').AddressProblem} AddressProblem */
+/** @typedef {import('../../src/lib/hubSettings').AddressProblems} AddressProblems */
+/** @typedef {import('../../src/lib/hubSettings').HubAddresses} HubAddresses */
 /** @typedef {{ address: string } | { problem: AddressProblem }} AddressResult */
 
 /**
@@ -23,4 +25,26 @@ export function readAddress(input) {
   if (url.username || url.password || url.pathname !== '/' || /[?#]/.test(text)) return { problem: 'notPlain' };
   if (!loopback && !url.hostname.includes('.')) return { problem: 'invalid' };
   return { address: url.origin };
+}
+
+/**
+ * Both addresses as typed: as they are saved, or what is wrong with them. ClickTrack may be empty.
+ * @param {unknown} given
+ * @returns {{ addresses: HubAddresses } | { problems: AddressProblems }}
+ */
+export function readAddresses(given) {
+  const typed = /** @type {Record<string, unknown>} */ (given !== null && typeof given === 'object' ? given : {});
+  const churchTools = readAddress(typed.churchTools);
+  const clickTrack = readAddress(typed.clickTrackOnline);
+  /** @type {AddressProblems} */
+  const problems = {};
+  if ('problem' in churchTools) problems.churchTools = churchTools.problem;
+  if ('problem' in clickTrack && clickTrack.problem !== 'missing') problems.clickTrackOnline = clickTrack.problem;
+  if ('problem' in churchTools || problems.clickTrackOnline) return { problems };
+  return {
+    addresses: {
+      churchTools: churchTools.address,
+      clickTrackOnline: 'address' in clickTrack ? clickTrack.address : '',
+    },
+  };
 }

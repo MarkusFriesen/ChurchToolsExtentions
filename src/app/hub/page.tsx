@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import Box from "@mui/material/Box";
 import Container from "@mui/material/Container";
 import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
 import AppHeader from "@/components/AppHeader";
+import AskAutostart from "@/components/hub/AskAutostart";
 import AutoRefresh from "@/components/hub/AutoRefresh";
 import ByHandNotice from "@/components/hub/ByHandNotice";
 import Connections from "@/components/hub/Connections";
@@ -23,11 +24,13 @@ import { getCueSecret, getHubCueOrigins, isHubMode } from "@/lib/server/config";
 import { lastCueAt } from "@/lib/server/hub/clickTrack";
 import { drummerJoinUrl, drummerLink } from "@/lib/server/hub/drummer";
 import { freeShowStatus } from "@/lib/server/hub/freeshow/status";
+import { askLauncher } from "@/lib/server/hub/launcher";
 import { joinUrl, lanAddresses } from "@/lib/server/hub/network";
 import { pairingCode } from "@/lib/server/hub/pairing";
 import { isLoopback } from "@/lib/server/hub/peer";
 import { listUpcoming, toLiveEvent, toOfflineCopy } from "@/lib/server/hub/snapshots";
 import { deviceCount } from "@/lib/server/liveSync";
+import type { SessionUser } from "@/lib/types";
 
 const REFRESH_MS = 5_000;
 
@@ -48,6 +51,12 @@ async function upcomingEvents() {
   return { events, freeShow, drummer };
 }
 
+/** What the person has to be asked once; nothing if the launcher does not answer. */
+async function firstQuestion(user: SessionUser | null) {
+  const nothing = { askAutostart: false };
+  return user?.songsHub ? askLauncher({ ask: "start" }).catch(() => nothing) : nothing;
+}
+
 /**
  * The offline hub on its own computer: how the iPads join, and the events, prepared and to prepare. No other device can
  * open it. Never waits for ChurchTools: its events are loaded in the browser (HubEvents).
@@ -55,8 +64,11 @@ async function upcomingEvents() {
 export default async function HubPage() {
   const requestHeaders = await headers();
   if (!isHubMode() || !isLoopback(requestHeaders)) notFound();
-  const [user, i18n, { hub: { page: t } }, { events, freeShow, drummer }] =
-    await Promise.all([getCurrentUser(), getLocaleInfo(), getMessages(), upcomingEvents()]);
+  const user = await getCurrentUser();
+  // the one setting that Songs Hub needs from the person
+  if (user?.songsHub && !user.churchTools) redirect("/settings");
+  const [i18n, { hub: { page: t } }, { events, freeShow, drummer }, { askAutostart }] =
+    await Promise.all([getLocaleInfo(), getMessages(), upcomingEvents(), firstQuestion(user)]);
   const code = pairingCode();
   const port = /:(\d+)$/.exec(requestHeaders.get("host") ?? "")?.[1] ?? "80";
   const [first, ...others] = lanAddresses().map((a) => ({ ...a, url: joinUrl(a.address, port, code) }));
@@ -67,7 +79,7 @@ export default async function HubPage() {
     <I18nProvider initial={i18n}>
     <TourProvider userId={user?.id ?? null}>
       <AutoRefresh everyMs={REFRESH_MS} />
-      <Tour name="hub" />
+      {askAutostart ? <AskAutostart /> : <Tour name="hub" />}
       <AppHeader user={user} />
       <Container maxWidth="md" component="main" sx={{ py: { xs: 2, sm: 4 } }}>
         <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 1, mb: 2 }}>

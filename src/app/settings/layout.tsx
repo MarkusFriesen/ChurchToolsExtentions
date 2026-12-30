@@ -9,7 +9,8 @@ import { getLocaleInfo } from "@/i18n/server";
 
 export default async function SettingsLayout({ children }: LayoutProps<"/settings">) {
   const user = await getCurrentUser();
-  if (user?.hub) redirect(user.hub === "computer" ? "/hub" : "/live"); // the offline hub synchronizes nothing
+  if (user?.hub === "device") redirect("/live");
+  if (user?.hub && !user.songsHub) redirect("/hub"); // a hub started by hand has its settings in the environment
   if (!user) redirect("/login");
   const i18n = await getLocaleInfo();
 

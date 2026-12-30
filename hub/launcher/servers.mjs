@@ -25,23 +25,26 @@ export function cleanEnvironment(env) {
 
 /**
  * What to start. Without ClickTrack in the installation the hub runs alone, and its page shows ClickTrack as off.
- * @param {{ config: HubConfig, secrets: HubSecrets, data: DataPaths,
+ * `codes`: the pairing codes; the servers have none of their own, as they would be new after each restart.
+ * @param {{ config: HubConfig, secrets: HubSecrets, data: DataPaths, codes: Record<ServerId, string>,
  *   folders: { eventSong: string, clickTrack: string },
  *   withClickTrack: boolean, env: NodeJS.ProcessEnv }} options
  * @returns {ServerPlan[]}
  */
-export function planServers({ config, secrets, data, folders, withClickTrack, env }) {
+export function planServers({ config, secrets, data, codes, folders, withClickTrack, env }) {
   const { ports } = config;
   const base = { ...cleanEnvironment(env), NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1' };
   /** @param {ServerId} id @param {string} folder @param {string} host @param {Record<string, string>} own */
   const plan = (id, folder, host, own) => {
     const port = ports[id];
-    return { id, folder, host, port, env: { ...base, PORT: String(port), HOSTNAME: host, ...own } };
+    const common = { PORT: String(port), HOSTNAME: host, HUB_MODE: 'offline', HUB_PAIRING_CODE: codes[id] };
+    return { id, folder, host, port, env: { ...base, ...common, ...own } };
   };
 
   const plans = [
     plan('hub', folders.eventSong, '0.0.0.0', {
-      HUB_MODE: 'offline',
+      // it may ask the launcher, see answers.mjs
+      HUB_LAUNCHER: '1',
       SESSION_SECRET: secrets.eventSongSession,
       HUB_DATA_DIR: data.events,
       SONGS_DIR: data.songs,
@@ -59,7 +62,6 @@ export function planServers({ config, secrets, data, folders, withClickTrack, en
   ];
   if (withClickTrack) {
     plans.push(plan('clickTrack', folders.clickTrack, '0.0.0.0', {
-      HUB_MODE: 'offline',
       SESSION_SECRET: secrets.clickTrackSession,
       DATA_DIR: data.clickTrack,
       HUB_DATA_DIR: path.join(data.clickTrack, 'hub'),

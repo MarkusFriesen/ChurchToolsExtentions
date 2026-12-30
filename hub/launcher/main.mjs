@@ -1,12 +1,14 @@
 // Start of Songs Hub, the "computer part": EventSong and ClickTrack for a church without internet.
 //   node main.mjs open   what the icon does: starts the hub in the background, or shows the page of the running one
-//   node main.mjs run    the hub itself, until it is stopped
-//   node main.mjs stop   ends the running hub
+//   node main.mjs run    the hub itself, until it is turned off
+//   node main.mjs stop   ends the running hub, for the installers: they replace its files next
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ConfigFileError, isComplete, loadConfig, loadSecrets, writeJson } from './config.mjs';
+import { createAnswers } from './answers.mjs';
+import { createAutostart } from './autostart.mjs';
+import { ConfigFileError, loadConfig, loadSecrets, writeJson } from './config.mjs';
 import { createControl } from './control.mjs';
 import { openBrowser, showError } from './desktop.mjs';
 import { Hub } from './hub.mjs';
@@ -17,7 +19,6 @@ import { isPortTaken } from './ports.mjs';
 import { textsFor } from './texts.mjs';
 
 const START_MS = 20_000;
-const UP_MS = 60_000;
 const HOST = '127.0.0.1';
 const data = dataPaths(dataFolder());
 const t = textsFor();
@@ -41,7 +42,11 @@ function loadFiles() {
 
 async function open() {
   const running = await findRunning(data.running);
-  if (running) return openBrowser(`http://${HOST}:${running.port}/`);
+  if (running) {
+    // one that is still starting opens the page itself
+    if (running.url) openBrowser(running.url);
+    return;
+  }
   const { config } = loadFiles();
   if (await isPortTaken(HOST, config.ports.launcher)) {
     // or a second click while the first one is starting the hub
@@ -60,16 +65,23 @@ async function open() {
   fail(t.errors.notStarted(data.logs));
 }
 
-/** Shows the hub page once it is there; the launcher's own page if something has to be done first. */
-async function showWhenUp(/** @type {Hub} */ hub) {
-  const own = `http://${HOST}:${hub.config.ports.launcher}/`;
-  if (!isComplete(hub.config)) return openBrowser(own);
-  for (const end = Date.now() + UP_MS; Date.now() < end; await wait(250)) {
-    const state = hub.servers.get('hub')?.state;
-    if (state === 'running') return openBrowser(hub.url('hub'));
-    if (state !== 'starting') break;
-  }
-  openBrowser(own);
+/** Opens the hub's page once it is there, and the launcher's own whenever the hub cannot run. */
+function showPages(/** @type {Hub} */ hub) {
+  /** @type {'none' | 'hub' | 'own'} */
+  let shown = 'none';
+  const show = (/** @type {string} */ url) => {
+    hub.log.line(`opening ${url}`);
+    openBrowser(url);
+  };
+  hub.onChange = () => {
+    if (hub.inTrouble && shown !== 'own') {
+      show(`http://${HOST}:${hub.config.ports.launcher}/`);
+      shown = 'own';
+    } else if (hub.isUp) {
+      if (shown === 'none') show(hub.url);
+      shown = 'hub'; // the launcher's own page goes there by itself
+    }
+  };
 }
 
 async function run() {
@@ -88,10 +100,12 @@ async function run() {
     process.exit(0);
   };
 
+  hub.onMessage = createAnswers({ hub, autostart: createAutostart(), quit });
+  showPages(hub);
   const port = config.ports.launcher;
   const control = createControl({ hub, port, token, quit });
   control.once('error', (err) => {
-    log.line(`the launcher's page cannot start: ${err.message}`);
+    log.line(`the launcher's port cannot be opened: ${err.message}`);
     fail(t.errors.launcherPort(port, data.config));
   });
   // the port is the lock: a second launcher ends here
@@ -100,7 +114,6 @@ async function run() {
     log.line(`started, process ${process.pid}, Node.js ${process.version}`);
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, quit);
     hub.start();
-    void showWhenUp(hub);
   });
 }
 

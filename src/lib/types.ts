@@ -6,6 +6,8 @@ export interface SessionUser {
   hub?: 'computer' | 'device';
   /** Only for the hub computer, if its hub knows a ChurchTools: whether the person there has signed in to it. */
   churchTools?: 'signedIn' | 'signedOut';
+  /** Only for the hub computer: Songs Hub runs the hub, so it has settings and can be turned off from the app. */
+  songsHub?: true;
 }
 export interface CtEvent { id: number; name: string; description?: string | null; startDate: string; endDate: string; }
 export interface AgendaItemSong { songId: number; arrangementId: number; title?: string; arrangement?: string; }

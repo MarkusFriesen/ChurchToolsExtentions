@@ -3,9 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { readAddress } from '../../hub/launcher/addresses.mjs';
-import { ConfigFileError, DEFAULT_PORTS, isComplete, loadConfig, loadSecrets, parseConfig } from '../../hub/launcher/config.mjs';
-import { readSettings } from '../../hub/launcher/control.mjs';
+import { readAddress, readAddresses } from '../../hub/launcher/addresses.mjs';
+import { ConfigFileError, DEFAULT_PORTS, loadConfig, loadSecrets, parseConfig } from '../../hub/launcher/config.mjs';
 import { LogFile } from '../../hub/launcher/logFile.mjs';
 import { dataFolder } from '../../hub/launcher/paths.mjs';
 
@@ -36,19 +35,23 @@ test('an address that is not plain https is refused with the reason', () => {
   assert.deepEqual(readAddress(undefined), { problem: 'missing' });
 });
 
-test('the form: ClickTrack may be empty, ChurchTools may not', () => {
-  const good = readSettings(new URLSearchParams({ churchTools: 'a.church.tools', clickTrackOnline: ' ' }));
-  assert.deepEqual(good.addresses, { churchTools: 'https://a.church.tools', clickTrackOnline: '' });
-  const bad = readSettings(new URLSearchParams({ clickTrackOnline: 'http://click.example.org' }));
-  assert.equal(bad.addresses, undefined);
-  assert.deepEqual(bad.problems, { churchTools: 'missing', clickTrackOnline: 'notHttps' });
+test('both addresses: ClickTrack may be empty, ChurchTools may not', () => {
+  assert.deepEqual(readAddresses({ churchTools: 'a.church.tools', clickTrackOnline: ' ' }),
+    { addresses: { churchTools: 'https://a.church.tools', clickTrackOnline: '' } });
+  assert.deepEqual(readAddresses({ clickTrackOnline: 'http://click.example.org' }),
+    { problems: { churchTools: 'missing', clickTrackOnline: 'notHttps' } });
+  for (const nothing of [undefined, null, 'https://a.church.tools', 7, []]) {
+    assert.deepEqual(readAddresses(nothing), { problems: { churchTools: 'missing' } });
+  }
+  assert.deepEqual(readAddresses({ churchTools: ['https://a.church.tools'] }), { problems: { churchTools: 'missing' } });
 });
 
-test('the first start writes config.json with the defaults, and it is not complete', () => {
+test('the first start writes config.json with the defaults', () => {
   const file = path.join(temporary(), 'new', 'config.json');
   const config = loadConfig(file);
-  assert.deepEqual(config, { churchTools: '', clickTrackOnline: '', ports: DEFAULT_PORTS, freeShowPort: 5506 });
-  assert.equal(isComplete(config), false);
+  assert.deepEqual(config, {
+    churchTools: '', clickTrackOnline: '', ports: DEFAULT_PORTS, freeShowPort: 5506, autostartAsked: false,
+  });
   assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), config);
 });
 
@@ -59,7 +62,7 @@ test('config.json keeps what is set and gets defaults for the rest', () => {
   assert.equal(config.churchTools, 'https://a.church.tools');
   assert.deepEqual(config.ports, { ...DEFAULT_PORTS, hub: 3300 });
   assert.equal(config.freeShowPort, null);
-  assert.equal(isComplete(config), true);
+  assert.equal(config.autostartAsked, false);
 });
 
 test('a config.json of version 1.0, with the port of the server that is gone, still works', () => {
