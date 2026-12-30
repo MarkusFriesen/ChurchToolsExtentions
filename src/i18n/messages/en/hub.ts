@@ -1,4 +1,4 @@
-/** Texts of the offline hub: joining it, its page on the computer, and saving events for it in the event list. */
+/** Texts of the offline hub: joining it, its page on the computer, and in the event list saving events and the link. */
 export const hub = {
   join: {
     title: "Join",
@@ -27,6 +27,13 @@ export const hub = {
       last: (time: string) => `Last cue at ${time}`,
       none: "No cue has arrived since the start.",
     },
+    drummer: {
+      title: "Click on the drummer’s phone",
+      off: "Off. To let the drummer’s phone play the click and turn the pages, start ClickTrack in hub mode on this computer and set HUB_CLICKTRACK_URL.",
+      unreachable: (url: string) => `ClickTrack does not answer at ${url}. Is it running in hub mode?`,
+      noSecret: "The phone cannot turn the pages yet: set CLICKTRACK_CUE_SECRET here and the same value as EVENTSONG_CUE_SECRET in ClickTrack.",
+      withoutTracks: (events: string) => `No click tracks on this computer for: ${events}. Open the service in ClickTrack here while the computer is online.`,
+    },
     freeShow: {
       title: "Slides in FreeShow",
       off: "Off. To let the click show the slides of the songs, set HUB_FREESHOW_URL.",
@@ -35,6 +42,12 @@ export const hub = {
       failed: (n: number) => `${n} ${n === 1 ? "slide" : "slides"} not shown since the start, as FreeShow did not answer.`,
       unmatched: (songs: string) => `Not found in FreeShow: ${songs}`,
     },
+  },
+  link: {
+    button: "Hub at church",
+    intro: "At church the songs come from the computer there, without internet. Connect to the church Wi-Fi, then open this address in the browser or scan the code with another device.",
+    hint: "The first time, it asks for the pairing code shown on that computer. This app here does not switch over: the hub is a page of its own.",
+    open: "Open the hub",
   },
   prepare: {
     download: "Download for offline",

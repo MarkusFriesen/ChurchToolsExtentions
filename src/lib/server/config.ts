@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { parseHubLink } from '@/lib/hubLink';
 
 /** Raised when required environment variables are missing or invalid. */
 export class ConfigError extends Error {
@@ -149,17 +150,38 @@ export function getHubCueOrigins(): string[] {
   });
 }
 
+/**
+ * Address of the offline hub at church, which the normal app shows its devices as a link and QR code (HUB_LINK_URL,
+ * e.g. http://192.168.1.20:3000); null: not set or not an http(s) address, there is no entry. The hub itself has none.
+ * Read on each call.
+ */
+export function getHubLinkUrl(): string | null {
+  return isHubMode() ? null : parseHubLink(process.env.HUB_LINK_URL);
+}
+
 /** This computer only, with a port, and nothing else: no path, no user name. */
 const LOOPBACK_URL = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\]):(\d{1,5})\/?$/i;
+
+function loopbackUrl(raw: string | undefined): string | null {
+  const match = LOOPBACK_URL.exec(raw?.trim() ?? '');
+  const port = Number(match?.[2]);
+  return match && port >= 1 && port <= 65535 ? `http://${match[1].toLowerCase()}:${port}` : null;
+}
 
 /**
  * Address of FreeShow's API, which shows the slides of the songs (HUB_FREESHOW_URL); null: off. Only in hub mode, and
  * only on the hub computer itself: any other address counts as not set (startHub says so). Read on each call.
  */
 export function getFreeShowUrl(): string | null {
-  const match = isHubMode() ? LOOPBACK_URL.exec(process.env.HUB_FREESHOW_URL?.trim() ?? '') : null;
-  const port = Number(match?.[2]);
-  return match && port >= 1 && port <= 65535 ? `http://${match[1].toLowerCase()}:${port}` : null;
+  return isHubMode() ? loopbackUrl(process.env.HUB_FREESHOW_URL) : null;
+}
+
+/**
+ * Address of ClickTrack in hub mode on the hub computer (HUB_CLICKTRACK_URL, e.g. http://localhost:3001), which the
+ * drummer's phone opens to play the click; null: off. Only in hub mode and only on this computer, as for FreeShow.
+ */
+export function getHubClickTrackUrl(): string | null {
+  return isHubMode() ? loopbackUrl(process.env.HUB_CLICKTRACK_URL) : null;
 }
 
 /** So long before the first click of a section its slide appears (HUB_FREESHOW_LEAD_MS, 0 to 3000, default 1000). */

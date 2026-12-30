@@ -28,6 +28,13 @@ export const hub: typeof en = {
       last: (time) => `Letztes Signal um ${time}`,
       none: "Seit dem Start ist kein Signal angekommen.",
     },
+    drummer: {
+      title: "Klick auf dem Handy des Schlagzeugers",
+      off: "Aus. Damit das Handy des Schlagzeugers den Klick spielt und die Seiten umblättert, starte ClickTrack im Hub-Modus auf diesem Computer und setze HUB_CLICKTRACK_URL.",
+      unreachable: (url) => `ClickTrack antwortet nicht unter ${url}. Läuft es im Hub-Modus?`,
+      noSecret: "Das Handy kann die Seiten noch nicht umblättern: Setze hier CLICKTRACK_CUE_SECRET und in ClickTrack denselben Wert als EVENTSONG_CUE_SECRET.",
+      withoutTracks: (events) => `Auf diesem Computer fehlen die Klick-Tracks für: ${events}. Öffne den Gottesdienst hier in ClickTrack, solange der Computer Internet hat.`,
+    },
     freeShow: {
       title: "Folien in FreeShow",
       off: "Aus. Damit der Klick die Folien der Lieder zeigt, setze HUB_FREESHOW_URL.",
@@ -36,6 +43,12 @@ export const hub: typeof en = {
       failed: (n) => `${n} ${n === 1 ? "Folie" : "Folien"} seit dem Start nicht gezeigt, weil FreeShow nicht geantwortet hat.`,
       unmatched: (songs) => `Nicht in FreeShow gefunden: ${songs}`,
     },
+  },
+  link: {
+    button: "Hub in der Gemeinde",
+    intro: "In der Gemeinde kommen die Lieder vom Computer dort, ohne Internet. Verbinde dich mit dem WLAN der Gemeinde und öffne dann diese Adresse im Browser, oder scanne den Code mit einem anderen Gerät.",
+    hint: "Beim ersten Mal fragt die Seite nach dem Kopplungscode, der an dem Computer angezeigt wird. Diese App hier schaltet nicht um: Der Hub ist eine eigene Seite.",
+    open: "Hub öffnen",
   },
   prepare: {
     download: "Für offline herunterladen",

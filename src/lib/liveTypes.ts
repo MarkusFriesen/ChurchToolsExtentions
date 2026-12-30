@@ -60,6 +60,8 @@ export interface OfflineCopies {
   /** Whether events can be saved there. */
   canPrepare: boolean;
   copies: OfflineCopy[];
+  /** Address of the offline hub at church, if the server knows one (HUB_LINK_URL): the devices get a link to it. */
+  hubLink?: string;
 }
 
 /**

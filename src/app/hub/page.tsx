@@ -8,6 +8,7 @@ import Typography from "@mui/material/Typography";
 import AppHeader from "@/components/AppHeader";
 import AutoRefresh from "@/components/hub/AutoRefresh";
 import CueInput from "@/components/hub/CueInput";
+import DrummerPhone from "@/components/hub/DrummerPhone";
 import FreeShowState from "@/components/hub/FreeShowState";
 import PreparedEvents from "@/components/hub/PreparedEvents";
 import QrCode from "@/components/hub/QrCode";
@@ -16,6 +17,7 @@ import { getLocaleInfo, getMessages } from "@/i18n/server";
 import { getCurrentUser } from "@/lib/server/auth";
 import { getCueSecret, getHubCueOrigins, isHubMode } from "@/lib/server/config";
 import { lastCueAt } from "@/lib/server/hub/clickTrack";
+import { drummerLink } from "@/lib/server/hub/drummer";
 import { freeShowStatus } from "@/lib/server/hub/freeshow/status";
 import { joinUrl, lanAddresses } from "@/lib/server/hub/network";
 import { pairingCode } from "@/lib/server/hub/pairing";
@@ -31,21 +33,23 @@ export async function generateMetadata(): Promise<Metadata> {
 
 async function upcomingEvents() {
   const upcoming = await listUpcoming();
-  const freeShow = await freeShowStatus(upcoming);
+  const [freeShow, drummer] = await Promise.all([freeShowStatus(upcoming), drummerLink()]);
   const events = upcoming.map((s) => ({
     event: toLiveEvent(s),
     copy: toOfflineCopy(s),
     devices: deviceCount(s.setlist.event.id),
     withoutSlides: freeShow.unmatched.find((u) => u.event === s.setlist.event.id)?.songs ?? [],
   }));
-  return { events, freeShow };
+  const tracks = drummer.state === "ok" ? drummer.events : [];
+  const withoutTracks = events.filter((e) => !tracks.includes(e.event.id)).map((e) => e.event.name);
+  return { events, freeShow, drummer, withoutTracks };
 }
 
 /** The offline hub on its own computer: how the iPads join, and what is prepared. No other device can open it. */
 export default async function HubPage() {
   const requestHeaders = await headers();
   if (!isHubMode() || !isLoopback(requestHeaders)) notFound();
-  const [user, i18n, { hub: { page: t } }, { events, freeShow }] =
+  const [user, i18n, { hub: { page: t } }, { events, freeShow, drummer, withoutTracks }] =
     await Promise.all([getCurrentUser(), getLocaleInfo(), getMessages(), upcomingEvents()]);
   const code = pairingCode();
   const port = /:(\d+)$/.exec(requestHeaders.get("host") ?? "")?.[1] ?? "80";
@@ -84,6 +88,13 @@ export default async function HubPage() {
           origins={getHubCueOrigins()}
           server={getCueSecret() !== null}
           lastAt={lastCueAt()}
+          locale={i18n.locale}
+        />
+        <DrummerPhone
+          link={drummer}
+          address={first?.address ?? null}
+          withoutTracks={withoutTracks}
+          noSecret={getCueSecret() === null}
           locale={i18n.locale}
         />
         <FreeShowState status={freeShow} locale={i18n.locale} />

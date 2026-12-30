@@ -16,13 +16,14 @@ import InstallHint from "../pwa/InstallHint";
 import UpdateReady from "../pwa/UpdateReady";
 import EventFilterDialog from "./EventFilterDialog";
 import EventRow from "./EventRow";
+import HubLink from "./HubLink";
 import PrepareOffline from "./PrepareOffline";
 
 /** The upcoming services to open in the song view. */
 export default function LiveEvents() {
   const { t: { live: { events: t } }, dateLocale } = useI18n();
   const { list, filter, setFilter, error, offline, loading, showSaved, savedIds } = useLiveEvents();
-  const offlineStateOf = useOfflineCopies();
+  const { stateOf: offlineStateOf, hubLink } = useOfflineCopies();
   const [filterOpen, setFilterOpen] = useState(false);
 
   let intro = t.intro;
@@ -35,6 +36,7 @@ export default function LiveEvents() {
         <Typography variant="h5" component="h2" sx={{ flex: 1, fontSize: { xs: "1.3rem", sm: "1.5rem" } }}>
           Live
         </Typography>
+        {hubLink && <HubLink hubLink={hubLink} />}
         {filter && !offline && (
           <Button
             variant="outlined"

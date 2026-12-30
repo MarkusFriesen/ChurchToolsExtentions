@@ -174,6 +174,7 @@ Configuration is done via environment variables. They are validated on first use
 | `HUB_PAIRING_CODE` | no | new at each start | Fixed code for joining the offline hub: 6 to 32 letters and digits; capital letters, spaces and hyphens do not matter. |
 | `HUB_CUE_ORIGINS` | no | – | Hub mode only: origins of the ClickTrack app, separated by commas, e.g. `https://click.example.org`. Its page may then send cues from a browser on the hub computer without the secret. Not set: off. |
 | `HUB_FREESHOW_URL` | no | – | Hub mode only: address of FreeShow's API on the hub computer, `http://localhost:5506`; it then [shows the slides with the click](#slides-in-freeshow). Only `localhost`, `127.0.0.1` or `[::1]` with a port; anything else is ignored with an error in the log. Not set: off. |
+| `HUB_CLICKTRACK_URL` | no | – | Hub mode only: address of ClickTrack in its own hub mode on the hub computer, `http://localhost:3001`; the hub page then shows [a QR code for the drummer's phone](#click-on-the-drummers-phone). Only `localhost`, `127.0.0.1` or `[::1]` with a port. Not set: off. |
 | `HUB_FREESHOW_LEAD_MS` | no | `1000` | How long before the first click of a section its slide appears, in milliseconds (0 to 3000). |
 | `HOSTNAME` | no | `0.0.0.0` | Address the server listens on; `0.0.0.0` = reachable from other devices. |
 | `PORT` | no | `3000` | Port the server listens on inside the container. |
@@ -370,7 +371,7 @@ All errors are JSON `{ "error": "<message>" }`. A missing/expired session yields
 | `POST` | `/api/live/events/[id]/offline` | `{}` | `200` `{ id, savedAt, failed }`; saves the event with its chord sheets on the server for the offline hub; `403` no access, `404` no songs |
 | `GET` | `/hub/join` | `?code=&next=` | hub mode only: `303` to `next` (default `/live`) with a session cookie, or to `/login` if the code is wrong |
 | `POST` | `/api/live/cue/[id]` | for ClickTrack's server, with `Authorization: Bearer <CLICKTRACK_CUE_SECRET>` instead of a login: `{ songId, arrangementId, position, play, seq, start?, sections?, now?, next?, ahead?, stop?, aliveMs? }` (`LiveCue` in `src/lib/liveTypes.ts`; max. 16 KB; `ahead`: the sections after `next`, at most 64, each later than the one before, otherwise the cue counts without them; `aliveMs`: 1000 to 60000, the next cue of the run comes within this time, see [Page cues from ClickTrack](#page-cues-from-clicktrack)) | `204`; the devices in the event's group get a `cue`, if there are any (`401` wrong secret, `404` if the variable is not set). In hub mode also without the secret, with CORS, for a page of `HUB_CUE_ORIGINS` in a browser on the hub computer: `403` for any other origin or device, `404` if the event is not prepared |
-| `GET` | `/api/hub/status` | hub mode only, for a page of `HUB_CUE_ORIGINS` in a browser on the hub computer | `200` `{ ok: true, events: [<ids of the prepared events>], freeShow: { state, failed, unmatched: [{ event, songs: [<titles>] }] } }` (`state`: `off`, `ok` or `unreachable`; `failed`: slides not shown since the start because FreeShow did not answer; `unmatched`: songs of upcoming events that FreeShow does not have); `403` for any other origin or device |
+| `GET` | `/api/hub/status` | hub mode only, for a page of `HUB_CUE_ORIGINS` in a browser on the hub computer | `200` `{ ok: true, events: [<ids of the prepared events>], clickTrack?: <HUB_CLICKTRACK_URL>, freeShow: { state, failed, unmatched: [{ event, songs: [<titles>] }] } }` (`state`: `off`, `ok` or `unreachable`; `failed`: slides not shown since the start because FreeShow did not answer; `unmatched`: songs of upcoming events that FreeShow does not have); `403` for any other origin or device |
 | `GET` | `/api/chordpro` | `?q=` | `200` `{ items, total, fetchedAt }`: the first 100 ChordPro files the user may edit, from the last ChurchTools listing |
 | `GET` | `/api/chordpro/file` | `?song=&arrangement=&name=` | `200` the file's text and `version`; `403` without *edit songcategory* for its category, `404` if it is gone |
 | `PUT` | `/api/chordpro/file` | `{ songId, arrangementId, name, text, version, overwrite? }` | `200` `{ version, warning }`; replaces the file in ChurchTools; `409` if it changed since `version` and `overwrite` is not set |
@@ -610,6 +611,11 @@ Good to know:
   Safari.
 - Devices must be able to reach each other: no guest network or "client isolation". Give the computer a fixed address in
   the router, or a new one makes the iPads join again.
+- **Finding the hub from the normal app**: set `HUB_LINK_URL` on the normal server (not on the hub) to the hub's address
+  in the church Wi-Fi, e.g. `http://192.168.1.20:3000`. The Live list then has **Hub at church** at the top (German:
+  *Hub in der Gemeinde*): the address as a link and as a QR code for another device. A device that has seen it once
+  keeps it, so the entry is also there when the installed app is opened at church without internet. It is a link only,
+  the app does not switch over; the pairing code is not part of it.
 - Downloads, settings and editing need ChurchTools and are switched off. Key choices stay on each device.
 - **Security**: the hub page and the code are shown only to a browser on the computer itself (by the address of the
   connection, not by `X-Forwarded-For`), so do not put a reverse proxy in front of it. Plain http can be read by others
@@ -620,6 +626,22 @@ Good to know:
   Edge, and allow access to the local network if the browser asks; Safari may block calls from an https page to
   `http://localhost`. The way through ClickTrack's server with `CLICKTRACK_CUE_SECRET` works only if that server
   reaches the hub.
+
+### Click on the drummer's phone
+
+The drummer can run ClickTrack on his phone: the phone plays the click, and the iPads and FreeShow follow it. A page
+from the internet may not call a computer in the Wi-Fi, so the hub computer serves ClickTrack to the phone itself.
+
+1. Start ClickTrack on the hub computer in its hub mode (see its README), for example on port 3001, with
+   `EVENTSONG_URL=http://localhost:3000` and an `EVENTSONG_CUE_SECRET`.
+2. Start the hub with `HUB_CLICKTRACK_URL=http://localhost:3001` and the same secret as `CLICKTRACK_CUE_SECRET`.
+3. While the computer is online, open the service in the normal ClickTrack in a browser on the hub computer, with
+   *Lokaler EventSong-Hub* set to the hub. That copies the click tracks of the service to the computer. The hub page
+   names the upcoming events that have none yet.
+4. At church the drummer scans the second QR code on the hub page. It has its own pairing code: an iPad that has
+   joined the hub cannot start the click.
+
+The phone must stay in the Wi-Fi to turn the pages; the click itself keeps running without it.
 
 ### Slides in FreeShow
 
