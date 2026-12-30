@@ -74,14 +74,26 @@ test('without ClickTrack in the installation EventSong runs alone, and FreeShow 
 test('settings of the computer do not reach the servers, the rest does', () => {
   const { hub } = plan({}, true, {
     Path: '/usr/bin', HUB_PAIRING_CODE: 'ABCDEF', NODE_OPTIONS: '--inspect', COOKIE_SECURE: 'true', hostname: 'pc',
-    NODE_ENV: 'development', NEXT_PRIVATE_WORKER: '1',
+    NODE_ENV: 'development', NEXT_PRIVATE_WORKER: '1', NODE_TLS_REJECT_UNAUTHORIZED: '0',
   });
   assert.equal(hub.env.Path, '/usr/bin');
   assert.equal(hub.env.HUB_PAIRING_CODE, 'EVENTS');
-  for (const name of ['NODE_OPTIONS', 'COOKIE_SECURE', 'hostname', 'NEXT_PRIVATE_WORKER']) {
+  for (const name of ['NODE_OPTIONS', 'COOKIE_SECURE', 'hostname', 'NEXT_PRIVATE_WORKER', 'NODE_TLS_REJECT_UNAUTHORIZED']) {
     assert.equal(hub.env[name], undefined, name);
   }
   assert.equal(hub.env.NODE_ENV, 'production');
+});
+
+test('a proxy of the computer is not used between the servers', () => {
+  const lists = (env: Record<string, string>) => {
+    const { hub, clickTrack } = plan({}, true, { NODE_USE_ENV_PROXY: '1', HTTP_PROXY: 'http://proxy:8080', ...env });
+    assert.equal(hub.env.HTTP_PROXY, 'http://proxy:8080');
+    assert.equal(hub.env.NO_PROXY, clickTrack.env.NO_PROXY);
+    return Object.entries(hub.env).filter(([name]) => /^no_proxy$/i.test(name));
+  };
+  assert.deepEqual(lists({}), [['NO_PROXY', 'localhost,127.0.0.1']]);
+  assert.deepEqual(lists({ no_proxy: '.example.org' }), [['NO_PROXY', '.example.org,localhost,127.0.0.1']]);
+  assert.deepEqual(lists({ NO_PROXY: '*' }), [['NO_PROXY', '*']]);
 });
 
 test('a server that keeps ending is started less and less often', () => {

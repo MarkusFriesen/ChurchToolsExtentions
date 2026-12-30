@@ -14,8 +14,6 @@ import { Supervisor } from './supervisor.mjs';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 6;
 const makeCode = () => Array.from({ length: CODE_LENGTH }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
-/** Time for the answer to the page that asked, before the server that sends it is stopped. */
-const ANSWER_MS = 300;
 
 export class Hub {
   /**
@@ -86,28 +84,27 @@ export class Hub {
 
   /** @param {Partial<import('./config.mjs').HubConfig>} changes */
   save(changes) {
-    this.config = { ...this.config, ...changes };
-    writeJson(this.data.config, this.config);
+    const config = { ...this.config, ...changes };
+    writeJson(this.data.config, config);
+    this.config = config; // only what is in the file, too
     this.log.line('settings saved');
   }
 
-  /**
-   * Saves new addresses. The servers they concern restart with them, a moment later. Returns whether the hub does.
-   * @param {import('./addresses.mjs').HubAddresses} addresses
-   */
-  change(addresses) {
-    this.save(addresses);
-    const changed = this.plans().filter((plan) => !isDeepStrictEqual(plan, this.servers.get(plan.id)?.plan));
-    void this.next(async () => {
-      if (changed.length) await new Promise((resolve) => setTimeout(resolve, ANSWER_MS));
-      await Promise.all(changed.map(async (plan) => {
+  /** The servers that run with other settings than the saved ones, as they should run. */
+  outdated() {
+    return this.plans().filter((plan) => !isDeepStrictEqual(plan, this.servers.get(plan.id)?.plan));
+  }
+
+  /** Restarts the servers that the saved settings concern. */
+  update() {
+    return this.next(async () => {
+      await Promise.all(this.outdated().map(async (plan) => {
         const old = this.servers.get(plan.id);
         await old?.stop();
         // not after the launcher was told to quit
         if (old && this.servers.get(plan.id) === old) this.run(plan);
       }));
     });
-    return changed.some((plan) => plan.id === 'hub');
   }
 
   get isUp() {

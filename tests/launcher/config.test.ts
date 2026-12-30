@@ -4,7 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { readAddress, readAddresses } from '../../hub/launcher/addresses.mjs';
-import { ConfigFileError, DEFAULT_PORTS, loadConfig, loadSecrets, parseConfig } from '../../hub/launcher/config.mjs';
+import {
+  ConfigFileError, DEFAULT_PORTS, loadConfig, loadSecrets, parseConfig, writeJson,
+} from '../../hub/launcher/config.mjs';
 import { LogFile } from '../../hub/launcher/logFile.mjs';
 import { dataFolder } from '../../hub/launcher/paths.mjs';
 
@@ -80,6 +82,14 @@ test('a wrong config.json is named and never overwritten', () => {
   }
   assert.throws(() => parseConfig({ ports: { hub: 3110 } }), /different/);
   assert.throws(() => parseConfig({ churchTools: 'http://a.church.tools' }), /churchTools/);
+});
+
+test('a file that cannot be replaced leaves nothing beside it', () => {
+  const folder = temporary();
+  const file = path.join(folder, 'config.json');
+  fs.mkdirSync(path.join(file, 'x'), { recursive: true }); // no file can take the place of a folder
+  assert.throws(() => writeJson(file, {}));
+  assert.deepEqual(fs.readdirSync(folder), ['config.json']);
 });
 
 test('secrets are made once, long and all different', () => {

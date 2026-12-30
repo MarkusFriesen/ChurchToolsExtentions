@@ -13,7 +13,9 @@ const churchTools = http.createServer((request, response) => {
 const address = `http://127.0.0.1:${await listen(churchTools)}`;
 const other = http.createServer((request, response) => response.end('{}'));
 const wrong = `http://127.0.0.1:${await listen(other)}`;
-after(() => [churchTools, other].forEach((server) => server.close()));
+const clickTrack = http.createServer((request, response) => response.end('{"ok":true}'));
+const online = `http://127.0.0.1:${await listen(clickTrack)}`;
+after(() => [churchTools, other, clickTrack].forEach((server) => server.close()));
 
 const hub = temporaryHub();
 const autostart = {
@@ -41,7 +43,7 @@ test('the settings: addresses, servers and the autostart as it is', async () => 
   assert.ok(!JSON.stringify(answer).includes(hub.secrets.cue));
 });
 
-test('addresses are checked again here, and only a real ChurchTools is saved', async () => {
+test('addresses are checked again here, and another service is not taken for ChurchTools', async () => {
   const save = async (addresses: unknown) => (await ask({ ask: 'save', addresses })).answer;
   assert.deepEqual(await save({ churchTools: 'http://church.example' }), { problems: { churchTools: 'notHttps' } });
   assert.deepEqual(await save({ churchTools: '' }), { problems: { churchTools: 'missing' } });
@@ -53,15 +55,41 @@ test('addresses are checked again here, and only a real ChurchTools is saved', a
   assert.deepEqual(await save({ churchTools: address, clickTrackOnline: '', ports: { hub: 1 } }), { restarts: true });
   assert.equal(saved().churchTools, address);
   assert.equal(saved().ports.hub, 3000);
-  await hub.stop(); // the hub restarts after the answer
+});
+
+test('another service is no ClickTrack, and one that nobody reaches now is taken', async () => {
+  const save = async (clickTrackOnline: string, churchTools = address) =>
+    (await ask({ ask: 'save', addresses: { churchTools, clickTrackOnline } })).answer;
+  assert.deepEqual(await save(wrong), { problems: { clickTrackOnline: 'noClickTrack' } });
+  assert.deepEqual(await save(wrong, wrong),
+    { problems: { churchTools: 'notChurchTools', clickTrackOnline: 'noClickTrack' } });
+  assert.equal(saved().clickTrackOnline, '');
+  for (const good of [online, 'http://127.0.0.1:9', '']) {
+    assert.deepEqual(await save(good), { restarts: true });
+    assert.equal(saved().clickTrackOnline, good);
+  }
+});
+
+test('the servers restart only when the answer is out', async () => {
+  const calls: string[] = [];
+  const update = hub.update;
+  hub.update = async () => { calls.push('update'); };
+  await new Promise<void>((resolve) => {
+    onMessage({ songsHub: '1', ask: 'save', addresses: { churchTools: address } }, (answer, sent) => {
+      calls.push('answer');
+      setTimeout(() => { sent(); resolve(); }, 20);
+    });
+  });
+  hub.update = update;
+  assert.deepEqual(calls, ['answer', 'update']);
 });
 
 test('the question about the autostart comes once', async () => {
-  assert.deepEqual((await ask({ ask: 'start' })).answer, { askAutostart: true });
+  assert.deepEqual((await ask({ ask: 'mustAskAutostart' })).answer, { askAutostart: true });
   assert.deepEqual((await ask({ ask: 'autostart', on: 'yes' })).answer, { autostart: false });
-  assert.deepEqual((await ask({ ask: 'start' })).answer, { askAutostart: true });
+  assert.deepEqual((await ask({ ask: 'mustAskAutostart' })).answer, { askAutostart: true });
   assert.deepEqual((await ask({ ask: 'autostart', on: true })).answer, { autostart: true });
-  assert.deepEqual((await ask({ ask: 'start' })).answer, { askAutostart: false });
+  assert.deepEqual((await ask({ ask: 'mustAskAutostart' })).answer, { askAutostart: false });
   assert.equal(saved().autostartAsked, true);
 });
 

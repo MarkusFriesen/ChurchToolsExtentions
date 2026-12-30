@@ -17,6 +17,7 @@ int main(void) {
   if (snprintf(node, sizeof node, "%s/node", self) >= (int)sizeof node) return 1;
   if (snprintf(launcher, sizeof launcher, "%s/../Resources/launcher/main.mjs", self) >= (int)sizeof launcher) return 1;
   unsetenv("NODE_OPTIONS");
+  unsetenv("NODE_TLS_REJECT_UNAUTHORIZED");
   execl(node, node, launcher, "open", (char *)NULL);
   perror("Songs Hub");
   return 1;

@@ -21,23 +21,36 @@ const ask = ({ port, token }, path, method) => fetch(`http://127.0.0.1:${port}${
   method, headers: { 'x-songs-hub-token': token }, signal: AbortSignal.timeout(3000),
 }).catch(() => null);
 
-/** The launcher that runs now, or null. A file left behind by a crash does not count. @param {string} file */
-export async function findRunning(file) {
-  const running = read(file);
-  const response = running && await ask(running, '/ping', 'GET');
-  if (!running || !response?.ok) return null;
-  // version 1.0 answers without a body and has a page at any time
-  const url = response.status === 204 ? `http://127.0.0.1:${running.port}/` : (await response.json()).url;
-  return /** @type {Found} */ ({ ...running, url });
-}
+/** The pages a launcher sends the person to: nothing else may be opened, as another program can have its port. */
+const OWN_PAGE = /^http:\/\/(localhost|127\.0\.0\.1):\d+\/(hub)?$/;
 
 /** @param {number} pid */
 function isAlive(pid) {
   try {
     process.kill(pid, 0);
     return true;
+  } catch (err) {
+    return /** @type {NodeJS.ErrnoException} */ (err).code === 'EPERM'; // it runs with other rights
+  }
+}
+
+/**
+ * The launcher that runs now, or null. A file left behind by a crash does not count, also when another program has the
+ * port by now.
+ * @param {string} file @returns {Promise<Found | null>}
+ */
+export async function findRunning(file) {
+  const running = read(file);
+  if (!running || !isAlive(running.pid)) return null;
+  const response = await ask(running, '/ping', 'GET');
+  if (!response?.ok) return null;
+  // version 1.0 answers without a body and has a page at any time
+  if (response.status === 204) return { ...running, url: `http://127.0.0.1:${running.port}/` };
+  try {
+    const { url } = await response.json();
+    return url === null || (typeof url === 'string' && OWN_PAGE.test(url)) ? { ...running, url } : null;
   } catch {
-    return false;
+    return null;
   }
 }
 

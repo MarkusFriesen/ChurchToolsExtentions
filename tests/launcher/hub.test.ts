@@ -29,11 +29,14 @@ test('the hub starts without an address, and new ones keep the pairing code', as
   assert.equal(before.churchTools, '');
   const first = hub.servers.get('hub')?.child?.pid;
 
-  assert.equal(hub.change({ churchTools: 'https://a.church.tools', clickTrackOnline: '' }), true);
+  hub.save({ churchTools: 'https://a.church.tools' });
+  assert.deepEqual(hub.outdated().map(({ id }) => id), ['hub']);
+  await hub.update();
   await until(() => hub.isUp && hub.servers.get('hub')?.child?.pid !== first);
   assert.deepEqual(await environment(port), { code: before.code, churchTools: 'https://a.church.tools' });
   // the same once more: nothing to restart
-  assert.equal(hub.change({ churchTools: 'https://a.church.tools', clickTrackOnline: '' }), false);
+  hub.save({ churchTools: 'https://a.church.tools' });
+  assert.deepEqual(hub.outdated(), []);
   await hub.stop();
   await assert.rejects(environment(port));
 });
@@ -42,9 +45,18 @@ test('turning off wins over a restart that is under way', async () => {
   const hub = await makeHub(await freePort());
   hub.start();
   await until(() => hub.isUp);
-  hub.change({ churchTools: 'https://a.church.tools', clickTrackOnline: '' });
+  hub.save({ churchTools: 'https://a.church.tools' });
+  void hub.update();
   await hub.stop();
   assert.equal(hub.servers.size, 0);
+});
+
+test('settings that cannot be written are not taken', async () => {
+  const hub = await makeHub(3000);
+  fs.rmSync(hub.data.config);
+  fs.mkdirSync(path.join(hub.data.config, 'x'), { recursive: true }); // no file can take the place of a folder
+  assert.throws(() => hub.save({ churchTools: 'https://a.church.tools' }));
+  assert.equal(hub.config.churchTools, '');
 });
 
 test('a taken port is a trouble until it is free, and trying again does not wait', async () => {
@@ -72,4 +84,24 @@ test('a hub that keeps ending is a trouble, too', async () => {
   await until(() => hub.inTrouble);
   assert.equal(hub.isUp, false);
   await hub.stop();
+});
+
+test('a hub that never answers well is a trouble, and trying again starts it anew', async (t) => {
+  const port = await freePort();
+  const hub = await makeHub(port);
+  t.after(() => hub.stop());
+  const file = path.join(hub.folders.eventSong, 'server.js');
+  fs.writeFileSync(file, SERVER.replace('(request, response) => ', '$&(response.statusCode = 500) && '));
+  hub.start();
+  await until(() => hub.servers.get('hub')?.child?.pid !== undefined);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  assert.equal(hub.inTrouble, false); // it may only be slow
+  const now = Date.now;
+  t.mock.method(Date, 'now', () => now() + 46_000);
+  await until(() => hub.inTrouble);
+  assert.equal(hub.states()[0].state, 'starting');
+  fs.writeFileSync(file, SERVER);
+  hub.servers.get('hub')?.tryNow();
+  await until(() => hub.isUp);
+  assert.equal(hub.inTrouble, false);
 });
