@@ -686,7 +686,7 @@ before. The iPads need only the same Wi-Fi, not the internet, and nothing asks C
 
 **Songs Hub** is the program for the computer at church. One installer brings the hub, ClickTrack in its hub mode, an
 online EventSong for downloading services, and the Node.js they need. Get it from the
-[releases](https://github.com/MarkusFriesen/ChurchToolsExtentions/releases): `Songs-Hub-<version>-windows-x64.exe`,
+[releases](https://github.com/MarkusFriesen/EventSong/releases): `Songs-Hub-<version>-windows-x64.exe`,
 `…-macos-arm64.dmg` (Apple silicon) or `…-macos-x64.dmg` (Intel). It needs Windows 10 or 11 (64 bit) or macOS 13.5.
 
 1. **Install.** The installers are not signed yet, so both systems warn. Compare the file with `SHA256SUMS.txt` of the
