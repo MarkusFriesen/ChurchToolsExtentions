@@ -141,7 +141,7 @@ For the first ~30 seconds after a start, `404 page not found` is normal.
 
 Then in a browser:
 
-- `https://songs.example.org` redirects to `/login` and has a valid Let's Encrypt certificate.
+- `https://songs.example.org` shows the sign-in page and has a valid Let's Encrypt certificate.
 - You can log in with your own ChurchTools account. 2FA accounts get asked for the code.
 - Choose a Sunday, then the service. The songs appear and **Download** downloads one merged PDF.
 
