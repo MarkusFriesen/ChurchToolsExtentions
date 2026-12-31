@@ -7,11 +7,11 @@ import Paper from "@mui/material/Paper";
 import AppHeader from "@/components/AppHeader";
 import AskAutostart from "@/components/hub/AskAutostart";
 import AutoRefresh from "@/components/hub/AutoRefresh";
-import ByHandNotice from "@/components/hub/ByHandNotice";
 import Connections from "@/components/hub/Connections";
 import HubEvents from "@/components/hub/HubEvents";
 import HubTitle from "@/components/hub/HubTitle";
 import JoinPanel from "@/components/hub/JoinPanel";
+import NowPlaying from "@/components/hub/NowPlaying";
 import OtherAddresses from "@/components/hub/OtherAddresses";
 import Tour from "@/components/tour/Tour";
 import TourProvider from "@/components/tour/TourProvider";
@@ -85,7 +85,7 @@ export default async function HubPage() {
       <AppHeader user={user} />
       <Container maxWidth="md" component="main" sx={{ py: { xs: 2, sm: 4 } }}>
         <HubTitle title={t.title} />
-        <ByHandNotice />
+        <NowPlaying />
         <Paper variant="outlined" sx={{ p: 3, display: "flex", flexWrap: "wrap", gap: 4 }}>
           <JoinPanel
             title={t.ipads}

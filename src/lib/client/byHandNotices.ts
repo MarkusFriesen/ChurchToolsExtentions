@@ -1,4 +1,4 @@
-import type { ByHandSong } from "@/lib/liveTypes";
+import type { NowPlaying } from "@/lib/liveTypes";
 
 /**
  * Which songs the hub page raises a notification for: each start once. Not for what plays already when the page opens,
@@ -8,8 +8,9 @@ export class ByHandNotices {
   /** The last song heard of; undefined: nothing was heard yet. */
   private last: string | null | undefined;
 
-  /** What the server says now. True: this song has just started. */
-  isNew(song: ByHandSong | null): boolean {
+  /** What the server says now. True: a song to be turned by hand has just started. */
+  isNew(playing: Pick<NowPlaying, "play" | "byHand"> | null): boolean {
+    const song = playing?.byHand ? playing : null;
     const first = this.last === undefined;
     const isNew = song !== null && !first && song.play !== this.last;
     if (song || first) this.last = song?.play ?? null;

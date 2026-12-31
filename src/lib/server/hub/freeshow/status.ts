@@ -40,7 +40,8 @@ export async function freeShowStatus(events: Snapshot[]): Promise<FreeShowStatus
       if (!songs.length) continue;
       askForWords(event.id); // before the first song starts
       const shows = await Promise.all(songs.map((song) => findShow(song, SLIDES_FRESH_MS)));
-      const missing = songs.filter((_, i) => !shows[i]).map((song) => song.title);
+      // a song may be planned twice
+      const missing = [...new Set(songs.filter((_, i) => !shows[i]).map((song) => song.title))];
       if (missing.length) status.unmatched.push({ event: event.id, songs: missing });
       const inProject = findProject(projects, event, projectNameOf(event, events))?.shows ?? [];
       const ids = await Promise.all(songs.map((song) => showIdOf(song, SLIDES_FRESH_MS)));

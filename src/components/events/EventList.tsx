@@ -31,8 +31,8 @@ interface EventListProps {
 
 /** The upcoming events with songs and the filter for them: the same on the download page and in Live. */
 export default function EventList({ title, state, component, action, emptyText, notices, children }: EventListProps) {
-  const { t: { events: t }, dateLocale } = useI18n();
-  const { list, filter, canFilter, setFilter, error, offline, loading, showSaved } = state;
+  const { t: { events: t, common }, dateLocale } = useI18n();
+  const { list, filter, canFilter, setFilter, error, retry, offline, loading, showSaved } = state;
   const [filterOpen, setFilterOpen] = useState(false);
   const empty = !loading && !(error && showSaved) && list.length === 0;
 
@@ -63,7 +63,15 @@ export default function EventList({ title, state, component, action, emptyText, 
           {t.offline}
         </Alert>
       )}
-      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      {error && (
+        <Alert
+          severity="error"
+          action={<Button color="inherit" size="small" onClick={retry}>{common.retry}</Button>}
+          sx={{ mb: 2 }}
+        >
+          {error}
+        </Alert>
+      )}
       {loading && <LinearProgress sx={{ mb: 2 }} />}
       {empty && (
         <Box sx={{ py: 2 }}>

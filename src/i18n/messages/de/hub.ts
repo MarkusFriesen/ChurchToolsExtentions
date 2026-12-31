@@ -38,6 +38,8 @@ export const hub: typeof en = {
       allSongs: "Alle Lieder da",
       slidesFailed: (n) => `${n} ${n === 1 ? "Folie" : "Folien"} nicht gezeigt`,
     },
+    playing: "Läuft",
+    countIn: "Einzähler",
     byHand: {
       text: "Kein Klick-Track: von Hand blättern",
       notifications: "Mitteilungen",

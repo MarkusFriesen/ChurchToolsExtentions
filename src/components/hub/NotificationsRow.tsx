@@ -6,7 +6,7 @@ import { useNotificationPermission } from "@/hooks/hub/useNotificationPermission
 import { useT } from "@/i18n/client";
 import { tourMark } from "@/lib/client/tourSteps";
 
-/** Whether the computer raises a notification when a song has to be turned by hand (ByHandNotice). */
+/** Whether the computer raises a notification when a song has to be turned by hand (NowPlaying). */
 export default function NotificationsRow() {
   const { hub: { page: { byHand: t, connections } } } = useT();
   const { permission, ask } = useNotificationPermission();

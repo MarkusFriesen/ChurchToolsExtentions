@@ -184,6 +184,11 @@ test('project: no songs get into another one if it cannot be made', async () => 
   assert.deepEqual([created, projects.mine.shows], [[], [{ id: 'x' }]]);
 });
 
+test('status: a song that is planned twice is named once', async () => {
+  const { unmatched } = await freeShowStatus([event(...songs('U0', 'U1', 'U0'))]);
+  assert.deepEqual(unmatched, [{ event: 1, songs: ['U0', 'U1'] }]);
+});
+
 test('status: incomplete until each event has its project with all songs', async () => {
   const servicesOf = async (all: Snapshot[]) => (await freeShowStatus(all)).services;
   const all = [event(...songs('T0', 'T1')), event()];
