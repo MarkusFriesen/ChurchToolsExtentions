@@ -14,11 +14,23 @@ import Typography from "@mui/material/Typography";
 import LogoutIcon from "@mui/icons-material/Logout";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import TurnOffButton from "@/components/hub/TurnOffButton";
+import { APP_NAME } from "@/lib/appName";
 import { logout } from "@/lib/client/api";
 import { tourMark } from "@/lib/client/tourSteps";
 import { colors } from "@/theme";
 import type { SessionUser } from "@/lib/types";
 import { useT } from "@/i18n/client";
+
+/** The logo says the name; the page's heading is still there for screen readers. */
+const SCREEN_READERS_ONLY = {
+  position: "absolute",
+  width: "1px",
+  height: "1px",
+  m: 0,
+  overflow: "hidden",
+  clipPath: "inset(50%)",
+  whiteSpace: "nowrap",
+} as const;
 
 const DOWNLOAD = { href: "/", key: "download", match: (p: string) => p === "/" } as const;
 const LIVE = { href: "/live", key: "live", match: (p: string) => p.startsWith("/live") } as const;
@@ -60,7 +72,7 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
         <Link href={sections[0].href} aria-label={t.header.home} style={{ display: "flex", flexShrink: 0 }}>
           <Image
             src="/icon-192.png"
-            alt="Songs"
+            alt={APP_NAME}
             width={40}
             height={40}
             priority
@@ -68,14 +80,7 @@ export default function AppHeader({ user }: { user: SessionUser | null }) {
           />
         </Link>
         <Box sx={{ width: "1px", height: 28, bgcolor: "rgba(0,0,0,0.12)", flexShrink: 0 }} />
-        <Typography
-          variant="h6"
-          component="h1"
-          sx={{ display: { xs: "none", md: "block" }, fontSize: "1.25rem" }}
-          noWrap
-        >
-          Songs
-        </Typography>
+        <Box component="h1" sx={SCREEN_READERS_ONLY}>{APP_NAME}</Box>
         <Box component="nav" aria-label={t.header.sectionsLabel} sx={{ display: "flex", gap: 0.5, flexGrow: 1 }}>
           {sections.map((s) => {
             const active = s.match(pathname);

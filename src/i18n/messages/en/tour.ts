@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/appName";
 import { chordEditor } from "./chordEditor";
 import { common } from "./common";
 import { download } from "./download";
@@ -18,7 +19,7 @@ export const tour = {
   steps: {
     download: {
       welcome: {
-        title: "Welcome to Songs",
+        title: `Welcome to ${APP_NAME}`,
         text: "A short tour. Every page shows you around the first time you open it.",
       },
       open: { title: "Choose an event", text: "Its songs open right below it, ready to download." },

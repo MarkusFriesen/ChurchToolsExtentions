@@ -154,7 +154,7 @@ const PRELOAD_DAYS = 28;
 /** An event is not preloaded again within this time (opening it reads its current state anyway). */
 const PRELOAD_AGAIN_MS = 15 * 60_000;
 const PRELOAD_CONCURRENCY = 2;
-const PRELOAD_KEY = Symbol.for('event-song-downloader.preload');
+const PRELOAD_KEY = Symbol.for('eventsong.preload');
 
 interface PreloadState { running: boolean; done: Map<string, number> }
 

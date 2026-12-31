@@ -11,7 +11,7 @@ For what the app does and how to run it locally, see [DOCUMENTATION.md](DOCUMENT
 |---|---|
 | Server | a Linux VPS with Docker, here `203.0.113.10` |
 | SSH user | `deploy` |
-| Deploy directory | `/home/deploy/event-song-downloader` |
+| Deploy directory | `/home/deploy/eventsong` |
 | Reverse proxy | Traefik in `network_mode: host`, Docker-label provider, HTTPS entrypoint `websecure`, cert resolver `production` (Let's Encrypt) |
 | Compose | **Compose v1** – the command is `docker-compose`, not `docker compose` |
 | Public URL | `https://songs.example.org` (set as `APP_HOST` in `.env`) |
@@ -23,7 +23,7 @@ its Docker bridge IP and routes on the labels in [deploy/docker-compose.yml](dep
 The app has no database. Everything it needs is the image plus a `.env` file. Sessions live
 in the users' encrypted cookies, so restarting or redeploying the container does **not** log
 anyone out. The only data is the **song store** of the synchronization (settings page): the
-named volume `songs` (Docker name `event-song-downloader_songs`), mounted at `/data/songs`. It
+named volume `songs` (Docker name `eventsong_songs`), mounted at `/data/songs`. It
 survives `docker-compose rm -sf` / `up -d` and image updates; it can always be rebuilt with
 "Sync now" (German: "Jetzt synchronisieren").
 
@@ -34,7 +34,7 @@ limit).
 Browser ──HTTPS──▶ Traefik (host network, :443, Let's Encrypt)
                       │  Host(`songs.example.org`)
                       ▼
-              event-song-downloader container (:3000, bridge IP)
+              eventsong container (:3000, bridge IP)
                       │  server-side, per user session
                       ▼
               https://your-church.church.tools
@@ -67,22 +67,22 @@ doesn't resolve yet, the ACME challenge fails and the browser shows
 Run these from the repository root:
 
 ```powershell
-docker build --platform linux/amd64 -t event-song-downloader:latest .
+docker build --platform linux/amd64 -t eventsong:latest .
 ```
 
-The tag **must** be `event-song-downloader:latest`, because that is what the server compose file
+The tag **must** be `eventsong:latest`, because that is what the server compose file
 references. No secrets are baked in, because `.dockerignore` excludes `.env*`.
 
 Save the image as a tarball. In **Git Bash**:
 
 ```bash
-docker save event-song-downloader:latest | gzip > event-song-downloader.tar.gz
+docker save eventsong:latest | gzip > eventsong.tar.gz
 ```
 
 PowerShell has no `gzip`, so save it uncompressed instead (`docker load` accepts both):
 
 ```powershell
-docker save event-song-downloader:latest -o event-song-downloader.tar
+docker save eventsong:latest -o eventsong.tar
 ```
 
 Both `*.tar` and `*.tar.gz` are git-ignored.
@@ -91,22 +91,22 @@ Both `*.tar` and `*.tar.gz` are git-ignored.
 
 ```bash
 ssh deploy@203.0.113.10
-mkdir -p /home/deploy/event-song-downloader
+mkdir -p /home/deploy/eventsong
 ```
 
 ## 3. Copy the image and compose file (Windows)
 
 ```powershell
-scp event-song-downloader.tar.gz  deploy@203.0.113.10:/home/deploy/event-song-downloader/
-scp deploy/docker-compose.yml     deploy@203.0.113.10:/home/deploy/event-song-downloader/docker-compose.yml
+scp eventsong.tar.gz  deploy@203.0.113.10:/home/deploy/eventsong/
+scp deploy/docker-compose.yml     deploy@203.0.113.10:/home/deploy/eventsong/docker-compose.yml
 ```
 
-(Use `event-song-downloader.tar` if you saved it from PowerShell.)
+(Use `eventsong.tar` if you saved it from PowerShell.)
 
 ## 4. Write `.env`, load the image and start (server)
 
 ```bash
-cd /home/deploy/event-song-downloader
+cd /home/deploy/eventsong
 
 # Generate the session secret on the server. It never leaves the server.
 # Hex is used so the value contains no characters that Compose v1 could misread.
@@ -119,7 +119,7 @@ SESSION_TTL_DAYS=14
 EOF
 chmod 600 .env
 
-docker load -i event-song-downloader.tar.gz
+docker load -i eventsong.tar.gz
 docker-compose up -d
 ```
 
@@ -156,7 +156,7 @@ sees exactly what their ChurchTools permissions allow.
 1. Windows: build and save again ([step 1](#1-build-and-save-the-image-windows)), then copy **only the image**:
 
    ```powershell
-   scp event-song-downloader.tar.gz deploy@203.0.113.10:/home/deploy/event-song-downloader/
+   scp eventsong.tar.gz deploy@203.0.113.10:/home/deploy/eventsong/
    ```
 
    Only copy `deploy/docker-compose.yml` again if it changed.
@@ -164,8 +164,8 @@ sees exactly what their ChurchTools permissions allow.
 2. Server:
 
    ```bash
-   cd /home/deploy/event-song-downloader
-   docker load -i event-song-downloader.tar.gz
+   cd /home/deploy/eventsong
+   docker load -i eventsong.tar.gz
    docker-compose rm -sf && docker-compose up -d
    docker image prune -f                 # remove the old, now untagged image
    ```
@@ -175,8 +175,8 @@ sees exactly what their ChurchTools permissions allow.
    is safe because the container holds no data.
 
 **Rollback:** before copying a new tarball, keep the current one on the server
-(`mv event-song-downloader.tar.gz event-song-downloader.prev.tar.gz`). To roll back, run
-`docker load -i event-song-downloader.prev.tar.gz && docker-compose rm -sf && docker-compose up -d`.
+(`mv eventsong.tar.gz eventsong.prev.tar.gz`). To roll back, run
+`docker load -i eventsong.prev.tar.gz && docker-compose rm -sf && docker-compose up -d`.
 
 ### Redeploy from a release
 
@@ -184,22 +184,51 @@ Instead of building on your own computer, take the image of a [release](DOCUMENT
 as it is: the image gets the name it expects.
 
 ```bash
-cd /home/deploy/event-song-downloader
-docker pull ghcr.io/markusfriesen/event-song-downloader:1.0.0     # private package: "docker login ghcr.io" first
-docker tag ghcr.io/markusfriesen/event-song-downloader:1.0.0 event-song-downloader:latest
+cd /home/deploy/eventsong
+docker pull ghcr.io/markusfriesen/eventsong:1.2.0     # private package: "docker login ghcr.io" first
+docker tag ghcr.io/markusfriesen/eventsong:1.2.0 eventsong:latest
 docker-compose rm -sf && docker-compose up -d
 ```
 
-Without access to ghcr.io from the server, copy `event-song-downloader-1.0.0-linux-amd64.tar.gz` from the release page to it;
-`docker load -i` gives the image the name `event-song-downloader:latest` by itself. To roll back, do the same with the version
+Without access to ghcr.io from the server, copy `eventsong-1.2.0-linux-amd64.tar.gz` from the release page to it;
+`docker load -i` gives the image the name `eventsong:latest` by itself. To roll back, do the same with the version
 before.
+
+### Upgrading from the old name
+
+Up to version 1.1.0 the image, the container and the deploy directory were called `event-song-downloader`. Rename
+them once on the server, **before** the first deployment of `eventsong`: the old container would otherwise keep running
+next to the new one, with the same Traefik routes, and the song store would start empty (Compose names the volume after
+the directory).
+
+```bash
+cd /home/deploy/event-song-downloader
+docker-compose down                                   # keeps the volume
+cd .. && mv event-song-downloader eventsong && cd eventsong
+sed -i 's/event-song-downloader/eventsong/g' docker-compose.yml    # and any deploy script of your own
+
+# copy the song store to the volume's new name
+docker volume create eventsong_songs
+docker run --rm -v event-song-downloader_songs:/from:ro -v eventsong_songs:/to alpine cp -a /from/. /to/
+
+# start the version you already have under the new name
+docker tag event-song-downloader:latest eventsong:latest
+docker-compose up -d
+```
+
+Once everything works: `docker volume rm event-song-downloader_songs && docker rmi event-song-downloader:latest`.
+
+The releases up to 1.1.0 stay at `ghcr.io/markusfriesen/event-song-downloader`.
+
+With the `docker-compose.yml` in the repository root the project name changed the same way: run
+`docker compose -p event-song-downloader down`, copy the volume as above, then `docker compose up -d --build`.
 
 ## Operations
 
-| Task | Command / action (in `/home/deploy/event-song-downloader`) |
+| Task | Command / action (in `/home/deploy/eventsong`) |
 |---|---|
 | Logs | `docker-compose logs -f --tail=200 app` |
-| Status / health | `docker-compose ps` or `docker inspect -f '{{.State.Health.Status}}' event-song-downloader` |
+| Status / health | `docker-compose ps` or `docker inspect -f '{{.State.Health.Status}}' eventsong` |
 | Restart | `docker-compose restart app` (users stay logged in) |
 | Stop | `docker-compose down` |
 | Log out every user | Put a new `SESSION_SECRET` in `.env`, then `docker-compose rm -sf && docker-compose up -d` |
@@ -208,7 +237,7 @@ before.
 **Backups:** `.env` can be recreated from this file with a new secret. The song store only holds
 copies of ChurchTools files, plus files changed or uploaded locally (status *Changed locally* /
 *Local only* in the file view). Back those up or upload them to ChurchTools first. To back up the
-whole store: `docker run --rm -v event-song-downloader_songs:/data -v "$PWD":/backup alpine tar czf /backup/songs.tar.gz -C /data .`
+whole store: `docker run --rm -v eventsong_songs:/data -v "$PWD":/backup alpine tar czf /backup/songs.tar.gz -C /data .`
 
 **Song store size:** roughly 1–5 KB per `.sng` file, so a few MB for thousands of songs. `docker-compose down -v`
 deletes it (the next synchronization downloads everything again).

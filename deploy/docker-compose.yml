@@ -5,13 +5,13 @@
 # NO host port: Traefik (network_mode: host) reaches the container via its bridge IP
 # using the labels below.
 #
-# Place this in the deploy directory (e.g. /home/deploy/event-song-downloader/docker-compose.yml)
+# Place this in the deploy directory (e.g. /home/deploy/eventsong/docker-compose.yml)
 # next to a `.env` file (APP_HOST, CHURCHTOOLS_URL, SESSION_SECRET). APP_HOST is the public host
 # name, e.g. songs.example.org. Works with Compose v1 (docker-compose).
 services:
   app:
-    image: event-song-downloader:latest
-    container_name: event-song-downloader
+    image: eventsong:latest
+    container_name: eventsong
     restart: unless-stopped
     env_file: .env
     volumes:

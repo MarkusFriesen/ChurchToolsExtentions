@@ -3,7 +3,7 @@
 # Open http://localhost:3000 and log in with demo/demo (or totp/totp, code 123456).
 # Uses its own project name, so it can run next to the real stack (docker-compose.yml);
 # in that case pick another port: MOCK_APP_PORT=3001 docker compose -f docker-compose.mock.yml up --build
-name: event-song-downloader-mock
+name: eventsong-mock
 
 services:
   mock-churchtools:

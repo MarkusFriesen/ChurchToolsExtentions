@@ -1,14 +1,15 @@
 import type { Metadata, Viewport } from "next";
 import { AppRouterCacheProvider } from "@mui/material-nextjs/v16-appRouter";
 import ServiceWorker from "@/components/ServiceWorker";
+import { APP_NAME } from "@/lib/appName";
 import Providers from "./providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Songs",
+  title: APP_NAME,
   description: "The songs of the services with chords, and as PDFs to download.",
-  applicationName: "Songs",
-  appleWebApp: { capable: true, title: "Songs", statusBarStyle: "default" },
+  applicationName: APP_NAME,
+  appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: "default" },
   formatDetection: { telephone: false },
   icons: { icon: [{ url: "/icon.png" }, { url: "/icon-192.png", sizes: "192x192" }], apple: "/apple-touch-icon.png" },
   // Next writes only mobile-web-app-capable; older iOS versions need the apple- name for a full-screen launch

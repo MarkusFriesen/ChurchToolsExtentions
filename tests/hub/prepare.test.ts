@@ -84,7 +84,7 @@ function plan(withPlannedFile = true) {
 }
 
 beforeEach(() => {
-  Reflect.deleteProperty(globalThis, Symbol.for('event-song-downloader.ctCache'));
+  Reflect.deleteProperty(globalThis, Symbol.for('eventsong.ctCache'));
   for (const name of fs.readdirSync(dir)) fs.rmSync(path.join(dir, name));
   files = { InD: '[D]Song', Standard: '[G]Song' };
   broken = null;

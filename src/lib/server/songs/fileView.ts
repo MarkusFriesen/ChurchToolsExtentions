@@ -49,7 +49,7 @@ interface IndexedRow extends Omit<SongFileRow, 'canPush'> {
   pushable: boolean;
 }
 
-const ROWS_KEY = Symbol.for('event-song-downloader.songRows');
+const ROWS_KEY = Symbol.for('eventsong.songRows');
 interface RowsCache {
   version: number;
   at: number;

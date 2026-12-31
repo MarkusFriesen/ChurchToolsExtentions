@@ -2,9 +2,11 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import LinearProgress from "@mui/material/LinearProgress";
 import LiveApp from "@/components/live/LiveApp";
+import Splash from "@/components/live/Splash";
+import { APP_NAME } from "@/lib/appName";
 
 export const metadata: Metadata = {
-  title: "Live – Songs",
+  title: `Live – ${APP_NAME}`,
 };
 
 /**
@@ -13,8 +15,11 @@ export const metadata: Metadata = {
  */
 export default function LivePage() {
   return (
-    <Suspense fallback={<LinearProgress />}>
-      <LiveApp />
-    </Suspense>
+    <>
+      <Splash />
+      <Suspense fallback={<LinearProgress />}>
+        <LiveApp />
+      </Suspense>
+    </>
   );
 }
