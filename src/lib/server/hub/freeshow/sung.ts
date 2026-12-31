@@ -4,6 +4,7 @@
 
 import type { ChordSegment, SongLine, SongSection } from '@/lib/chordpro/parse';
 import { matchSection, nameOfSection } from '@/lib/chordpro/sectionNames';
+import { CHORD, joinWords } from './hyphens';
 import { BARE_COUNT, isForBand, isInstruction, isQuote, isRest, timesHere, timesIn } from './notes';
 import { endingRepeat, piecesOf, type Ending, type Repeat } from './repeats';
 import { goesOn, wholeSection } from './sections';
@@ -15,8 +16,8 @@ export interface SungLine { text: string; first: boolean }
 /** `again`: the sheet has only a heading here, and the words further up. */
 export interface Sung { lines: SungLine[]; repeats: Repeat[]; again?: true }
 
-// These stand for something else while a line is read: a chord, the marks, and two with a number after them.
-const [CHORD, OPEN, CLOSE, TIMES, ENDING] = ['\0', '\x01', '\x02', '\x03', '\x04'];
+// These stand for something else while a line is read: the marks, and two with a number after them.
+const [OPEN, CLOSE, TIMES, ENDING] = ['\x01', '\x02', '\x03', '\x04'];
 const MARKS = /([\x01\x02]|[\x03\x04]\d)/;
 
 /** Repeat marks as they are written: "|:", ":||", ":|:" and the like. */
@@ -39,15 +40,11 @@ function noteIn(chord: string): string {
 }
 
 /**
- * The text of a line without its chords. A word that is only divided for a chord is whole again: "Herrlich - [B]keit".
- * Other hyphens and dashes stay.
+ * The text of a line without its chords. A word that is divided is whole again: "Herrlich - [B]keit". Hyphens between
+ * two words stay (hyphens.ts).
  */
 export const textOf = (segments: readonly ChordSegment[], noteOf: (chord: string) => string = () => ''): string =>
-  segments
-    .map(({ chord, text }) => (chord === null ? '' : CHORD + noteOf(chord)) + text)
-    .join('')
-    .replace(/(?<=\p{L})[\s\0]*-[\s\0]*(?=\p{Ll})/gu, (hyphen) => (hyphen.includes(CHORD) ? '' : hyphen))
-    .replaceAll(CHORD, '');
+  joinWords(segments.map(({ chord, text }) => (chord === null ? '' : CHORD + noteOf(chord)) + text).join(''));
 
 /** They may have others in them: "(Zu Refrain 1a (2x))". */
 const BRACKETS = /\(((?:[^()]|\([^()]*\))*)\)/g;

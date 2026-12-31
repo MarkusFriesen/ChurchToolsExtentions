@@ -32,7 +32,7 @@ König der Könige
 [verse]
 Alles will ich Jesus weihen,
 all mein Herze zu ihm sich
-geneigt - ja, Hosi-anna
+geneigt - ja, Hosianna
 
 [chorus]
 Darum rufen wir laut
