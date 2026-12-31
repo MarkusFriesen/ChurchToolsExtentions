@@ -9,6 +9,7 @@ import { readSlides } from '@/lib/server/hub/freeshow/show';
 import { freeShowStatus } from '@/lib/server/hub/freeshow/status';
 import { showTextOf } from '@/lib/server/hub/freeshow/showText';
 import type { Snapshot } from '@/lib/server/hub/snapshots';
+import { SHEET } from './sheet';
 import { EARLIER, NOTES, REPEATS } from './songs';
 
 process.env.HUB_MODE = 'offline';
@@ -155,8 +156,19 @@ test('update: a show of an earlier import gets new slides in its place, once', a
   assert.deepEqual(told, [id]);
 });
 
-test('update: shows of version 1.0 get their repeats written out, and lose marks and notes, once', async () => {
-  for (const [text, earlier] of [[REPEATS, EARLIER.REPEATS], [NOTES, EARLIER.NOTES]] as const) {
+test('update: shows of earlier versions get their repeats written out, and lose marks and notes, once', async () => {
+  const chorus = [['Darum rufen wir laut', 'König der Könige']];
+  const verses = [
+    [['Alles will ich Jesus weihen,', 'Herr: nichts mehr', 'will ich nennen mein']],
+    [['Alles will ich Jesus weihen,', 'all mein Herze zu ihm sich', 'geneigt - ja, Hosi-anna']],
+  ];
+  const whole = [[[]], verses[0], chorus, verses[1], chorus, [['Halleluja dem Herrn – ja']]];
+  // the first shows had a group for each block, with a heading or without
+  const blocks = 'Vers 1\nHier unten im Tal\n(WIEDERHOLEN)\n\nDort oben am Berg\n\nRefrain\nHalleluja';
+  const divided = [[['Hier unten im Tal']], [['Dort oben am Berg']], [['Halleluja']]];
+  for (const [text, earlier] of [
+    [REPEATS, EARLIER.REPEATS], [NOTES, EARLIER.NOTES], [SHEET, whole], [blocks, divided],
+  ] as [string, string[][][]][]) {
     const today = showTextOf('Lied', text);
     const { id, events, services } = setUpSong(text, earlier);
     assert.deepEqual((await importEvents(events)).updated, [`Lied ${id}`]);

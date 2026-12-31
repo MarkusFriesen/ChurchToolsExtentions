@@ -3,7 +3,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { asArray, isObject, str, type Raw } from '../../raw';
-import { lettersOn } from './earlierWords';
+import { lettersOn, type EarlierGroup } from './earlierGroups';
 import type { Slide } from './show';
 import { lettersOf } from './text';
 
@@ -73,19 +73,22 @@ const rowsOf = (slides: readonly Slide[]) => JSON.stringify(slides.map((rows) =>
 /**
  * The show with the slides of `planned`, the sections of the sheet as the import divides them (showText.ts). Null if
  * there is nothing to do: it has them already, or it is not the import's own, section by section with the same words,
- * those of today or all those of an `earlier` version. All but the slides stays, and so do the group, the color and the
- * look of the text.
+ * those of today or all those of one `earlier` version. All but the slides stays, and so do the group, the color and
+ * the look of the text.
  */
 export function withNewSlides(
-  show: unknown, planned: readonly Slide[][], earlier: readonly string[], now: number,
+  show: unknown, planned: readonly Slide[][], earlier: readonly (readonly EarlierGroup[])[], now: number,
 ): Raw | null {
   const own = isObject(show) ? readOwn(show) : null;
-  if (!isObject(show) || !own || own.sections.length !== planned.length) return null;
-  const { layoutId, sections, look } = own;
-  const before = sections.map((section) => section.slides.map(({ rows }) => rows));
+  if (!isObject(show) || !own) return null;
+  const { layoutId, look } = own;
+  const before = own.sections.map((section) => section.slides.map(({ rows }) => rows));
   const words = before.map(wordsOf);
-  if (![planned.map(wordsOf), earlier].some((own) => words.every((of, i) => of === own[i]))) return null;
-  if (before.every((rows, i) => rowsOf(rows) === rowsOf(planned[i]))) return null;
+  const today = planned.map((slides) => ({ words: wordsOf(slides), goesOn: false }));
+  const version = [today, ...earlier]
+    .find((groups) => groups.length === words.length && groups.every((group, i) => group.words === words[i]));
+  if (!version || JSON.stringify(before.map(rowsOf)) === JSON.stringify(planned.map(rowsOf))) return null;
+  const sections = own.sections.filter((_, i) => !version[i].goesOn);
 
   const slides: Raw = {};
   const itemsOf = (rows: Slide) => (rows.length

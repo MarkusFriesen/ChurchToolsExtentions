@@ -4,7 +4,7 @@ import type { ImportProblem, LiveSong } from '@/lib/liveTypes';
 import type { Raw } from '../../raw';
 import { keptShow, setShow, showNow, slideOnScreen } from './client';
 import { clickPlays } from './forward';
-import { earlierWords } from './earlierWords';
+import { earlierGroups } from './earlierGroups';
 import { sheetOf } from './matchCache';
 import { withNewSlides } from './newSlides';
 import { readSlides } from './show';
@@ -22,7 +22,7 @@ function newShow(song: LiveSong, show: unknown): Raw | null {
   if (song.chordProStatus !== 'ok' || !song.chordPro) return null;
   const { text } = song.chordPro;
   const planned = showTextOf(song.title, text);
-  return planned && withNewSlides(show, planned.sections, earlierWords(sheetOf(text).sections), Date.now());
+  return planned && withNewSlides(show, planned.sections, earlierGroups(sheetOf(text).sections), Date.now());
 }
 
 /** The hub page asks every few seconds: what was found out about a show, as long as FreeShow has no other one. */
