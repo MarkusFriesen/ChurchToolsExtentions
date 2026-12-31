@@ -6,6 +6,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Songs",
+  description: "The songs of the services with chords, and as PDFs to download.",
   applicationName: "Songs",
   appleWebApp: { capable: true, title: "Songs", statusBarStyle: "default" },
   formatDetection: { telephone: false },

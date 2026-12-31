@@ -6,6 +6,7 @@ import Container from "@mui/material/Container";
 import LinearProgress from "@mui/material/LinearProgress";
 import Typography from "@mui/material/Typography";
 import AppHeader from "@/components/AppHeader";
+import LoginScreen from "@/components/login/LoginScreen";
 import TourProvider from "@/components/tour/TourProvider";
 import SongDownloader from "@/components/SongDownloader";
 import { getCurrentUser } from "@/lib/server/auth";
@@ -14,7 +15,8 @@ import { I18nProvider } from "@/i18n/client";
 import { getLocaleInfo, getMessages } from "@/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getMessages()).header.pageTitles.download };
+  const { pageTitles } = (await getMessages()).header;
+  return { title: (await getCurrentUser()) ? pageTitles.download : pageTitles.login };
 }
 
 export default async function Home() {
@@ -22,7 +24,9 @@ export default async function Home() {
   // downloads need ChurchTools, which only the hub's own computer has
   if (user?.hub === "device") redirect("/live");
   if (user?.hub && !user.churchTools) redirect("/hub"); // which asks for the address if it is missing
-  if (!user || user.churchTools === "signedOut") redirect("/login");
+  if (user?.churchTools === "signedOut") redirect("/login");
+  // shown right here: a redirect to /login would cost everyone who is not signed in another round trip
+  if (!user) return <LoginScreen returnPath="/" />;
   // the church's name as its ChurchTools instance (or CHURCH_NAME) gives it; cached in memory
   const { churchShortName } = await getBranding();
   const i18n = await getLocaleInfo();

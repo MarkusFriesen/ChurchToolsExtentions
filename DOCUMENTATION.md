@@ -475,7 +475,7 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     │   └── api/                       # route handlers (see API reference)
     ├── components/                    # React UI, one component per file; here those of the main page and shared ones
     │   ├── events/                    # list of upcoming events with its filter (main page and Live)
-    │   ├── login/                     # LoginCard, LoginForm and its fields
+    │   ├── login/                     # LoginScreen (the whole page), LoginCard, LoginForm and its fields
     │   ├── live/                      # LiveApp, LiveContent
     │   │   ├── events/                #   the event list of Live
     │   │   ├── setlist/               #   the open event: bars, song slides, key picker, footswitch test
