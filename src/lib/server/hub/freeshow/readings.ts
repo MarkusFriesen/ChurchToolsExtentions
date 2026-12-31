@@ -27,7 +27,7 @@ const DUE = -0.05;
 const NO_REPEATS = 0.2;
 /** Choruses may be slower than verses, but not for nothing: this share of the difference, once for all of them. */
 const OTHER_PACE = 0.6;
-/** Two sections of the sheet fit as well. */
+/** A short and a long version of a section fit as well. */
 const AS_GOOD = 0.1;
 /** More repeats than this in a section are played all or not at all. */
 const MAX_REPEATS = 3;
@@ -135,7 +135,8 @@ function chooseWays(names: ReadonlyMap<string, readonly Section[]>): Chosen[] {
 /**
  * The words that are sung in each section of the click, by its place there; several texts if more than one section of
  * the sheet fits. Only sections with a choice are in it: the sheet has them with repeats, or in several versions. One
- * whose length is not known is not.
+ * whose length is not known is not. The length says how much of a section is sung, not which one: of two choruses with
+ * other words each is there, as much as fits of it.
  */
 export function readByLength(song: readonly TimedSection[], sheet: readonly SongSection[]): Map<number, string[]> {
   const sung = sungSections(sheet);
@@ -145,14 +146,27 @@ export function readByLength(song: readonly TimedSection[], sheet: readonly Song
     const [all, none] = [false, true].map((once) => found.flatMap((at) => readingsOf(at, sung[at], once)));
     return [{ index, ms, name: `${kind}:${n ?? ''}`, readings: (once: boolean) => (once ? none : all) }];
   });
+  const linesOf = (at: number) => lettersOf((sung[at]?.lines ?? []).map(({ text }) => text).join(' ')).plain;
+  /** The same section, or a short and a long version of it. */
+  const isVersion = (a: number, b: number) =>
+    a === b || linesOf(a).startsWith(linesOf(b)) || linesOf(b).startsWith(linesOf(a));
   const texts = new Map<number, string[]>();
   for (const { sections: namesakes, taken, pace, once } of chooseWays(Map.groupBy(sections, ({ name }) => name))) {
     for (const [i, { index, ms, readings }] of namesakes.entries()) {
       if (new Set(readings(once).map(({ text }) => text)).size === 1) continue;
       const misfitOf = ({ size }: Reading) => misfit(ms, size, pace);
-      const others = taken[i].extra ? [] : readings(once)
-        .filter((reading) => !reading.extra && misfitOf(reading) <= misfitOf(taken[i]) + AS_GOOD);
-      texts.set(index, [...new Set([taken[i], ...others].map(({ text }) => text))]);
+      const found: string[] = [];
+      let left = readings(once);
+      for (let best: Reading | undefined = taken[i]; best;) {
+        const { at, extra, text } = best;
+        const most = misfitOf(best) + AS_GOOD;
+        const others = extra ? [] : left
+          .filter((reading) => !reading.extra && isVersion(at, reading.at) && misfitOf(reading) <= most);
+        found.push(text, ...others.map((reading) => reading.text));
+        left = left.filter((reading) => reading.follows === null && !isVersion(at, reading.at));
+        best = left.toSorted((a, b) => a.extra + misfitOf(a) - b.extra - misfitOf(b)).at(0);
+      }
+      texts.set(index, [...new Set(found)]);
     }
   }
   return texts;

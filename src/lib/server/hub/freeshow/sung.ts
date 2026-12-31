@@ -4,7 +4,7 @@
 
 import type { ChordSegment, SongLine, SongSection } from '@/lib/chordpro/parse';
 import { matchSection, nameOfSection } from '@/lib/chordpro/sectionNames';
-import { BARE_COUNT, isForBand, isInstruction, isQuote, isRest, timesIn } from './notes';
+import { BARE_COUNT, isForBand, isInstruction, isQuote, isRest, timesHere, timesIn } from './notes';
 import { endingRepeat, piecesOf, type Ending, type Repeat } from './repeats';
 import { goesOn, wholeSection } from './sections';
 import { lettersOf } from './text';
@@ -25,9 +25,16 @@ const withMarks = (text: string) => text.replace(SIGN, (sign) => (
   (/^[:𝄇]/u.test(sign) ? CLOSE : '') + (/[:𝄆]$/u.test(sign) ? OPEN : '')
 ));
 
-/** A mark can be written like a chord, "[||:]" or "[2x]". */
+/** "1." or "1st ending". */
+const ENDING_NOTE = /^\s*([1-9])(?:\.|(?:st|nd|rd)\s+(?:time|ending))\s*$/i;
+
+/** Whether a text has a repeat mark. */
+export const hasMarks = (text: string): boolean => text.search(SIGN) >= 0;
+
+/** A mark can be written like a chord, "[||:]", "[2x]" or "[1.]". */
 function noteIn(chord: string): string {
   if (chord.match(SIGN)) return chord;
+  if (ENDING_NOTE.test(chord)) return `(${chord})`;
   return isInstruction(chord) && timesIn(chord) > 1 ? `(${chord})` : '';
 }
 
@@ -42,7 +49,9 @@ export const textOf = (segments: readonly ChordSegment[], noteOf: (chord: string
     .replace(/(?<=\p{L})[\s\0]*-[\s\0]*(?=\p{Ll})/gu, (hyphen) => (hyphen.includes(CHORD) ? '' : hyphen))
     .replaceAll(CHORD, '');
 
-const BRACKETS = /\(([^()]*)\)/g;
+/** They may have others in them: "(Zu Refrain 1a (2x))". */
+const BRACKETS = /\(((?:[^()]|\([^()]*\))*)\)/g;
+const INNER_BRACKETS = /\(([^()]*)\)/g;
 /** Not sung: an address, which FreeShow would not take for words either, and "Tonart - G | Tempo - 90". */
 const NOT_SUNG = /^(?:https?:\/\/\S+$|(?:tonart|taktart|tempo|key|capo|bpm)\s*[-–:=])/i;
 
@@ -62,10 +71,25 @@ function read(line: SongLine): string {
 
 /** What stays of a note: the marks in it, and what it says about repeats. */
 function marksFor(note: string): string {
-  const ending = /^\s*([1-9])\.\s*$/.exec(note);
+  const ending = ENDING_NOTE.exec(note);
   if (ending) return ENDING + ending[1];
-  const times = isInstruction(note) ? timesIn(note) : 1;
+  const times = timesHere(note);
   return note.replace(/[^\x01\x02]/g, '') + (times > 1 ? TIMES + times : '');
+}
+
+/** A bracket that is sung, with what a note in it says behind it: "(Halleluja (2x))". */
+function withoutInner(words: string): string {
+  const notes = [...words.matchAll(INNER_BRACKETS)].filter(([, note]) => isInstruction(note));
+  const sung = notes.reduce((rest, [bracket]) => rest.replace(bracket, ''), words);
+  return `(${notes.length ? sung.trim() : sung})${notes.map(([, note]) => marksFor(note)).join('')}`;
+}
+
+/** "Chorus 2x": all of it, if the sheet has no other repeats there. "Chorus (wdh.)" only says that it comes again. */
+function withCount(sung: Sung, label: string): Sung {
+  const times = /[x×]|mal/i.test(label) ? timesIn(label) : 1;
+  const { lines, repeats } = sung;
+  if (times === 1 || !lines.length || repeats.length) return sung;
+  return { lines, repeats: [{ from: 0, to: lines.length, times }] };
 }
 
 /**
@@ -83,8 +107,8 @@ function readSection(sections: readonly SongSection[], around: Around): { sung: 
   const all = sections.flatMap((section) => [...section.lines.map(read), '']);
   /** The letters of all that is sung so far, but echoes. */
   let sung = around.before;
-  /** Where a repeat has started; where the last block of lines has. */
-  let open: number | null = null;
+  /** Where repeats have started that are not closed yet, the inner ones last; where the last block of lines has. */
+  const open: number[] = [];
   let openAbove = around.open;
   /** "2x" in front of the mark that ends the repeat. */
   let counted = 2;
@@ -96,7 +120,8 @@ function readSection(sections: readonly SongSection[], around: Around): { sung: 
     const last = !outside(rest) && !all.slice(at + 1).some(outside);
     // the end of a repeated part may quote its start
     const [here, ...further] = line.slice(0, from).split(OPEN).reverse();
-    const repeated = [...(further.length ? [] : lines.slice(open ?? 0).map(({ text }) => text)), here].join(' ');
+    const above = further.length ? [] : lines.slice(open.at(-1) ?? 0).map(({ text }) => text);
+    const repeated = [...above, here].join(' ');
     const quotes = isQuote(note, {
       before: sung + outside(line.slice(0, from)),
       line: letters(lines.at(-1)?.text ?? ''),
@@ -104,17 +129,27 @@ function readSection(sections: readonly SongSection[], around: Around): { sung: 
       alone: !outside(line),
       last,
     });
-    return forBand || isInstruction(note) || quotes ? ` ${marksFor(note)} ` : bracket;
+    return forBand || isInstruction(note) || quotes ? ` ${marksFor(note)} ` : withoutInner(note);
   });
+  /** The line with all of a note that goes on in the next one; an echo stays divided. */
+  const withWholeNote = (line: string, at: number) => {
+    const next = all[at + 1] ?? '';
+    const [start, end] = [/\([^()]*$/.exec(line)?.[0], /^[^()]*\)/.exec(next)?.[0]];
+    if (!start || !end) return line;
+    all[at + 1] = next.slice(end.length);
+    const whole = `${line} ${end}`;
+    if (!withoutNotes(whole, at).includes(start)) return whole;
+    all[at + 1] = next;
+    return line;
+  };
 
   const add = (from: number, times: number) => {
     if (from < lines.length) repeats.push({ from, to: lines.length, times });
   };
   const close = (times = counted) => {
     // without a start it is from the last repeat on; one over several sections cannot be written out
-    if (open !== null || !openAbove) add(open ?? repeats.at(-1)?.to ?? 0, times);
+    if (open.length || !openAbove) add(open.pop() ?? repeats.at(-1)?.to ?? 0, times);
     else openAbove = false;
-    open = null;
     counted = 2;
   };
   /** "2x": behind a repeated part or a line, or below a block of lines. `rest`: the marks that follow on the line. */
@@ -122,16 +157,17 @@ function readSection(sections: readonly SongSection[], around: Around): { sung: 
     const done = repeats.at(-1);
     if (rest.includes(CLOSE)) counted = times;
     else if (done?.to === lines.length) done.times = times;
-    else if (open !== null && !all.slice(at + 1).some((line) => line.includes(CLOSE))) close(times);
-    else add(Math.max(start < lines.length ? start : block, done?.to ?? 0, open ?? 0), times);
+    else if (open.length && !all.slice(at + 1).some((line) => line.includes(CLOSE))) close(times);
+    else add(Math.max(start < lines.length ? start : block, done?.to ?? 0, open.at(-1) ?? 0), times);
   };
 
   for (const [at, line] of all.entries()) {
     if (!line.trim()) gap = true;
     const start = lines.length;
-    const pieces = withoutNotes(line, at).split(MARKS).map((piece) => piece.replace(/\s+/g, ' ').trim());
+    const pieces = withoutNotes(withWholeNote(line, at), at).split(MARKS)
+      .map((piece) => piece.replace(/\s+/g, ' ').trim());
     for (const [i, piece] of pieces.entries()) {
-      if (piece === OPEN) open = lines.length;
+      if (piece === OPEN) open.push(lines.length);
       else if (piece === CLOSE) close();
       else if (piece[0] === TIMES) repeat(Number(piece[1]), start, pieces.slice(i + 1), at);
       else if (piece[0] === ENDING) {
@@ -147,14 +183,14 @@ function readSection(sections: readonly SongSection[], around: Around): { sung: 
     }
   }
 
-  // "Chorus 2x"; but "Chorus (wdh.)" only says that it comes again
-  const times = /[x×]|mal/i.test(sections[0].label) ? timesIn(sections[0].label) : 1;
-  if (times > 1 && !repeats.length) add(0, times);
-  return { sung: withEndings(lines, repeats, endings), open: open !== null || openAbove };
+  return {
+    sung: withEndings(withCount({ lines, repeats }, sections[0].label), endings),
+    open: open.length > 0 || openAbove,
+  };
 }
 
 /** Puts a first and a second ending among the repeats. */
-function withEndings(lines: SungLine[], repeats: Repeat[], endings: readonly Ending[]): Sung {
+function withEndings({ lines, repeats }: Sung, endings: readonly Ending[]): Sung {
   const found = endingRepeat(endings, repeats, lines.length);
   if (!found) return { lines, repeats };
   const { to, last } = found;
@@ -174,7 +210,7 @@ export const writtenOut = ({ lines, repeats }: Sung): SungLine[][] =>
 
 /** "Verse 1a" with only a heading: the first part of verse 1, if its repeats divide it. */
 function partOf(sung: Sung, label: string): Sung {
-  const letter = /\d\s*([a-z])$/i.exec(label.trim())?.[1].toLowerCase();
+  const letter = /\d\s*([a-z])(?:\s*\(?\d+\s*x\)?)?$/i.exec(label.trim())?.[1].toLowerCase();
   const parts = new Map(piecesOf(sung.lines.length, sung.repeats).map((piece) => [piece.from, piece]));
   const part = letter && parts.size > 1 ? [...parts.values()][letter.charCodeAt(0) - 97] : undefined;
   return part ? { lines: sung.lines.slice(part.from, part.to), repeats: [] } : sung;
@@ -215,7 +251,7 @@ export function sungSections(sheet: readonly SongSection[]): readonly (Sung | nu
     }
     const again = recalled(sheet, at, all);
     const whole = wholeSection(sheet, at);
-    const section = again ? { sung: { ...again, again: true as const }, open }
+    const section = again ? { sung: { ...withCount(again, sheet[at].label), again: true as const }, open }
       : readSection(whole, { before, open, next: startOf(sheet.slice(at + whole.length)) });
     all.push(section.sung);
     open = section.open;

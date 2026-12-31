@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { asArray, isObject, str, type Raw } from '../../raw';
 import { lettersOn, type EarlierGroup } from './earlierGroups';
 import type { Slide } from './show';
+import { hasMarks } from './sung';
 import { lettersOf } from './text';
 
 const isNothing = (value: unknown): boolean =>
@@ -63,12 +64,18 @@ function readOwn(show: Raw): { layoutId: string; sections: Section[]; look: Look
   }
   const looks = sections.flatMap((section) => section.slides.flatMap((slide) => slide.looks));
   const alike = new Set(looks.map((look) => JSON.stringify(look))).size === 1;
-  // a slide that is not in the layout was taken out by hand
-  return alike && Object.keys(slides).every((id) => used.has(id)) ? { layoutId, sections, look: looks[0] } : null;
+  // A slide that is not in the layout was taken out by hand. But of a section that the show has twice FreeShow's import
+  // leaves the further slides, below no other one, until it loads the show again.
+  const children = new Set(Object.values(slides).flatMap((slide) => (
+    isObject(slide) && Array.isArray(slide.children) ? slide.children.map((child) => str(child)) : [])));
+  const isLeftOver = ([id, slide]: [string, unknown]) => isObject(slide) && slide.group === null && !children.has(id);
+  const whole = Object.entries(slides).every((entry) => used.has(entry[0]) || isLeftOver(entry));
+  return alike && whole ? { layoutId, sections, look: looks[0] } : null;
 }
 
 const wordsOf = (slides: readonly Slide[]) => slides.flat().map(lettersOn).join('');
-const rowsOf = (slides: readonly Slide[]) => JSON.stringify(slides.map((rows) => rows.map(plain)));
+/** Without rows like "–", which readSlide leaves out. */
+const rowsOf = (slides: readonly Slide[]) => JSON.stringify(slides.map((rows) => rows.map(plain).filter(Boolean)));
 
 /**
  * The show with the slides of `planned`, the sections of the sheet as the import divides them (showText.ts). Null if
@@ -84,9 +91,11 @@ export function withNewSlides(
   const { layoutId, look } = own;
   const before = own.sections.map((section) => section.slides.map(({ rows }) => rows));
   const words = before.map(wordsOf);
-  const today = planned.map((slides) => ({ words: wordsOf(slides), goesOn: false }));
-  const version = [today, ...earlier]
-    .find((groups) => groups.length === words.length && groups.every((group, i) => group.words === words[i]));
+  const today = planned.map((slides) => ({ words: wordsOf(slides), goesOn: false, marked: false }));
+  // Without its marks it is one of today from which somebody has deleted a repeat.
+  const isSame = ({ words: wanted, marked }: EarlierGroup, i: number) =>
+    wanted === words[i] && (!marked || before[i].flat().some(hasMarks));
+  const version = [today, ...earlier].find((groups) => groups.length === words.length && groups.every(isSame));
   if (!version || JSON.stringify(before.map(rowsOf)) === JSON.stringify(planned.map(rowsOf))) return null;
   const sections = own.sections.filter((_, i) => !version[i].goesOn);
 
@@ -109,7 +118,14 @@ export function withNewSlides(
       slides[childId] = { group: null, color: null, settings: {}, notes: '', items: itemsOf(rows) };
       return childId;
     });
-    slides[id] = { ...without(parent, 'children'), items: itemsOf(first), ...(children.length && { children }) };
+    // only notes were on it: no verse, which FreeShow would count
+    const isBreak = parent.globalGroup === 'verse' && !planned[i].flat().length && words[i] !== '';
+    slides[id] = {
+      ...without(parent, 'children', ...(isBreak ? ['globalGroup'] : [])),
+      ...(isBreak && { group: 'break', color: null }),
+      items: itemsOf(first),
+      ...(children.length && { children }),
+    };
     return { id };
   });
   const layouts = show.layouts as Raw;

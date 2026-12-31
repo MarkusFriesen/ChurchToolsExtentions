@@ -199,6 +199,42 @@ test('update: version 1.0 shows that somebody has changed, and today\'s without 
   }
 });
 
+test('update: a repeat that somebody has deleted does not come back', async () => {
+  const [a, b] = ['Oben im Tal am Wasser\nSingen alle Leute mit', 'Drüben steht ein Baum\nVor dem alten Haus'];
+  const text = `Vers 1\n|: ${a} :|\n${b}\n\nRefrain\nHalleluja singen wir`;
+  const rows = (lines: string) => lines.split('\n');
+  const refrain = [['Halleluja singen wir']];
+  const edited = setUpSong(text, [[rows(a), rows(b)], refrain]);
+  assert.deepEqual((await importEvents(edited.events)).updated, []);
+  assert.equal(await edited.services(), 'complete');
+  // version 1.0 had the marks
+  const earlier = setUpSong(text, [[[...rows(`|: ${a} :|`), ...rows(b)]], refrain]);
+  assert.deepEqual((await importEvents(earlier.events)).updated, [`Lied ${earlier.id}`]);
+  assert.deepEqual(readSlides(shows[earlier.id]), showTextOf('Lied', text)?.slides);
+});
+
+test('update: a row without letters does not make a new show an old one', async () => {
+  const { events } = setUpSong('Vers 1\nOben am Berg\n–\nUnten im Tal\n- - -', [[['Oben am Berg', '–', 'Unten im Tal', '- - -']]]);
+  assert.deepEqual((await importEvents(events)).updated, []);
+});
+
+test('update: slides that FreeShow itself has left over do not count', async () => {
+  const { id, events } = setUpSong(REPEATS, EARLIER.REPEATS);
+  shows[id].slides.left = { group: null, color: null, settings: {}, notes: '', items: [item('Leuchten hell auf')] };
+  assert.deepEqual((await importEvents(events)).updated, [`Lied ${id}`]);
+  assert.equal(shows[id].slides.left, undefined);
+});
+
+test('update: a slide that had only notes is no verse any more', async () => {
+  const { id, events } = setUpSong('Tonart - E | Tempo - 92\n\nVers 1\nOben am Berg', [
+    [['Tonart - E | Tempo - 92']], [['Oben am Berg']],
+  ]);
+  assert.deepEqual((await importEvents(events)).updated, [`Lied ${id}`]);
+  // as FreeShow makes it of a new one
+  assert.deepEqual(shows[id].slides[0], { group: 'break', color: null, settings: {}, notes: '', items: [] });
+  assert.equal((shows[id].slides[1] as { globalGroup?: string }).globalGroup, 'verse');
+});
+
 test('update: a show that somebody has changed is left alone', async () => {
   const slide = (show: Show, id: string) => show.slides[id] as ReturnType<typeof parent>;
   const { ids, events, services } = setUp(

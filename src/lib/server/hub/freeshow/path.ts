@@ -14,8 +14,6 @@ export interface Stretch { slides: readonly number[]; letters: readonly number[]
 const LEAP = 10;
 /** To start below the first row of a slide. */
 const LOWER_ROW = 3;
-/** Ways that cost only so much more than the best one are as good. */
-const AS_GOOD = 2;
 /** More than this share of the letters must not be wrong: it is another text. */
 const MAX_WRONG = 0.2;
 /** Fewer letters of a longer text on a slide are a coincidence. */
@@ -45,7 +43,9 @@ const [ON, OFF_SLIDE, NOT_SUNG, LEAPS] = [0, 1, 2, 3];
 
 /**
  * All ways through the show on which these words are sung, by their first slide; several if the show has them more than
- * once, none if it does not have them. Small differences do not matter: the words may come from the click track.
+ * once, none if it does not have them. Small differences do not matter, as the words may come from the click track:
+ * they cost the same wherever the show has the same text. A way that costs only a letter more has other words, those of
+ * the verse with "Du" for "Er".
  */
 export function pathsFor(words: string, slides: readonly Slide[]): Stretch[] {
   const sungLetters = lettersOf(words);
@@ -104,6 +104,6 @@ export function pathsFor(words: string, slides: readonly Slide[]): Stretch[] {
     const enough = way.filter(({ letters }) => letters >= Math.min(MIN_ON_SLIDE, sung.length));
     return { slides: enough.map(({ slide }) => slide), letters: enough.map(({ letters }) => letters) };
   };
-  const ways = possible.filter((start) => total(start) <= best + AS_GOOD).map(({ at }) => walk(at));
+  const ways = possible.filter((start) => total(start) === best).map(({ at }) => walk(at));
   return ways.filter(({ slides: way }, i) => way.length && ways.findIndex((w) => w.slides[0] === way[0]) === i);
 }

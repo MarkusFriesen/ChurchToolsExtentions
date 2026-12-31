@@ -5,18 +5,29 @@ import { nameOfSection } from '@/lib/chordpro/sectionNames';
 import type { SongSection } from '@/lib/chordpro/parse';
 import { lettersOf } from './text';
 
-const PART = '(?:(?:pre|post)-?)?(?:chorus|refrain|vers|verse|strophe|bridge|tag|intro|outro|ending|schluss|coda'
-  + '|instrumental|interlude|zwischenspiel)';
+/** The end of a word: "Tag" is a part of the song, "Tage" is not. */
+const END = '(?![a-zäöüß])';
+const SUNG_PART = `(?:(?:pre|post)-?)?(?:chorus|refrain|verse?|strophe|bridge|ending|schluss|coda|instrumental)${END}`
+  + `|(?:intro|outro|interlude|turnaround|(?:vor|nach|zwischen)spiel)${END}`;
+const PART = `(?:${SUNG_PART}|tag${END})`;
+/** Only where it is clear that a part is meant: "z. Ch.". */
+const SHORT = `(?:ch|vs?|br|instr|schl)${END}`;
 /** Latin or Cyrillic x. */
 const TIMES = '\\d+\\s*[xх×]|[xх×]\\s*\\d+';
 const AGAIN = 'wiederholen|wiederholung|wdh|repeat';
 /** What a bracket with nothing else in it tells the band to do. */
-const INSTRUCTION = new RegExp(
-  `^(?:(?:${TIMES}|\\d+\\s*mal|${AGAIN}|\\d+\\.(?:\\s*mal)?|a\\s*cappella|n\\.?\\s?c|capo\\s*\\d+|tacet`
-  + '|(?:beim\\s+)?letztes\\s+mal|last\\s+time'
-  + '|(?:nur|only|ohne|without)\\s+(?:band|drums|schlagzeug|klavier|piano|gitarre|guitar|bass)'
-  + `|${PART}\\s*\\d*[a-z]?|(?:zu|zum|zur|to|z\\.)\\s+${PART}.*)(?:[\\s.,;:/+&-]+|$))+$`, 'i',
-);
+const INSTRUCTION = new RegExp(`^(?:(?:${[
+  TIMES, '\\d+\\s*mal', '(?:zwei|drei)mal', '\\d+\\.(?:\\s*mal)?',
+  AGAIN, `(?:${AGAIN})\\.?\\s+(?:nach|am|vor|beim)${END}.*`,
+  '(?:beim\\s+)?letzte[ns]\\s+mal', 'beim\\s+\\d+\\.?\\s*(?:mal|[xх×])',
+  '(?:1st|2nd|3rd|last)\\s+(?:time|ending)',
+  'a\\s*cap+ell?a', 'n\\.?\\s?c', 'capo\\s*\\d+', 'tacet', 'pause', 'langsamer', `akkorde${END}.*`,
+  '(?:nur|only|ohne|without)\\s+(?:band|drums|schlagzeug|klavier|piano|gitarre|guitar|bass)',
+  `(?:(?:letzte[nrs]?|so\\s+wie)\\s+)?${PART}\\s*\\d*[a-z]?`,
+  `(?:(?:zu|zum|zur|(?:back\\s+)?to)\\s+|z(?:\\.\\s*|\\s+))(?:${PART}|${SHORT}).*`,
+  // not "vor dem Tag", which can be sung
+  `(?:nach|vor)\\s+(?:de[rm]\\s+)?(?:${SUNG_PART}).*`,
+].join('|')})(?:[\\s.,;:/+&-]+|$))+$`, 'i');
 
 export const isInstruction = (note: string): boolean => INSTRUCTION.test(note.trim());
 
@@ -25,10 +36,19 @@ const COUNT = new RegExp(`(?<![\\p{L}\\p{N}])(?:${TIMES}|\\d+\\s*mal)(?!\\p{L})`
 /** How often something is sung, as the band is told: "2x", "x3", "wdh."; 1 if it is not about that. */
 export function timesIn(note: string): number {
   const count = COUNT.exec(note);
-  if (!count) return new RegExp(AGAIN, 'i').test(note) ? 2 : 1;
+  if (/dreimal/i.test(note)) return 3;
+  if (!count) return new RegExp(`${AGAIN}|zweimal`, 'i').test(note) ? 2 : 1;
   const times = Number(/\d+/.exec(count[0])?.[0]);
   return times > 0 && times < 10 ? times : 1;
 }
+
+/** A note is about another part, "(Chorus wdh.)", or only about one time that this one comes, "beim letzten Mal". */
+const ELSEWHERE = new RegExp(
+  `(?<![a-zäöüß])(?:${PART}|(?:z|zu|zum|zur|to|nach|vor|am|beim|letzte[ns]|last)${END})`, 'i',
+);
+/** How often a note says to sing what it stands behind. */
+export const timesHere = (note: string): number =>
+  (isInstruction(note) && !ELSEWHERE.test(note) ? timesIn(note) : 1);
 
 /** "x2" or ": x2" at the end of a line, without brackets. */
 export const BARE_COUNT = new RegExp(`(?::\\s*)?(?<![\\p{L}\\p{N}])(${TIMES})[\\s.]*$`, 'iu');

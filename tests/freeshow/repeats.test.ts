@@ -70,6 +70,19 @@ test('own words of the sections count more than their lengths', async (t) => {
   assert.deepEqual(slides, ['2 3', '1', '4 5 6', '8', '8']);
 });
 
+test('own words: of two choruses that differ in one word the right one, also twice in a row', async (t) => {
+  const chorus = (word: string) => `Ich will dich ${word} jeden Tag\nAlle meine Lieder sind für dich`;
+  const [first, second] = [chorus('loben'), chorus('lieben')];
+  const lines = 'Morgens geht die Sonne auf\nAbends geht sie wieder';
+  const sheet = `Vers 1\n${lines}\n\nRefrain 1\n${first}\n\nRefrain 2\n${second}`;
+  assert.equal(slidesOf(sheet).length, 3);
+  const song = track(
+    ['verse 1', 8, lines], ['chorus 1', 8, first], ['chorus 1', 8, first], ['chorus 2', 8, second],
+    ['chorus 2', 8, second], ['chorus 1', 8, first], ['ending', 1],
+  );
+  assert.deepEqual(await playTrack(t, sheet, slidesOf(sheet), song), ['1', '2', '2', '3', '3', '2', '2']);
+});
+
 test('own words that are in no slide do not count', async (t) => {
   const other = TRACK.map((section) => ({ ...section, words: 'Something else in another language is sung here' }));
   const shown = await playTrack(t, REPEATS, slidesOf(REPEATS), other);
@@ -115,6 +128,24 @@ test('lengths: first and second ending', () => {
   const sheet = `Vers 1\n${part('A', 8)}\n\nRefrain\n${part('R')}\n(1.) ${part('S')}\n(2.) ${part('T')}`;
   const song = track(['verse 1', 16], ['chorus', 16], ['verse 1', 16], ['chorus', 16], ['chorus', 32], ['ending', 1]);
   assert.deepEqual(readingOf(sheet, song), ['?', 'RS', '?', 'RT', 'RSRT', '?']);
+});
+
+test('lengths: they do not choose between sections with other words', async (t) => {
+  const long = part('S').replaceAll('Morgen', 'schönen Morgen');
+  const choruses = `Vers 1\n${part('A')}\n\nRefrain\n${part('R')}\n\nVers 2\n${part('B')}\n\nRefrain\n${long}`;
+  const song = track(['verse 1', 8], ['chorus', 8], ['verse 2', 8], ['chorus', 8], ['ending', 1]);
+  const first = (shown: string[]) => shown.map((section) => section.split(' ')[0]);
+  const [, , three, four] = first(await playTrack(t, choruses, slidesOf(choruses), song));
+  assert.deepEqual([three, four], ['3', '4']);
+  mock.timers.reset();
+  const verses = `Vers\n${part('A')}\n\nVers\n${long}\n\nVers\n${part('B')}`;
+  const slides = slidesOf(verses);
+  const starts = ['Aa', 'Sa', 'Ba'].map((word) => String(slides.findIndex(([row]) => row.startsWith(word)) + 1));
+  const sung = first(await playTrack(t, verses, slides, track(['verse', 8], ['verse', 8], ['verse', 8], ['ending', 1])));
+  assert.deepEqual(sung.slice(0, 3), starts);
+  // but how much of each is sung
+  const repeated = choruses.replace(part('R'), `|: ${part('R')} :|`);
+  assert.deepEqual(readingOf(repeated, song), ['?', 'S or R', '?', 'S or R', '?']);
 });
 
 test('lengths: of a short and a long version of the chorus the one that fits', () => {

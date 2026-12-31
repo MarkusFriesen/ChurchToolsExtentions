@@ -945,17 +945,22 @@ same cues as the chord sheets:
    - **Repeats are written out**, so the slides come in the order in which they are sung: `|: Teil A :| Teil B` becomes
      A, A, B. That goes for `|:` … `:|` and `||:` … `:||`, also as chords, for `2x`, `x2`, `(2x)`, `(wdh.)` and
      `(Wiederholen)` (behind a line: that line; on a line of its own: the lines above it up to the empty line), and for
-     endings `(1.)` and `(2.)`. No slide has lines of two parts. A heading without words, like `Refrain` or
-     `Vers 1a` further down, gets the words of that section (of `1a` the first part, if repeats divide the verse).
+     endings `(1.)` and `(2.)`, also as chords. A note about another part, like `(Refrain wdh.)` below a verse, or about
+     one time only, like `(3x beim letzten Mal)`, repeats nothing. No slide has lines of two parts. A heading without
+     words, like `Refrain`, `Refrain 2x` or `Vers 1a` further down, gets the words of that section, as often as it says
+     (of `1a` the first part, if repeats divide the verse).
    - **What is only for the band is left out**: the marks, instructions like `(Zu Refrain 1a, a cappella)`, and brackets
      that quote the last or the next sung word, like `[Bb](Wort.) [Eb]` in an interlude, where everything in brackets is
      for the band. Echoes in a verse or chorus stay: `Du bist gut (du bist gut)`, `(Halleluja)`. The iPads show all of it.
    - Click it again after changes: it adds what is missing, and gives a show that an earlier import has made the slides it
      would get today, in the same show; also one of version 1.0, which had marks and notes and no repeats written out.
      Only slides with the words of the chord sheet, section by section, count as such: one that somebody has changed
-     (words, order, look of single slides, media, actions, notes, layouts) stays as it is. Slides that were only divided
-     differently by hand do not. Nothing is changed in a show on the screen, or while the click runs. Save afterwards (Ctrl+S). Other projects and the order in the project stay as they are, too. A new song gets its place after the song before it, a show that FreeShow had goes to the
-     end. A show that was deleted leaves its entry in the project: to import all songs anew, delete the project, too.
+     (words, order, look of single slides, media, actions, notes, layouts) stays as it is, also if only a repeat was
+     deleted. Two cases cannot be told from an old show: slides that were only divided differently, and a deleted repeat
+     that the sheet has as `(2x)`, `(Wiederholen)` or marks written as chords. Nothing is changed in a show on the
+     screen, or while the click runs. Save afterwards (Ctrl+S). Other projects and the order in the project stay as they
+     are, too. A new song gets its place after the song before it, a show that FreeShow had goes to the end. A show that
+     was deleted leaves its entry in the project: to import all songs anew, delete the project, too.
    - The page names the songs that are left out: without a ChordPro file, or if a show has the title of the song but other
      words. A song without a ChordPro file is in the project if FreeShow has exactly one show of its title.
 
@@ -993,7 +998,8 @@ same cues as the chord sheets:
      (`HUB_CLICKTRACK_URL`), at most once a minute, and never waits for them.
   2. The lengths of all sections, as the first cue tells them: the hub looks for the pace at which they fit best. All
      with its repeats is the plain way; without them, only a part, or what an earlier *Vers 1* has left count only if
-     they fit clearly better. The same goes for a short *Refrain 1* and a long *Refrain 2*.
+     they fit clearly better. The same goes for a short and a long version of the *Refrain*, but not for sections with
+     other words: of two different ones the next after the current slide is taken.
   3. Otherwise all of it.
 
   By the lengths it stays a guess: two parts of the same length cannot be told apart, and a tempo that changes a lot in
