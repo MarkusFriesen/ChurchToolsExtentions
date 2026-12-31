@@ -943,7 +943,8 @@ same cues as the chord sheets:
    - A new show has the title of the song in ChurchTools and the words of its chord sheet, without chords, on slides of at
      most four rows. A line of more than 30 letters, which would not fit across the screen, is broken into two or three
      rows, rather after a comma than elsewhere, and its rows stay together. A section gets as few slides as possible,
-     which are as equal as possible; all of them are in its group.
+     which are as equal as possible; all of them are in its group. A word that the sheet divides, `Son - nen- schein`, is
+     whole again; a hyphen between two words stays, like `Berg- und Talfahrt`.
    - **Repeats are written out**, so the slides come in the order in which they are sung: `|: Teil A :| Teil B` becomes
      A, A, B. That goes for `|:` … `:|` and `||:` … `:||`, also as chords, for `2x`, `x2`, `(2x)`, `(wdh.)` and
      `(Wiederholen)` (behind a line: that line; on a line of its own: the lines above it up to the empty line), and for
