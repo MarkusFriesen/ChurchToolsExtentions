@@ -14,7 +14,7 @@ export interface Runner {
   userId: number;
 }
 
-const RUNNER_KEY = Symbol.for('event-song-downloader.songSync');
+const RUNNER_KEY = Symbol.for('eventsong.songSync');
 
 export function slot(): { current: Runner | null } {
   const g = globalThis as unknown as Record<symbol, { current: Runner | null } | undefined>;

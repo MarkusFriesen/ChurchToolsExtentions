@@ -9,7 +9,7 @@ const TMP_DIR = 'tmp';
 
 // --- state (kept on globalThis: shared by all route bundles and survives dev HMR) -----
 
-const STATE_KEY = Symbol.for('event-song-downloader.songStore');
+const STATE_KEY = Symbol.for('eventsong.songStore');
 
 export function state(): StoreState {
   const g = globalThis as unknown as Record<symbol, StoreState | undefined>;

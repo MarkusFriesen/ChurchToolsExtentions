@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/appName";
 import type { header as en } from "../en/header";
 
 export const header: typeof en = {
@@ -7,10 +8,10 @@ export const header: typeof en = {
   settings: "Einstellungen",
   logout: "Abmelden",
   pageTitles: {
-    download: "Download – Songs",
-    login: "Anmelden – Songs",
-    settings: "Liedersynchronisierung – Songs",
-    hubSettings: "Einstellungen – Songs",
-    chordSheets: "Akkordblätter – Songs",
+    download: `Download – ${APP_NAME}`,
+    login: `Anmelden – ${APP_NAME}`,
+    settings: `Liedersynchronisierung – ${APP_NAME}`,
+    hubSettings: `Einstellungen – ${APP_NAME}`,
+    chordSheets: `Akkordblätter – ${APP_NAME}`,
   },
 };

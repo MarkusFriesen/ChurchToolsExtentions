@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="public/icon-512.png" alt="Songs app icon: a chord sheet on teal" width="120" height="120">
+  <img src="public/icon-512.png" alt="Event Song app icon: a chord sheet on teal" width="120" height="120">
 </p>
 
-<h1 align="center">Songs for ChurchTools</h1>
+<h1 align="center">Event Song for ChurchTools</h1>
 
 <p align="center">
   <strong>Chord sheets, song PDFs and SongBeamer files straight from <a href="https://church.tools">ChurchTools</a>, for the whole worship team.</strong>

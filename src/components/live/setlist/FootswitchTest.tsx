@@ -10,6 +10,7 @@ import DialogTitle from "@mui/material/DialogTitle";
 import IconButton from "@mui/material/IconButton";
 import Typography from "@mui/material/Typography";
 import CloseIcon from "@mui/icons-material/Close";
+import { APP_NAME } from "@/lib/appName";
 import { silentWav } from "@/lib/client/silentWav";
 import { colors } from "@/theme";
 import { useI18n } from "@/i18n/client";
@@ -100,7 +101,7 @@ export default function FootswitchTest({ open, onClose }: FootswitchTestProps) {
     try {
       await audio.play();
       if ("mediaSession" in navigator) {
-        navigator.mediaSession.metadata = new MediaMetadata({ title: t.mediaTitle, artist: "Songs" });
+        navigator.mediaSession.metadata = new MediaMetadata({ title: t.mediaTitle, artist: APP_NAME });
         navigator.mediaSession.playbackState = "playing";
       }
       setMediaOn(true);

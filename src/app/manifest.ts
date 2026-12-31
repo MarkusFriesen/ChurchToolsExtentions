@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { APP_NAME } from "@/lib/appName";
 
 // The installed app starts in the Live section (chord sheets, works offline); Download and the settings are
 // one tap away in the header. The texts are English: the browser fetches the manifest without cookies (so without
@@ -6,8 +7,8 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "Songs",
-    short_name: "Songs",
+    name: APP_NAME,
+    short_name: APP_NAME,
     description: "The songs of the services with chords, and as PDFs to download.",
     lang: "en",
     dir: "ltr",

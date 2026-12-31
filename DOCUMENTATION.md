@@ -1,4 +1,4 @@
-# Songs for ChurchTools: documentation
+# Event Song for ChurchTools: documentation
 
 A standalone Next.js app in front of a ChurchTools instance, for the worship team: **Live chord sheets** of an event's songs (transpose, footswitch, page sync between devices, offline as an installable app), the songs of an agenda as **one merged PDF**, a **SongBeamer export**, and a **song folder sync** for SongBeamer. It replaces the former .NET tools of this repository (`EventSongDownloader`, `DownloadAllSongBeamerFiles`; removed, see the git history), with one important difference: **no ChurchTools credentials are stored anywhere**. Each user logs in with their own ChurchTools account, and the app runs as a single Docker container that can be hosted on the internet. For an overview, see the [README](README.md); for what runs where and how to set it up at a church, with a drawing, see [architecture](architecture/README.md).
 
@@ -248,7 +248,7 @@ Stop it with:
 docker compose -f docker-compose.mock.yml down
 ```
 
-The mock stack uses its own compose project (`event-song-downloader-mock`), so it can run next to the real
+The mock stack uses its own compose project (`eventsong-mock`), so it can run next to the real
 stack. Port 3000 is then taken, so pick another one: `MOCK_APP_PORT=3001 docker compose -f docker-compose.mock.yml up --build`
 (PowerShell: `$env:MOCK_APP_PORT=3001; docker compose -f docker-compose.mock.yml up --build`).
 
@@ -476,7 +476,7 @@ SongBeamer export: the server calls `POST /api/agendas/{agendaId}/export?target=
     ├── components/                    # React UI, one component per file; here those of the main page and shared ones
     │   ├── events/                    # list of upcoming events with its filter (main page and Live)
     │   ├── login/                     # LoginCard, LoginForm and its fields
-    │   ├── live/                      # LiveApp, LiveContent
+    │   ├── live/                      # LiveApp, LiveContent, Splash (logo and name until the app runs)
     │   │   ├── events/                #   the event list of Live
     │   │   ├── setlist/               #   the open event: bars, song slides, key picker, footswitch test
     │   │   ├── sheet/                 #   one chord sheet: sections, lines, columns, marks of the other devices
@@ -1034,8 +1034,8 @@ one step fails, the later ones do not run.
 
 | Result | Where |
 |---|---|
-| Docker image `ghcr.io/markusfriesen/event-song-downloader`, tags `1.0.0`, `1.0`, `latest` (linux/amd64) | *Packages* of the GitHub account |
-| `event-song-downloader-1.0.0-linux-amd64.tar.gz`: the same image for `docker load` | *Releases* |
+| Docker image `ghcr.io/markusfriesen/eventsong`, tags `1.2.0`, `1.2`, `latest` (linux/amd64) | *Packages* of the GitHub account |
+| `eventsong-1.2.0-linux-amd64.tar.gz`: the same image for `docker load` | *Releases* |
 | `Songs-Hub-1.0.0-windows-x64.exe`, `…-macos-arm64.dmg`, `…-macos-x64.dmg` | *Releases* |
 | `SHA256SUMS.txt` | *Releases* |
 

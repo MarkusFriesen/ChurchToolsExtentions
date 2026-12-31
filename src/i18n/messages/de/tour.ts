@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/appName";
 import type { tour as en } from "../en/tour";
 import { chordEditor } from "./chordEditor";
 import { common } from "./common";
@@ -17,7 +18,7 @@ export const tour: typeof en = {
   steps: {
     download: {
       welcome: {
-        title: "Willkommen bei Songs",
+        title: `Willkommen bei ${APP_NAME}`,
         text: "Ein kurzer Rundgang. Jede Seite stellt sich vor, wenn du sie zum ersten Mal öffnest.",
       },
       open: { title: "Event wählen", text: "Seine Lieder öffnen sich direkt darunter, bereit zum Herunterladen." },

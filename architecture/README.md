@@ -36,8 +36,8 @@ Needs Linux with Docker and a reverse proxy with https; the examples use Traefik
 3. **Image** of a release:
 
    ```bash
-   docker pull ghcr.io/markusfriesen/event-song-downloader:<version>
-   docker tag ghcr.io/markusfriesen/event-song-downloader:<version> event-song-downloader:latest
+   docker pull ghcr.io/markusfriesen/eventsong:<version>
+   docker tag ghcr.io/markusfriesen/eventsong:<version> eventsong:latest
    ```
 
    The same for `ghcr.io/markusfriesen/clicktrack`, as `clicktrack:latest`. Without access to ghcr.io, copy the

@@ -1,3 +1,5 @@
+import { APP_NAME } from "@/lib/appName";
+
 /** The app header and the browser tab titles. */
 export const header = {
   sections: { download: "Download", live: "Live", hub: "Hub" },
@@ -6,10 +8,10 @@ export const header = {
   settings: "Settings",
   logout: "Sign out",
   pageTitles: {
-    download: "Download – Songs",
-    login: "Sign in – Songs",
-    settings: "Song synchronization – Songs",
-    hubSettings: "Settings – Songs",
-    chordSheets: "Chord sheets – Songs",
+    download: `Download – ${APP_NAME}`,
+    login: `Sign in – ${APP_NAME}`,
+    settings: `Song synchronization – ${APP_NAME}`,
+    hubSettings: `Settings – ${APP_NAME}`,
+    chordSheets: `Chord sheets – ${APP_NAME}`,
   },
 };

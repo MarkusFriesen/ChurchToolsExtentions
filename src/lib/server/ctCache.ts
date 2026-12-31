@@ -49,7 +49,7 @@ interface State {
   pausedUntil: number;
 }
 
-const STATE_KEY = Symbol.for('event-song-downloader.ctCache');
+const STATE_KEY = Symbol.for('eventsong.ctCache');
 
 function state(): State {
   const g = globalThis as unknown as Record<symbol, State | undefined>;

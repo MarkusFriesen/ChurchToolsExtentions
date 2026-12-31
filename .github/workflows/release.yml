@@ -200,7 +200,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/${{ github.repository_owner }}/event-song-downloader
+          images: ghcr.io/${{ github.repository_owner }}/eventsong
           # and "latest", except for a version such as v1.1.0-rc.1
           tags: |
             type=semver,pattern={{version}}
@@ -217,12 +217,12 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/event-song-downloader:$VERSION"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/eventsong:$VERSION"
           docker pull "$image"
-          docker tag "$image" event-song-downloader:latest
-          docker tag "$image" "event-song-downloader:$VERSION"
-          docker save event-song-downloader:latest "event-song-downloader:$VERSION" \
-            | gzip > "event-song-downloader-$VERSION-linux-amd64.tar.gz"
+          docker tag "$image" eventsong:latest
+          docker tag "$image" "eventsong:$VERSION"
+          docker save eventsong:latest "eventsong:$VERSION" \
+            | gzip > "eventsong-$VERSION-linux-amd64.tar.gz"
       - uses: actions/upload-artifact@v7
         with:
           name: release-image
@@ -256,7 +256,7 @@ jobs:
       - name: Notes
         run: |
           {
-            echo "Docker image: \`ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/event-song-downloader:$VERSION\`"
+            echo "Docker image: \`ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/eventsong:$VERSION\`"
             echo
             if [ -n "$CLICKTRACK_REPOSITORY" ]; then
               echo "The installers of Songs Hub contain ClickTrack $(tr -d '[:space:]' < hub/clicktrack.version)."

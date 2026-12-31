@@ -1,4 +1,4 @@
-// Songs service worker (source). `npm run build` turns this into public/sw.js with scripts/build-sw.mjs, which
+// Event Song service worker (source). `npm run build` turns this into public/sw.js with scripts/build-sw.mjs, which
 // fills in the three `@build` lines: the build's version, its Next.js build ID and the list of files the Live
 // section needs offline (its page shell, every /_next/static file, the manifest and the icons).
 //
