@@ -2,7 +2,7 @@
 
 ![Before the service, with internet: the church computer downloads lyrics, chords and click tracks. During the service, without internet: Play on the phone of the Music Director turns the pages on the iPads and the slides in FreeShow.](deployment.svg)
 
-- **EventSong** ("Songs") shows the lyrics and chords; its pages turn together on all devices. **ClickTrack** plays the
+- **EventSong** shows the lyrics and chords; its pages turn together on all devices. **ClickTrack** plays the
   click and, while a song plays, turns those pages.
 - **Before the service**, one click on the church computer, "Download for offline", brings lyrics, chords and click tracks.
 - **During the service** nothing needs the internet. The **Music Director** is the person whose phone runs ClickTrack and
